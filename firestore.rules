@@ -51,6 +51,7 @@ service cloud.firestore {
              (!('proPlan' in data) || (data.proPlan is string && data.proPlan in ['', 'free', 'trial_7d', 'monthly', 'annual', 'lifetime'])) &&
              (!('proTier' in data) || (data.proTier is string && data.proTier in ['free', 'trial_7d', 'monthly', 'annual', 'lifetime'])) &&
              (!('proProductId' in data) || (data.proProductId is string && data.proProductId.size() <= 80)) &&
+             (!('trialPaymentId' in data) || (data.trialPaymentId is string && data.trialPaymentId.size() <= 80)) &&
              (!('proActivatedAt' in data) || data.proActivatedAt is timestamp) &&
              (!('proExpiresAt' in data) || data.proExpiresAt == null || data.proExpiresAt is timestamp) &&
              (!('aacharyaWaitlist' in data) || data.aacharyaWaitlist is bool) &&
@@ -80,34 +81,91 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function hasValidTrialEntitlementFields() {
+      return incoming().proActive == true &&
+             incoming().trialUsed == true &&
+             incoming().proPlan == 'trial_7d' &&
+             (!('proTier' in incoming()) || incoming().proTier == 'trial_7d') &&
+             (!('proProductId' in incoming()) || incoming().proProductId == 'trial_7d') &&
+             incoming().trialPaymentId is string &&
+             incoming().trialPaymentId.matches('^pay_[A-Za-z0-9]{10,}$') &&
+             incoming().proActivatedAt is timestamp &&
+             incoming().proActivatedAt <= request.time &&
+             incoming().proExpiresAt is timestamp &&
+             incoming().proExpiresAt > request.time &&
+             incoming().proExpiresAt <= request.time + duration.value(7, 'd') + duration.value(5, 'm');
+    }
+
+    function isValidOneTimeTrialCreate() {
+      return incoming().keys().hasAll([
+               'uid', 'displayName', 'primaryGoal', 'dailyStepTarget',
+               'tutorialCompleted', 'theme', 'createdAt', 'updatedAt',
+               'proActive', 'trialUsed', 'proPlan', 'trialPaymentId',
+               'proActivatedAt', 'proExpiresAt'
+             ]) &&
+             incoming().keys().hasOnly([
+               'uid', 'displayName', 'email', 'primaryGoal', 'dailyStepTarget',
+               'tutorialCompleted', 'theme', 'isAnonymous', 'createdAt', 'updatedAt',
+               'proActive', 'trialUsed', 'proPlan', 'proTier', 'proProductId',
+               'trialPaymentId', 'proActivatedAt', 'proExpiresAt'
+             ]) &&
+             hasValidTrialEntitlementFields();
+    }
+
+    function isValidOneTimeTrialActivation() {
+      let changedKeys = incoming().diff(existing()).affectedKeys();
+      let alreadyUsedTrial = ('trialUsed' in existing()) && existing().trialUsed == true;
+      let alreadyProActive = ('proActive' in existing()) && existing().proActive == true;
+      return !alreadyUsedTrial &&
+             !alreadyProActive &&
+             changedKeys.hasAll([
+               'proActive', 'trialUsed', 'proPlan', 'trialPaymentId',
+               'proActivatedAt', 'proExpiresAt', 'updatedAt'
+             ]) &&
+             changedKeys.hasOnly([
+               'proActive', 'trialUsed', 'proPlan', 'proTier', 'proProductId',
+               'trialPaymentId', 'proActivatedAt', 'proExpiresAt', 'updatedAt'
+             ]) &&
+             hasValidTrialEntitlementFields();
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
 
-      // Client can create own profile EXCEPT server-managed Pro entitlement fields
-      // (proActive, proTier, proProductId, proActivatedAt, proExpiresAt).
+      // Client can create own baseline profile (without Pro fields) OR create with a verified
+      // one-time ₹10 7-day trial pass when a valid Razorpay trialPaymentId is supplied.
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
-                       incoming().keys().hasAll([
-                         'uid', 'displayName', 'primaryGoal', 'dailyStepTarget',
-                         'tutorialCompleted', 'theme', 'createdAt', 'updatedAt'
-                       ]) &&
-                       incoming().keys().hasOnly([
-                         'uid', 'displayName', 'email', 'primaryGoal', 'dailyStepTarget',
-                         'tutorialCompleted', 'theme', 'isAnonymous', 'createdAt', 'updatedAt'
-                       ]) &&
-                       isValidUserProfile(incoming(), userId);
+                       isValidUserProfile(incoming(), userId) &&
+                       (
+                         (
+                           incoming().keys().hasAll([
+                             'uid', 'displayName', 'primaryGoal', 'dailyStepTarget',
+                             'tutorialCompleted', 'theme', 'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'uid', 'displayName', 'email', 'primaryGoal', 'dailyStepTarget',
+                             'tutorialCompleted', 'theme', 'isAnonymous', 'createdAt', 'updatedAt'
+                           ])
+                         ) ||
+                         isValidOneTimeTrialCreate()
+                       );
 
-      // Client can update own profile preferences EXCEPT server-managed Pro entitlement fields.
+      // Client can update own profile preferences OR activate the one-time ₹10 7-day trial
+      // at most once when trialUsed != true and proActive != true with a valid Razorpay Payment ID.
       allow update: if isOwner(userId) &&
                        isValidId(userId) &&
                        isValidUserProfile(incoming(), userId) &&
                        incoming().uid == existing().uid &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName', 'email', 'primaryGoal', 'dailyStepTarget',
-                         'tutorialCompleted', 'theme', 'isAnonymous', 'aacharyaWaitlist', 'aacharyaWaitlistAt', 'updatedAt'
-                       ]);
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'email', 'primaryGoal', 'dailyStepTarget',
+                           'tutorialCompleted', 'theme', 'isAnonymous', 'aacharyaWaitlist', 'aacharyaWaitlistAt', 'updatedAt'
+                         ]) ||
+                         isValidOneTimeTrialActivation()
+                       );
 
       allow delete: if isOwner(userId) && isValidId(userId);
 

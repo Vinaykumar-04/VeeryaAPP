@@ -132,7 +132,7 @@ fun ProfileHubScreen(
                     }
                     !uiState.isProEffective && !uiState.trialUsed -> {
                         ProTrialPillBadge(
-                            onClick = { onOpenPaywall("7-Day Free Trial") },
+                            onClick = { onOpenPaywall("7-Day Trial • ₹10") },
                             modifier = Modifier.testTag("profile_header_pro_trial_pill")
                         )
                     }
@@ -248,7 +248,7 @@ fun ProfileHubScreen(
                             uiState.trialUsed ->
                                 "Unlock Veerya Pro (₹499/yr) · Unlimited coaching, Watch sync & PR Wall"
                             else ->
-                                "Start 7-day free trial (₹0 today) · Upgrade anytime for ₹499/yr"
+                                "Start 7-day trial (₹10 pass) · No auto-debit · Upgrade anytime for ₹499/yr"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted

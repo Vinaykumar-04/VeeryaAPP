@@ -203,6 +203,7 @@ export const razorpayWebhook = onRequest(
  */
 export const activateFreeTrial = onCall(
   {
+    region: "us-central1",
     maxInstances: 10,
   },
   async (request) => {

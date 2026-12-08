@@ -464,7 +464,10 @@ fun SettingsScreen(
                     trailing = if (submenu == SettingsSubmenu.ProRewards && !proState.proActive) {
                         {
                             ProTrialPillBadge(
-                                onClick = { onOpenPaywall("7-Day Free Trial") },
+                                label = if (proState.trialUsed) "Unlock Pro" else "PRO • 7-Day Trial",
+                                onClick = {
+                                    onOpenPaywall(if (proState.trialUsed) null else "7-Day Trial • ₹10")
+                                },
                                 modifier = Modifier.testTag("settings_pro_header_trial_pill")
                             )
                         }

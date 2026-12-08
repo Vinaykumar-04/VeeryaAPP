@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import com.example.BuildConfig
+import com.example.monetization.VeeryaDirectCheckoutManager
 import com.google.firebase.Firebase
 import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
@@ -33,6 +34,8 @@ object AppUpdateChecker {
     const val KEY_LATEST_VERSION_CODE = "latest_version_code"
     const val KEY_MIN_SUPPORTED_VERSION_CODE = "min_supported_version_code"
     const val KEY_LATEST_APK_DOWNLOAD_URL = "latest_apk_download_url"
+    const val KEY_RAZORPAY_TRIAL_7D_URL = "razorpay_trial_7d_url"
+    const val DEFAULT_RAZORPAY_TRIAL_7D_URL = "https://rzp.io/rzp/SbCrhj1"
 
     suspend fun checkForUpdate(): AppUpdateInfo? {
         return try {
@@ -46,7 +49,8 @@ object AppUpdateChecker {
                 mapOf(
                     KEY_LATEST_VERSION_CODE to BuildConfig.VERSION_CODE.toLong(),
                     KEY_MIN_SUPPORTED_VERSION_CODE to 1L,
-                    KEY_LATEST_APK_DOWNLOAD_URL to ""
+                    KEY_LATEST_APK_DOWNLOAD_URL to "",
+                    KEY_RAZORPAY_TRIAL_7D_URL to DEFAULT_RAZORPAY_TRIAL_7D_URL
                 )
             ).await()
 
@@ -85,6 +89,17 @@ object AppUpdateChecker {
         }
         val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
         return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+    }
+
+    fun getRazorpayTrialUrl(): String {
+        val candidate = runCatching {
+            Firebase.remoteConfig.getString(KEY_RAZORPAY_TRIAL_7D_URL).trim()
+        }.getOrDefault("")
+        return if (VeeryaDirectCheckoutManager.isAllowedRazorpayUrl(candidate)) {
+            candidate
+        } else {
+            DEFAULT_RAZORPAY_TRIAL_7D_URL
+        }
     }
 
     fun openDownloadUrl(context: Context, rawUrl: String): Boolean {

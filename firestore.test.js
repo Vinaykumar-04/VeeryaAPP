@@ -507,6 +507,176 @@ test("Anonymous guest user can create profile with isAnonymous boolean while inv
   );
 });
 
+test("Client can activate one-time ₹10 7-day trial only with valid Razorpay trialPaymentId and <= 7d+5m expiry", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const profileRef = aliceDb.collection("users").doc(ALICE_UID);
+  const past = new Date(Date.now() - 1000);
+  const sevenDays = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const sevenDaysTenMin = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000 + 10 * 60 * 1000);
+  const validPaymentId = "pay_AbCd1234567890";
 
+  await assertSucceeds(profileRef.set(validProfile(ALICE_UID)));
 
+  // Reject missing trialPaymentId
+  await assertFails(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "trial_7d",
+      proTier: "trial_7d",
+      proProductId: "trial_7d",
+      proActivatedAt: past,
+      proExpiresAt: sevenDays,
+      updatedAt: past,
+    })
+  );
 
+  // Reject malformed / too-short trialPaymentId
+  await assertFails(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "trial_7d",
+      proTier: "trial_7d",
+      proProductId: "trial_7d",
+      trialPaymentId: "pay_short",
+      proActivatedAt: past,
+      proExpiresAt: sevenDays,
+      updatedAt: past,
+    })
+  );
+  await assertFails(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "trial_7d",
+      proTier: "trial_7d",
+      proProductId: "trial_7d",
+      trialPaymentId: "invalid_1234567890",
+      proActivatedAt: past,
+      proExpiresAt: sevenDays,
+      updatedAt: past,
+    })
+  );
+
+  // Reject spoofing a paid plan (annual/lifetime) even with a valid trialPaymentId
+  await assertFails(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "annual",
+      proTier: "annual",
+      proProductId: "razorpay_annual",
+      trialPaymentId: validPaymentId,
+      proActivatedAt: past,
+      proExpiresAt: sevenDays,
+      updatedAt: past,
+    })
+  );
+
+  // Reject forging an expiry beyond 7 days + 5 minutes
+  await assertFails(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "trial_7d",
+      proTier: "trial_7d",
+      proProductId: "trial_7d",
+      trialPaymentId: validPaymentId,
+      proActivatedAt: past,
+      proExpiresAt: sevenDaysTenMin,
+      updatedAt: past,
+    })
+  );
+
+  // Valid first-time atomic ₹10 7-day trial activation succeeds
+  await assertSucceeds(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "trial_7d",
+      proTier: "trial_7d",
+      proProductId: "trial_7d",
+      trialPaymentId: validPaymentId,
+      proActivatedAt: past,
+      proExpiresAt: sevenDays,
+      updatedAt: past,
+    })
+  );
+
+  // Owner can still update normal preferences after trial activation (trialPaymentId passes isValidUserProfile)
+  await assertSucceeds(
+    profileRef.update({
+      displayName: "Nikhil ₹10 Trial",
+      theme: "light",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Reject resetting trialUsed to false or extending proExpiresAt
+  await assertFails(
+    profileRef.update({
+      trialUsed: false,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertFails(
+    profileRef.update({
+      proExpiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Repeat trial activation attempt is strictly denied (trialUsed == true), even with a new valid payment ID
+  await assertFails(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "trial_7d",
+      proTier: "trial_7d",
+      proProductId: "trial_7d",
+      trialPaymentId: "pay_SecondAttempt99",
+      proActivatedAt: new Date(Date.now() - 250),
+      proExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+
+  // Even if server later expires proActive = false while trialUsed remains true, client cannot reactivate trial
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID).update({
+      proActive: false,
+    });
+  });
+
+  await assertFails(
+    profileRef.update({
+      proActive: true,
+      trialUsed: true,
+      proPlan: "trial_7d",
+      proTier: "trial_7d",
+      proProductId: "trial_7d",
+      trialPaymentId: "pay_ThirdAttempt999",
+      proActivatedAt: new Date(Date.now() - 200),
+      proExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Creating a brand-new user doc directly with valid trial fields also succeeds (resource == null)
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).set(
+      validProfile(BOB_UID, {
+        proActive: true,
+        trialUsed: true,
+        proPlan: "trial_7d",
+        proTier: "trial_7d",
+        proProductId: "trial_7d",
+        trialPaymentId: "pay_BobValidTrial99",
+        proActivatedAt: past,
+        proExpiresAt: sevenDays,
+      })
+    )
+  );
+});

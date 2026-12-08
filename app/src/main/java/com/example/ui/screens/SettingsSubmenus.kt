@@ -504,7 +504,7 @@ internal fun ProAndRewardsSubmenuContent(
                                 proState.trialUsed ->
                                     "Unlock Veerya Pro (₹499/yr) for unlimited coaching, Watch sync & PR Wall"
                                 else ->
-                                    "Full Pro access for 7 days (₹0 today). No auto-debit — upgrade anytime for ₹499/yr"
+                                    "Full Pro access for 7 days • One-time ₹10 pass, no auto-debit"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = vc.foreground.copy(alpha = 0.65f)
@@ -523,7 +523,7 @@ internal fun ProAndRewardsSubmenuContent(
                         }
                         !proState.trialUsed -> {
                             ProTrialPillBadge(
-                                onClick = { onOpenPaywall("7-Day Free Trial") },
+                                onClick = { onOpenPaywall("7-Day Trial • ₹10") },
                                 modifier = Modifier.testTag("settings_membership_pro_trial_pill")
                             )
                         }
@@ -542,7 +542,7 @@ internal fun ProAndRewardsSubmenuContent(
                             isTrialActive -> "Upgrade Now (₹499/yr)"
                             isPaidOrTrialActive -> "View Plans"
                             proState.trialUsed -> "Unlock Pro (₹499/yr)"
-                            else -> "Start 7-Day Free Trial"
+                            else -> "Start 7-Day Trial • ₹10"
                         },
                         icon = Icons.Filled.WorkspacePremium,
                         onClick = {

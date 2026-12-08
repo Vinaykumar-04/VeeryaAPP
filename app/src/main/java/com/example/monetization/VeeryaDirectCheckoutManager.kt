@@ -30,6 +30,7 @@ sealed interface UpiPaymentOutcome {
 object VeeryaDirectCheckoutManager {
 
     private val UPI_VPA_REGEX = Regex("^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$")
+    val RAZORPAY_PAYMENT_ID_REGEX = Regex("^pay_[A-Za-z0-9]{10,}$")
     private val ALLOWED_RAZORPAY_HOSTS = setOf(
         "rzp.io",
         "pages.razorpay.com",
@@ -56,25 +57,37 @@ object VeeryaDirectCheckoutManager {
         return clean.isNotEmpty() && UPI_VPA_REGEX.matches(clean)
     }
 
+    fun isValidRazorpayPaymentId(raw: String?): Boolean {
+        val clean = raw?.trim().orEmpty()
+        return RAZORPAY_PAYMENT_ID_REGEX.matches(clean)
+    }
+
     fun inrAmountFor(plan: VeeryaProPlanId): String = when (plan) {
         VeeryaProPlanId.MONTHLY -> "79.00"
         VeeryaProPlanId.ANNUAL -> "499.00"
         VeeryaProPlanId.LIFETIME -> "1199.00"
     }
 
-    fun validatedRazorpayUriFor(plan: VeeryaProPlanId): Uri? {
-        val raw = when (plan) {
-            VeeryaProPlanId.MONTHLY -> BuildConfig.RAZORPAY_MONTHLY_URL
-            VeeryaProPlanId.ANNUAL -> BuildConfig.RAZORPAY_ANNUAL_URL
-            VeeryaProPlanId.LIFETIME -> BuildConfig.RAZORPAY_LIFETIME_URL
-        }.trim()
-        if (raw.isEmpty()) return null
+    fun validatedRazorpayUri(rawUrl: String?): Uri? {
+        val raw = rawUrl?.trim().orEmpty()
+        if (raw.isEmpty() || raw.any { it.isWhitespace() || it.isISOControl() }) return null
         val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
         val scheme = parsed.scheme?.lowercase(Locale.US) ?: return null
         val host = parsed.host?.lowercase(Locale.US) ?: return null
         if (scheme != "https") return null
         val hostAllowed = host in ALLOWED_RAZORPAY_HOSTS || host.endsWith(".razorpay.com")
         return if (hostAllowed) parsed else null
+    }
+
+    fun isAllowedRazorpayUrl(rawUrl: String?): Boolean = validatedRazorpayUri(rawUrl) != null
+
+    fun validatedRazorpayUriFor(plan: VeeryaProPlanId): Uri? {
+        val raw = when (plan) {
+            VeeryaProPlanId.MONTHLY -> BuildConfig.RAZORPAY_MONTHLY_URL
+            VeeryaProPlanId.ANNUAL -> BuildConfig.RAZORPAY_ANNUAL_URL
+            VeeryaProPlanId.LIFETIME -> BuildConfig.RAZORPAY_LIFETIME_URL
+        }
+        return validatedRazorpayUri(raw)
     }
 
     fun prepareUpiPaymentIntent(
@@ -179,6 +192,34 @@ object VeeryaDirectCheckoutManager {
             DirectRazorpayLaunchResult.Launched
         }.getOrElse {
             DirectRazorpayLaunchResult.Error("No browser found to open Razorpay checkout.")
+        }
+    }
+
+    fun launchRazorpayTrialCheckout(
+        activity: Activity,
+        rawUrl: String,
+        userId: String?,
+        userEmail: String?
+    ): DirectRazorpayLaunchResult {
+        val baseUri = validatedRazorpayUri(rawUrl) ?: return DirectRazorpayLaunchResult.NotConfigured
+        val builder = baseUri.buildUpon()
+
+        val safeUid = userId?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }?.take(128).orEmpty()
+        if (safeUid.isNotBlank()) {
+            builder.appendQueryParameter("user_id", safeUid)
+        }
+        val cleanEmail = userEmail?.trim().orEmpty()
+        if (cleanEmail.contains("@") && cleanEmail.length <= 160) {
+            builder.appendQueryParameter("email", cleanEmail)
+        }
+        val finalUri = builder.build()
+
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, finalUri)
+            activity.startActivity(intent)
+            DirectRazorpayLaunchResult.Launched
+        }.getOrElse {
+            DirectRazorpayLaunchResult.Error("No browser found to open the Razorpay ₹10 trial page.")
         }
     }
 }

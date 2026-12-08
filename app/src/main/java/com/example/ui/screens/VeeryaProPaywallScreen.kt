@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shop
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -52,6 +53,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -144,8 +147,10 @@ fun VeeryaProPaywallScreen(
     trialDaysRemaining: Int = 0,
     isActivatingTrial: Boolean = false,
     trialErrorMessage: String? = null,
+    awaitingTrialPaymentVerification: Boolean = false,
     onDismissTrialError: () -> Unit = {},
-    onActivateFreeTrial: () -> Unit = {},
+    onStartRazorpayTrialCheckout: (Activity) -> Unit = {},
+    onActivateFreeTrial: (String) -> Unit = {},
     onLaunchPurchase: (Activity, VeeryaProPlanId) -> PurchaseLaunchResult,
     onDirectUpiSuccess: (VeeryaProPlanId, String) -> Unit,
     onLaunchRazorpay: (Activity, VeeryaProPlanId) -> DirectRazorpayLaunchResult,
@@ -176,6 +181,8 @@ fun VeeryaProPaywallScreen(
     }
     var showPreLaunchNotice by remember { mutableStateOf(false) }
     var awaitingRazorpayReturn by remember { mutableStateOf(false) }
+    var manualTrialVerifyExpanded by remember { mutableStateOf(false) }
+    var trialPaymentIdInput by remember { mutableStateOf("") }
     var pendingUpiRef by remember { mutableStateOf("") }
     var pendingUpiPlan by remember { mutableStateOf(VeeryaProPlanId.ANNUAL) }
 
@@ -478,7 +485,7 @@ fun VeeryaProPaywallScreen(
                                         val dayLabel = if (trialDaysRemaining == 1) "day" else "days"
                                         "Pro Trial • $trialDaysRemaining $dayLabel left"
                                     } else {
-                                        "7-Day Free Trial • ₹0 Today"
+                                        "7-Day Pro Trial • ₹10"
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
@@ -488,10 +495,125 @@ fun VeeryaProPaywallScreen(
                                     text = if (isTrialActive) {
                                         "Enjoying full Veerya Pro? Lock in Annual (₹499/yr) anytime with zero interruption."
                                     } else {
-                                        "Full Pro access for 7 days. No auto-debit — upgrade anytime for ₹499/yr."
+                                        "Full Pro access for 7 days • One-time ₹10 pass, no auto-debit."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFD6D6E0)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Inline Razorpay ₹10 Trial Payment ID Verification Card (strictly gated behind !proActive && !trialUsed)
+                val showTrialVerificationCard = canStartInstantTrial &&
+                    (awaitingTrialPaymentVerification || manualTrialVerifyExpanded)
+                AnimatedVisibility(visible = showTrialVerificationCard) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF101918))
+                            .border(
+                                BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.62f)),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(14.dp)
+                            .testTag("paywall_trial_verification_card"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.VerifiedUser,
+                                contentDescription = null,
+                                tint = Color(0xFF10B981),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Verify & Activate 7-Day Pass",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "After completing the ₹10 Razorpay checkout, paste your Payment ID from the confirmation screen or SMS (e.g. pay_Q1a2B3c4D5e6F7).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFD4D4DC)
+                        )
+                        OutlinedTextField(
+                            value = trialPaymentIdInput,
+                            onValueChange = { updated ->
+                                trialPaymentIdInput = updated
+                                if (!trialErrorMessage.isNullOrBlank()) {
+                                    onDismissTrialError()
+                                }
+                            },
+                            singleLine = true,
+                            label = {
+                                Text(
+                                    text = "Razorpay Payment ID",
+                                    color = Color(0xFFA7B3B0)
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "pay_...",
+                                    color = Color(0xFF6B7774)
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color(0xFF10B981),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                                cursorColor = Color(0xFF10B981),
+                                focusedContainerColor = Color.Black.copy(alpha = 0.35f),
+                                unfocusedContainerColor = Color.Black.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("paywall_trial_payment_id_input")
+                        )
+                        Button(
+                            onClick = {
+                                haptics.success()
+                                onActivateFreeTrial(trialPaymentIdInput.trim())
+                            },
+                            enabled = !isActivatingTrial,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF10B981),
+                                contentColor = Color(0xFF04140E),
+                                disabledContainerColor = Color(0xFF10B981).copy(alpha = 0.50f),
+                                disabledContentColor = Color(0xFF04140E)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("paywall_verify_trial_pass_button")
+                        ) {
+                            if (isActivatingTrial) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color(0xFF04140E)
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(
+                                    text = "Verifying & Activating…",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                Text(
+                                    text = "Verify & Activate 7-Day Pass",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -738,7 +860,7 @@ fun VeeryaProPaywallScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val primaryCtaText = when {
-                    canStartInstantTrial -> "Start 7-Day Free Trial • ₹0 Today"
+                    canStartInstantTrial -> "Start 7-Day Trial • ₹10"
                     !proActive && trialUsed && selectedPlan == VeeryaProPlanId.ANNUAL ->
                         "Trial Ended • Unlock Veerya Pro (${selectedOffer.formattedPrice}/yr)"
                     !proActive && trialUsed ->
@@ -796,7 +918,11 @@ fun VeeryaProPaywallScreen(
                     onClick = {
                         haptics.success()
                         if (canStartInstantTrial) {
-                            onActivateFreeTrial()
+                            if (activity != null) {
+                                onStartRazorpayTrialCheckout(activity)
+                            } else {
+                                onShowMessage("Unable to open Razorpay checkout from this screen.")
+                            }
                         } else {
                             launchSelectedPaidCheckout()
                         }
@@ -839,7 +965,7 @@ fun VeeryaProPaywallScreen(
                 Text(
                     text = when {
                         canStartInstantTrial ->
-                            "Full Pro access for 7 days. No auto-debit — upgrade anytime for ₹499/yr"
+                            "Full Pro access for 7 days • One-time ₹10 pass, no auto-debit"
                         selectedChannel == CheckoutChannel.DIRECT_UPI_RAZORPAY ->
                             "Instant UPI / Razorpay activation synced in real time to your Veerya account."
                         selectedPlan.isSubscription ->
@@ -853,21 +979,45 @@ fun VeeryaProPaywallScreen(
                 )
 
                 if (canStartInstantTrial) {
-                    TextButton(
-                        onClick = {
-                            haptics.tap()
-                            launchSelectedPaidCheckout()
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("paywall_direct_paid_checkout_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Or unlock ${selectedPlan.title} now (${selectedOffer.formattedPrice}${selectedOffer.periodSuffix})",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        if (!awaitingTrialPaymentVerification && !manualTrialVerifyExpanded) {
+                            TextButton(
+                                onClick = {
+                                    haptics.tap()
+                                    manualTrialVerifyExpanded = true
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("paywall_already_paid_trial_button")
+                            ) {
+                                Text(
+                                    text = "Have a ₹10 Payment ID?",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF10B981),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                haptics.tap()
+                                launchSelectedPaidCheckout()
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("paywall_direct_paid_checkout_button")
+                        ) {
+                            Text(
+                                text = "Or unlock ${selectedPlan.title} (${selectedOffer.formattedPrice}${selectedOffer.periodSuffix})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

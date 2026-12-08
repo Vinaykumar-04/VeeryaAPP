@@ -37,6 +37,7 @@ import com.example.data.WorkoutLog
 import kotlin.math.roundToInt
 import com.example.firebase.PendingAccountSetup
 import com.example.firebase.ProfileConstraints
+import com.example.firebase.TrialActivationOutcome
 import com.example.firebase.UserCloudRepository
 import com.example.firebase.UserProfile
 import com.example.firebase.authStateFlow
@@ -60,8 +61,6 @@ import com.example.widget.VeeryaWidgetStore
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -135,6 +134,8 @@ data class VeeryaUiState(
     val isJoiningAacharyaWaitlist: Boolean = false,
     val isActivatingTrial: Boolean = false,
     val trialErrorMessage: String? = null,
+    val razorpayTrial7dUrl: String = AppUpdateChecker.DEFAULT_RAZORPAY_TRIAL_7D_URL,
+    val awaitingTrialPaymentVerification: Boolean = false,
     val isAuthenticated: Boolean = true,
     val isAnonymousUser: Boolean = false,
     val isLocalGuest: Boolean = false
@@ -619,8 +620,12 @@ class VeeryaViewModel(
 
     private suspend fun checkForAppUpdate() {
         val update = AppUpdateChecker.checkForUpdate()
-        if (update != null) {
-            _uiState.update { it.copy(appUpdateInfo = update) }
+        val trialUrl = AppUpdateChecker.getRazorpayTrialUrl()
+        _uiState.update { state ->
+            state.copy(
+                appUpdateInfo = update ?: state.appUpdateInfo,
+                razorpayTrial7dUrl = trialUrl
+            )
         }
     }
 
@@ -698,9 +703,8 @@ class VeeryaViewModel(
         _uiState.update { it.copy(trialErrorMessage = null) }
     }
 
-    fun activateSevenDayTrial() {
+    fun startRazorpayTrialCheckout(activity: Activity) {
         val current = _uiState.value
-        if (current.isActivatingTrial) return
         if (current.isProEffective) {
             _uiState.update {
                 it.copy(
@@ -711,23 +715,24 @@ class VeeryaViewModel(
             return
         }
         if (current.trialUsed) {
+            val usedMsg = "This account has already used its 7-day trial."
             _uiState.update {
                 it.copy(
-                    trialErrorMessage = "Your one-time 7-day free trial has already been used.",
-                    statusBanner = "Your one-time 7-day free trial has already been used."
+                    awaitingTrialPaymentVerification = false,
+                    trialErrorMessage = usedMsg,
+                    statusBanner = usedMsg
                 )
             }
             return
         }
-        _uiState.update { it.copy(isActivatingTrial = true, trialErrorMessage = null) }
+
         viewModelScope.launch {
             try {
-                // Ensure a valid Firebase Auth session exists before invoking the Cloud Function
                 var authUser = FirebaseAuth.getInstance().currentUser
                 if (authUser == null) {
                     val anonResult = FirebaseAuth.getInstance().signInAnonymously().await()
                     authUser = anonResult.user
-                        ?: throw IllegalStateException("Could not create a guest session to start your trial. Please sign in and retry.")
+                        ?: throw IllegalStateException("Could not create a session for checkout. Please sign in and retry.")
                     activeUserId = authUser.uid
                     _uiState.update { state ->
                         state.copy(
@@ -754,91 +759,207 @@ class VeeryaViewModel(
                     startCloudObservers(authUser.uid)
                 }
 
-                val callableResult = FirebaseFunctions.getInstance()
-                    .getHttpsCallable("activateFreeTrial")
-                    .call()
-                    .await()
-                @Suppress("UNCHECKED_CAST")
-                val payload = callableResult.getData() as? Map<String, Any?>
-                val expiresMs = (payload?.get("proExpiresAtMs") as? Number)?.toLong()
-                    ?: (System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L)
-                val expiresTimestamp = Timestamp(Date(expiresMs))
-                optimisticTrialGuardUntilMs = System.currentTimeMillis() + 8_000L
-
-                _uiState.update { state ->
-                    val updatedProfile = (state.userProfile ?: UserProfile(
-                        id = activeUserId,
-                        uid = activeUserId,
-                        displayName = initialDisplayName ?: "Warrior"
-                    )).copy(
-                        proActive = true,
-                        trialUsed = true,
-                        proPlan = ProEntitlementState.TIER_TRIAL_7D,
-                        proTier = ProEntitlementState.TIER_TRIAL_7D,
-                        proProductId = ProEntitlementState.TIER_TRIAL_7D,
-                        proExpiresAt = expiresTimestamp
-                    )
-                    state.copy(
-                        isActivatingTrial = false,
-                        trialErrorMessage = null,
-                        userProfile = updatedProfile,
-                        proState = state.proState.copy(
-                            proActive = true,
-                            trialUsed = true,
-                            proPlan = ProEntitlementState.TIER_TRIAL_7D,
-                            proTier = ProEntitlementState.TIER_TRIAL_7D,
-                            proProductId = ProEntitlementState.TIER_TRIAL_7D,
-                            proExpiresAtEpochMs = expiresMs
-                        ),
-                        paywallVisible = false,
-                        paywallSourceFeature = null,
-                        smartLimitSheetVisible = false,
-                        statusBanner = "7-Day Veerya Pro Free Trial activated! Enjoy full Pro access."
-                    )
+                val trialUrl = _uiState.value.razorpayTrial7dUrl.ifBlank {
+                    AppUpdateChecker.getRazorpayTrialUrl()
                 }
-                persistCurrent()
-                triggerCelebration(
-                    title = "Veerya Pro Unlocked",
-                    subtitle = "7-Day Free Trial is now active on your account",
-                    section = "Veerya Pro",
-                    badge = CelebrationBadge.TROPHY
-                )
+                val email = _uiState.value.userProfile?.email?.ifBlank { null } ?: initialEmail
+                when (
+                    val launchResult = VeeryaDirectCheckoutManager.launchRazorpayTrialCheckout(
+                        activity = activity,
+                        rawUrl = trialUrl,
+                        userId = authUser.uid,
+                        userEmail = email
+                    )
+                ) {
+                    DirectRazorpayLaunchResult.Launched -> {
+                        _uiState.update {
+                            it.copy(
+                                awaitingTrialPaymentVerification = true,
+                                trialErrorMessage = null,
+                                statusBanner = "Complete the ₹10 Razorpay payment, then enter your Payment ID (pay_...) below to activate."
+                            )
+                        }
+                    }
+                    DirectRazorpayLaunchResult.NotConfigured -> {
+                        val msg = "The ₹10 trial checkout link is currently unavailable. Please try again shortly."
+                        _uiState.update { it.copy(trialErrorMessage = msg, statusBanner = msg) }
+                    }
+                    is DirectRazorpayLaunchResult.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                trialErrorMessage = launchResult.message,
+                                statusBanner = launchResult.message
+                            )
+                        }
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: FirebaseFunctionsException) {
-                Log.w(TAG, "activateSevenDayTrial functions error (${e.code}): ${e.message}", e)
-                val msg = when (e.code) {
-                    FirebaseFunctionsException.Code.FAILED_PRECONDITION ->
-                        e.message?.takeIf { it.isNotBlank() }
-                            ?: "Your one-time 7-day free trial is not available for this account."
-                    FirebaseFunctionsException.Code.UNAUTHENTICATED ->
-                        "Please sign in before starting your 7-day free trial."
-                    FirebaseFunctionsException.Code.NOT_FOUND ->
-                        "Trial activation service is temporarily unavailable. Please update or try again shortly."
-                    FirebaseFunctionsException.Code.PERMISSION_DENIED ->
-                        "Trial activation was denied. Please sign in with a valid account and retry."
-                    FirebaseFunctionsException.Code.UNAVAILABLE,
-                    FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ->
-                        "Network unavailable. Check your internet connection and tap to retry."
-                    else ->
-                        e.message?.takeIf { it.isNotBlank() }
-                            ?: "Couldn't activate the 7-day trial right now (${e.code}). Please try again."
+            } catch (e: Exception) {
+                Log.w(TAG, "startRazorpayTrialCheckout failed", e)
+                val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Couldn't open the ₹10 Razorpay trial checkout right now. Please try again."
+                _uiState.update { it.copy(trialErrorMessage = msg, statusBanner = msg) }
+            }
+        }
+    }
+
+    fun activateSevenDayTrial(paymentId: String) {
+        val current = _uiState.value
+        if (current.isActivatingTrial) return
+        if (current.isProEffective) {
+            _uiState.update {
+                it.copy(
+                    trialErrorMessage = null,
+                    awaitingTrialPaymentVerification = false,
+                    statusBanner = "Veerya Pro is already active on your account."
+                )
+            }
+            return
+        }
+        if (current.trialUsed) {
+            val usedMsg = "This account has already used its 7-day trial."
+            _uiState.update {
+                it.copy(
+                    awaitingTrialPaymentVerification = false,
+                    trialErrorMessage = usedMsg,
+                    statusBanner = usedMsg
+                )
+            }
+            return
+        }
+        val cleanPaymentId = paymentId.trim()
+        if (!VeeryaDirectCheckoutManager.isValidRazorpayPaymentId(cleanPaymentId)) {
+            _uiState.update {
+                it.copy(
+                    trialErrorMessage = "Enter a valid Razorpay Payment ID (e.g. pay_...)"
+                )
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isActivatingTrial = true, trialErrorMessage = null) }
+        viewModelScope.launch {
+            try {
+                // Ensure a valid Firebase Auth session exists before executing the atomic Firestore transaction
+                var authUser = FirebaseAuth.getInstance().currentUser
+                if (authUser == null) {
+                    val anonResult = FirebaseAuth.getInstance().signInAnonymously().await()
+                    authUser = anonResult.user
+                        ?: throw IllegalStateException("Could not create a guest session to activate your trial. Please sign in and retry.")
+                    activeUserId = authUser.uid
+                    _uiState.update { state ->
+                        state.copy(
+                            isAuthenticated = true,
+                            isAnonymousUser = authUser.isAnonymous,
+                            isLocalGuest = false
+                        )
+                    }
+                    startCloudObservers(authUser.uid)
+                } else if (observedCloudUid != authUser.uid || profileObserverJob?.isActive != true) {
+                    activeUserId = authUser.uid
+                    startCloudObservers(authUser.uid)
                 }
-                val alreadyUsed = e.code == FirebaseFunctionsException.Code.FAILED_PRECONDITION &&
-                    msg.contains("already been used", ignoreCase = true)
-                _uiState.update { state ->
-                    state.copy(
-                        isActivatingTrial = false,
-                        trialErrorMessage = msg,
-                        proState = if (alreadyUsed) state.proState.copy(trialUsed = true) else state.proState,
-                        statusBanner = msg
+
+                when (
+                    val outcome = cloudRepository.activateFreeTrialAtomic(
+                        userId = authUser.uid,
+                        paymentId = cleanPaymentId,
+                        displayName = current.userProfile?.displayName ?: initialDisplayName,
+                        email = current.userProfile?.email ?: initialEmail,
+                        primaryGoal = current.userProfile?.primaryGoal ?: "Discipline",
+                        dailyStepTarget = current.stepLog.target,
+                        theme = current.theme,
+                        isAnonymous = authUser.isAnonymous
                     )
+                ) {
+                    is TrialActivationOutcome.Activated -> {
+                        val expiresMs = outcome.expiresAtMs
+                        val expiresTimestamp = Timestamp(Date(expiresMs))
+                        optimisticTrialGuardUntilMs = System.currentTimeMillis() + 8_000L
+
+                        _uiState.update { state ->
+                            val updatedProfile = (state.userProfile ?: UserProfile(
+                                id = activeUserId,
+                                uid = activeUserId,
+                                displayName = initialDisplayName ?: "Warrior"
+                            )).copy(
+                                proActive = true,
+                                trialUsed = true,
+                                proPlan = ProEntitlementState.TIER_TRIAL_7D,
+                                proTier = ProEntitlementState.TIER_TRIAL_7D,
+                                proProductId = ProEntitlementState.TIER_TRIAL_7D,
+                                trialPaymentId = cleanPaymentId,
+                                proExpiresAt = expiresTimestamp
+                            )
+                            state.copy(
+                                isActivatingTrial = false,
+                                awaitingTrialPaymentVerification = false,
+                                trialErrorMessage = null,
+                                userProfile = updatedProfile,
+                                proState = state.proState.copy(
+                                    proActive = true,
+                                    trialUsed = true,
+                                    proPlan = ProEntitlementState.TIER_TRIAL_7D,
+                                    proTier = ProEntitlementState.TIER_TRIAL_7D,
+                                    proProductId = ProEntitlementState.TIER_TRIAL_7D,
+                                    proExpiresAtEpochMs = expiresMs
+                                ),
+                                paywallVisible = false,
+                                paywallSourceFeature = null,
+                                smartLimitSheetVisible = false,
+                                statusBanner = "7-Day Veerya Pro Trial activated! Enjoy full Pro access."
+                            )
+                        }
+                        persistCurrent()
+                        triggerCelebration(
+                            title = "Veerya Pro Unlocked",
+                            subtitle = "7-Day Pro Trial is now active on your account",
+                            section = "Veerya Pro",
+                            badge = CelebrationBadge.TROPHY
+                        )
+                    }
+                    TrialActivationOutcome.AlreadyUsed -> {
+                        val usedMsg = "This account has already used its 7-day trial."
+                        _uiState.update { state ->
+                            state.copy(
+                                isActivatingTrial = false,
+                                awaitingTrialPaymentVerification = false,
+                                trialErrorMessage = usedMsg,
+                                proState = state.proState.copy(trialUsed = true),
+                                statusBanner = usedMsg
+                            )
+                        }
+                        persistCurrent()
+                    }
+                    TrialActivationOutcome.AlreadyPro -> {
+                        _uiState.update { state ->
+                            state.copy(
+                                isActivatingTrial = false,
+                                awaitingTrialPaymentVerification = false,
+                                trialErrorMessage = null,
+                                paywallVisible = false,
+                                statusBanner = "Veerya Pro is already active on your account."
+                            )
+                        }
+                        refreshCloudEntitlement(silentIfFree = true)
+                    }
+                    is TrialActivationOutcome.Failed -> {
+                        _uiState.update { state ->
+                            state.copy(
+                                isActivatingTrial = false,
+                                trialErrorMessage = outcome.message,
+                                statusBanner = outcome.message
+                            )
+                        }
+                    }
                 }
-                if (alreadyUsed) persistCurrent()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "activateSevenDayTrial failed", e)
                 val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
-                    ?: "Couldn't start your 7-day trial right now. Check your connection and try again."
+                    ?: "Couldn't activate your 7-day trial right now. Check your connection and try again."
                 _uiState.update {
                     it.copy(
                         isActivatingTrial = false,
@@ -866,7 +987,8 @@ class VeeryaViewModel(
             it.copy(
                 paywallVisible = false,
                 paywallSourceFeature = null,
-                trialErrorMessage = null
+                trialErrorMessage = null,
+                awaitingTrialPaymentVerification = false
             )
         }
     }

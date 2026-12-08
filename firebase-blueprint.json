@@ -61,6 +61,10 @@
           "type": "string",
           "description": "Server-managed billing product identifier."
         },
+        "trialPaymentId": {
+          "type": "string",
+          "description": "Verified Razorpay Payment ID (pay_...) recorded when activating the one-time ₹10 7-day Pro trial."
+        },
         "proActivatedAt": {
           "type": "string",
           "format": "date-time",

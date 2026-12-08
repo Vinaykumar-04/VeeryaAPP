@@ -313,7 +313,7 @@ fun SmartLimitRewardSheet(
             }
             Spacer(modifier = Modifier.height(14.dp))
             PrimaryAccentButton(
-                text = "Start 7-Day Free Trial",
+                text = "Start 7-Day Trial • ₹10",
                 icon = Icons.Filled.AutoAwesome,
                 onClick = {
                     haptics.select()

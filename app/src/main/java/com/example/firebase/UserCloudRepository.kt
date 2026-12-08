@@ -24,6 +24,14 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.util.Date
+
+sealed interface TrialActivationOutcome {
+    data class Activated(val expiresAtMs: Long) : TrialActivationOutcome
+    data object AlreadyUsed : TrialActivationOutcome
+    data object AlreadyPro : TrialActivationOutcome
+    data class Failed(val message: String) : TrialActivationOutcome
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -41,6 +49,7 @@ data class UserProfile(
     val proPlan: String = "",
     val proTier: String = "free",
     val proProductId: String = "",
+    val trialPaymentId: String = "",
     val proActivatedAt: Timestamp? = null,
     val proExpiresAt: Timestamp? = null,
     val aacharyaWaitlist: Boolean = false,
@@ -95,6 +104,12 @@ object ProfileConstraints {
     const val MAX_DISPLAY_NAME_LEN = 80
     const val MAX_EMAIL_LEN = 200
     const val MAX_PRODUCT_ID_LEN = 80
+    val RAZORPAY_PAYMENT_ID_REGEX = Regex("^pay_[A-Za-z0-9]{10,}$")
+
+    fun isValidRazorpayPaymentId(raw: String?): Boolean {
+        val clean = raw?.trim().orEmpty()
+        return RAZORPAY_PAYMENT_ID_REGEX.matches(clean)
+    }
 
     fun sanitizeDisplayName(raw: String?): String {
         val cleaned = raw?.trim().orEmpty().take(MAX_DISPLAY_NAME_LEN)
@@ -364,6 +379,91 @@ class UserCloudRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Atomic Firestore transaction for activating the one-time ₹10 7-day Veerya Pro trial
+     * after Razorpay Payment Page checkout. Enforced both inside the transaction and by
+     * firestore.rules (`isValidOneTimeTrialActivation`).
+     */
+    suspend fun activateFreeTrialAtomic(
+        userId: String,
+        paymentId: String,
+        displayName: String?,
+        email: String?,
+        primaryGoal: String,
+        dailyStepTarget: Int,
+        theme: String,
+        isAnonymous: Boolean = auth.currentUser?.isAnonymous == true
+    ): TrialActivationOutcome {
+        val cleanPaymentId = paymentId.trim()
+        if (!ProfileConstraints.isValidRazorpayPaymentId(cleanPaymentId)) {
+            return TrialActivationOutcome.Failed("Enter a valid Razorpay Payment ID (e.g. pay_...)")
+        }
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user changed; refusing cross-user trial write." }
+
+            // Ensure base /users/{uid} document exists so the atomic trial update passes strict rules
+            val initResult = ensureProfileInitialized(
+                userId = userId,
+                displayName = displayName,
+                email = email,
+                primaryGoal = primaryGoal,
+                dailyStepTarget = dailyStepTarget,
+                theme = theme,
+                applyPendingSetup = false,
+                isAnonymous = isAnonymous
+            )
+            if (initResult.isFailure) {
+                val err = initResult.exceptionOrNull()
+                return TrialActivationOutcome.Failed(
+                    err?.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: "Couldn't initialize your profile before starting the trial."
+                )
+            }
+
+            val docRef = db.collection("users").document(userId)
+            val expiresAtMs = System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L
+            val expiresTimestamp = Timestamp(Date(expiresAtMs))
+
+            db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                val existingTrialUsed = snap.getBoolean("trialUsed") == true
+                if (existingTrialUsed) {
+                    return@runTransaction TrialActivationOutcome.AlreadyUsed
+                }
+                val existingProActive = snap.getBoolean("proActive") == true
+                if (existingProActive) {
+                    return@runTransaction TrialActivationOutcome.AlreadyPro
+                }
+
+                tx.update(
+                    docRef,
+                    mapOf<String, Any>(
+                        "proActive" to true,
+                        "trialUsed" to true,
+                        "proPlan" to "trial_7d",
+                        "proTier" to "trial_7d",
+                        "proProductId" to "trial_7d",
+                        "trialPaymentId" to cleanPaymentId,
+                        "proActivatedAt" to FieldValue.serverTimestamp(),
+                        "proExpiresAt" to expiresTimestamp,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                TrialActivationOutcome.Activated(expiresAtMs)
+            }.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            TrialActivationOutcome.Failed(
+                e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Couldn't activate your 7-day trial right now. Please check your connection and try again."
+            )
         }
     }
 
