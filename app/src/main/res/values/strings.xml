@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Veerya Charya</string>
+    <string name="workspace_subtitle">YOUR PERSONAL GROWTH WORKSPACE</string>
+    <string name="footer_tagline">VEERYA CHARYAA · BUILD YOURSELF</string>
+    <string name="brand_subtitle">CHARYAA ECOSYSTEM</string>
+    <string name="drawer_motivation">Consistency is built through small actions repeated daily.</string>
+    <string name="profile_title">Your Profile</string>
+    <string name="profile_subtitle">Personal workspace</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_empty">No new notifications.</string>
+    <string name="cd_open_menu">Open navigation menu</string>
+    <string name="cd_close_menu">Close navigation menu</string>
+    <string name="cd_notifications">Toggle notifications</string>
+    <string name="cd_toggle_theme">Toggle dark or light theme</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_sign_out">Sign out</string>
+    <string name="cd_welcome_hero">Veerya Charya kinetic discipline artwork</string>
+    <string name="cd_step_sensor">Device step counter sensor</string>
+    <string name="widget_steps_label">Veerya Steps</string>
+    <string name="widget_steps_description">Live daily steps, target progress bar, and quick step logger</string>
+    <string name="widget_fuel_label">Veerya Fuel &amp; Steps</string>
+    <string name="widget_fuel_description">Daily calories, macros, steps, and one-tap meal logging</string>
+    <string name="widget_checklist_label">Veerya Checklist</string>
+    <string name="widget_checklist_description">Interactive daily tasks, 2-hour reminders, and XP rank</string>
+    <string name="widget_hydration_label">Veerya Hydration</string>
+    <string name="widget_hydration_description">Live water intake, daily hydration progress, and one-tap +250ml logger</string>
+    <string name="widget_priority_label">Veerya Priority Hub</string>
+    <string name="widget_priority_description">Resizable priority dashboard for Hydration, Steps, and Fuel quick actions</string>
+</resources>

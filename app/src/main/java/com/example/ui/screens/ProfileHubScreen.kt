@@ -1,0 +1,522 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.ModuleName
+import com.example.data.PrTrophyItem
+import com.example.data.TrainingDiscipline
+import com.example.data.TrainingIntelligence
+import com.example.firebase.UserProfile
+import com.example.ui.components.IosHairlineDivider
+import com.example.ui.components.IosIconTile
+import com.example.ui.components.IosLargeTitleHeader
+import com.example.ui.components.IosListRow
+import com.example.ui.components.LumaBentoCard
+import com.example.ui.components.MinimalEmptyStateCard
+import com.example.ui.components.PillBadge
+import com.example.ui.components.PrimaryAccentButton
+import com.example.ui.components.ProBadgeChip
+import com.example.ui.components.ProLockedFeatureCard
+import com.example.ui.components.ProTrialPillBadge
+import com.example.ui.components.ProfileAvatar
+import com.example.ui.components.SectionHeading
+import com.example.ui.haptics.LocalVeeryaHaptics
+import com.example.ui.theme.CrimsonAccent
+import com.example.ui.theme.VeeryaTheme
+import com.example.viewmodel.VeeryaUiState
+import java.text.NumberFormat
+import java.util.Locale
+
+@Composable
+fun ProfileHubScreen(
+    uiState: VeeryaUiState,
+    onNavigate: (ModuleName) -> Unit,
+    onBack: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onReplayTutorial: () -> Unit,
+    onReplayBrandReveal: () -> Unit,
+    onSignOut: () -> Unit,
+    onOpenPaywall: (String?) -> Unit = {}
+) {
+    val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
+    val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    val profile: UserProfile? = uiState.userProfile
+    val displayName = profile?.displayName?.ifBlank { "Veerya Member" } ?: "Veerya Member"
+    val subtitle = profile?.email?.ifBlank { null }
+        ?: uiState.userPhoneNumber?.ifBlank { null }
+        ?: profile?.primaryGoal
+        ?: stringResource(R.string.profile_subtitle)
+
+    val allTrophies = remember(uiState.workouts, uiState.customization.weightUnit) {
+        TrainingIntelligence.buildTrophyWall(uiState.workouts, uiState.customization.weightUnit)
+    }
+    var selectedTrophyFilter by remember { mutableStateOf("All") }
+    val filteredTrophies = remember(allTrophies, selectedTrophyFilter) {
+        if (selectedTrophyFilter == "All") {
+            allTrophies
+        } else {
+            allTrophies.filter { it.discipline.equals(selectedTrophyFilter, ignoreCase = true) }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        IosLargeTitleHeader(
+            title = "Profile",
+            backLabel = "Home",
+            onBack = {
+                haptics.tap()
+                onBack()
+            },
+            trailing = {
+                when {
+                    uiState.isTrialActive -> {
+                        val days = uiState.trialDaysRemaining
+                        ProBadgeChip(
+                            text = "PRO TRIAL · ${days}D LEFT",
+                            modifier = Modifier.testTag("profile_header_trial_active_pill")
+                        )
+                    }
+                    !uiState.isProEffective && !uiState.trialUsed -> {
+                        ProTrialPillBadge(
+                            onClick = { onOpenPaywall("7-Day Free Trial") },
+                            modifier = Modifier.testTag("profile_header_pro_trial_pill")
+                        )
+                    }
+                    !uiState.isProEffective && uiState.trialUsed -> {
+                        ProTrialPillBadge(
+                            label = "Unlock Pro",
+                            onClick = { onOpenPaywall(null) },
+                            modifier = Modifier.testTag("profile_header_unlock_pro_pill")
+                        )
+                    }
+                    !vc.zenMode -> {
+                        PillBadge(
+                            text = uiState.trainingProfile.discipline,
+                            accentColor = vc.accent
+                        )
+                    }
+                }
+            }
+        )
+
+        // IDENTITY CARD
+        LumaBentoCard(
+            accentHighlight = true,
+            onClick = {
+                haptics.tap()
+                onNavigate(ModuleName.Settings)
+            },
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ProfileAvatar(
+                    photoPath = uiState.customization.profilePhotoPath,
+                    displayName = displayName,
+                    size = 54.dp,
+                    contentDescription = "Your profile picture"
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = vc.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = vc.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!vc.zenMode) {
+                    PillBadge(
+                        text = profile?.primaryGoal ?: "Discipline",
+                        accentColor = vc.accent
+                    )
+                }
+            }
+        }
+
+        // VEERYA PRO MEMBERSHIP BANNER
+        LumaBentoCard(
+            accentHighlight = true,
+            onClick = {
+                haptics.select()
+                if (uiState.isProEffective) {
+                    onNavigate(ModuleName.Settings)
+                } else {
+                    onOpenPaywall(null)
+                }
+            },
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.testTag("profile_veerya_pro_card")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                IosIconTile(
+                    icon = Icons.Filled.WorkspacePremium,
+                    backgroundColor = CrimsonAccent,
+                    size = 42.dp,
+                    iconSize = 21.dp
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            uiState.isTrialActive -> "Veerya Pro Trial Active"
+                            uiState.isProEffective -> "Veerya Pro Active"
+                            uiState.trialUsed -> "Trial Ended · Unlock Pro"
+                            else -> "Upgrade to Veerya Pro"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = vc.foreground,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = when {
+                            uiState.isTrialActive -> {
+                                val days = uiState.trialDaysRemaining
+                                val dayLabel = if (days == 1) "day" else "days"
+                                "Pro Trial • $days $dayLabel left · Upgrade anytime for ₹499/yr"
+                            }
+                            uiState.isProEffective ->
+                                "${uiState.proState.displayTierLabel()} · All smart & recovery features unlocked"
+                            uiState.trialUsed ->
+                                "Unlock Veerya Pro (₹499/yr) · Unlimited coaching, Watch sync & PR Wall"
+                            else ->
+                                "Start 7-day free trial (₹0 today) · Upgrade anytime for ₹499/yr"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = vc.muted
+                    )
+                }
+                ProBadgeChip(
+                    text = when {
+                        uiState.isTrialActive -> "${uiState.trialDaysRemaining}D LEFT"
+                        uiState.isProEffective -> "ACTIVE"
+                        else -> "PRO"
+                    }
+                )
+            }
+        }
+
+        // PERSONAL RECORDS TROPHY WALL (VEERYA PRO)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionHeading(
+                title = "Personal Records Wall",
+                trailing = if (!uiState.isProEffective) {
+                    "Veerya Pro"
+                } else if (allTrophies.isNotEmpty()) {
+                    "${allTrophies.size} PRs"
+                } else {
+                    "Start logging"
+                }
+            )
+
+            if (!uiState.isProEffective) {
+                ProLockedFeatureCard(
+                    title = "Personal Records Trophy Wall",
+                    subtitle = "Automatically celebrate Strength, Hypertrophy & Calisthenics PRs with live e1RM trophies.",
+                    icon = Icons.Filled.EmojiEvents,
+                    ctaLabel = "Unlock PR Trophy Wall",
+                    onUnlockClick = { onOpenPaywall("Personal Records Trophy Wall") },
+                    modifier = Modifier.testTag("profile_pr_wall_locked_card")
+                )
+            } else {
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val filterOptions = listOf(
+                    "All" to "All",
+                    TrainingDiscipline.STRENGTH to "Strength",
+                    TrainingDiscipline.HYPERTROPHY to "Hypertrophy",
+                    TrainingDiscipline.CALISTHENICS to "Calisthenics"
+                )
+                filterOptions.forEach { (key, label) ->
+                    val active = selectedTrophyFilter == key
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) vc.amber.copy(alpha = 0.18f) else vc.surfaceField)
+                            .border(
+                                BorderStroke(1.dp, if (active) vc.amber else vc.border),
+                                RoundedCornerShape(999.dp)
+                            )
+                            .clickable {
+                                haptics.select()
+                                selectedTrophyFilter = key
+                            }
+                            .testTag("pr_wall_filter_${label.lowercase()}")
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) vc.amber else vc.muted
+                        )
+                    }
+                }
+            }
+
+            if (filteredTrophies.isEmpty()) {
+                MinimalEmptyStateCard(
+                    icon = Icons.Filled.EmojiEvents,
+                    title = if (allTrophies.isEmpty()) "Your Trophy Wall Awaits" else "No $selectedTrophyFilter PRs Yet",
+                    subtitle = "Log lifts or bodyweight skills in Train to lock in personal records automatically.",
+                    actionLabel = "Open Train",
+                    onAction = { onNavigate(ModuleName.Train) },
+                    actionTestTag = "pr_wall_open_train_button"
+                )
+            } else {
+                val topTrophies = filteredTrophies.take(6)
+                topTrophies.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        rowItems.forEach { trophy ->
+                            PrTrophyCard(
+                                trophy = trophy,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+        // WORKSPACE PREFERENCES
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeading(title = "Workspace")
+            LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
+                IosListRow(
+                    title = "Settings",
+                    leadingIcon = Icons.Filled.Settings,
+                    leadingTint = vc.muted,
+                    showChevron = true,
+                    modifier = Modifier.testTag("more_nav_settings"),
+                    onClick = {
+                        haptics.tap()
+                        onNavigate(ModuleName.Settings)
+                    }
+                )
+                IosHairlineDivider(insetStart = 68.dp)
+                IosListRow(
+                    title = "Dark Mode",
+                    leadingIcon = if (uiState.theme == "dark") Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                    leadingTint = vc.amber,
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.theme == "dark",
+                            onCheckedChange = {
+                                haptics.select()
+                                onToggleTheme()
+                            },
+                            modifier = Modifier.testTag("more_dark_mode_switch"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = vc.accent,
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = vc.surfaceField,
+                                uncheckedBorderColor = Color.Transparent
+                            )
+                        )
+                    }
+                )
+                IosHairlineDivider(insetStart = 68.dp)
+                IosListRow(
+                    title = "Guide",
+                    leadingIcon = Icons.AutoMirrored.Filled.MenuBook,
+                    leadingTint = vc.accent,
+                    showChevron = true,
+                    modifier = Modifier.testTag("more_replay_tutorial"),
+                    onClick = {
+                        haptics.tap()
+                        onReplayTutorial()
+                    }
+                )
+                IosHairlineDivider(insetStart = 68.dp)
+                IosListRow(
+                    title = "Sign Out",
+                    leadingIcon = Icons.AutoMirrored.Filled.Logout,
+                    leadingTint = vc.red,
+                    titleColor = vc.red,
+                    modifier = Modifier.testTag("more_sign_out_button"),
+                    onClick = {
+                        haptics.warning()
+                        onSignOut()
+                    }
+                )
+            }
+        }
+
+        // VEERYA CHARYA BRAND BANNER (Tap to replay reveal short)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF060606))
+                .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(22.dp))
+                .clickable {
+                    haptics.select()
+                    onReplayBrandReveal()
+                }
+                .testTag("explore_brand_main_banner")
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.veerya_brand_main),
+                contentDescription = "Veerya Charya brand emblem — tap to replay reveal",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1760f / 1120f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrTrophyCard(
+    trophy: PrTrophyItem,
+    modifier: Modifier = Modifier
+) {
+    val vc = VeeryaTheme.colors
+    val modeTint = when (trophy.discipline) {
+        TrainingDiscipline.CALISTHENICS -> vc.cyan
+        TrainingDiscipline.STRENGTH -> vc.accent
+        else -> vc.amber
+    }
+
+    LumaBentoCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.EmojiEvents,
+                contentDescription = "Personal Record Trophy",
+                tint = vc.amber,
+                modifier = Modifier.size(18.dp)
+            )
+            PillBadge(
+                text = when (trophy.discipline) {
+                    TrainingDiscipline.STRENGTH -> "Strength"
+                    TrainingDiscipline.CALISTHENICS -> "Cali"
+                    else -> "Hypertrophy"
+                },
+                accentColor = modeTint
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = trophy.exerciseName,
+            style = MaterialTheme.typography.titleSmall,
+            color = vc.foreground,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = trophy.primaryMetric,
+            style = MaterialTheme.typography.titleLarge,
+            color = vc.foreground,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = trophy.secondaryMetric,
+            style = MaterialTheme.typography.bodySmall,
+            color = vc.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = trophy.achievedDate,
+            style = MaterialTheme.typography.labelSmall,
+            color = vc.muted
+        )
+    }
+}

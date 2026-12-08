@@ -1,0 +1,2682 @@
+package com.example.viewmodel
+
+import android.app.Activity
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
+import com.example.ai.AiFoodEstimate
+import com.example.ai.GeneratedExercise
+import com.example.ai.GeneratedWorkoutPlan
+import com.example.ai.VeeryaAiService
+import com.example.data.AppCustomization
+import com.example.data.AppIconBackground
+import com.example.data.AppIconManager
+import com.example.data.CustomExerciseItem
+import com.example.data.DateUtils
+import com.example.data.FoodLog
+import com.example.data.Habit
+import com.example.data.HabitSchedule
+import com.example.data.LearningGoal
+import com.example.data.ModuleName
+import com.example.data.NutritionGoal
+import com.example.data.PersistedWorkspace
+import com.example.data.ProEntitlementState
+import com.example.data.ProfilePhotoStorage
+import com.example.data.StepLog
+import com.example.data.TodoTask
+import com.example.data.TrainingDiscipline
+import com.example.data.TrainingIntelligence
+import com.example.data.TrainingProfile
+import com.example.data.VeeryaRepository
+import com.example.data.WarriorRewardRank
+import com.example.data.WellnessLog
+import com.example.data.WorkoutLog
+import kotlin.math.roundToInt
+import com.example.firebase.PendingAccountSetup
+import com.example.firebase.ProfileConstraints
+import com.example.firebase.UserCloudRepository
+import com.example.firebase.UserProfile
+import com.example.firebase.authStateFlow
+import com.example.monetization.BillingCatalogState
+import com.example.monetization.DirectRazorpayLaunchResult
+import com.example.monetization.PurchaseLaunchResult
+import com.example.monetization.RewardedAdUiState
+import com.example.monetization.VeeryaBillingManager
+import com.example.monetization.VeeryaDirectCheckoutManager
+import com.example.monetization.VeeryaProPlanId
+import com.example.monetization.VeeryaRewardedAdManager
+import com.example.notifications.RhythmCategory
+import com.example.notifications.VeeryaNotificationManager
+import com.example.sensor.DeviceStepTracker
+import com.example.sensor.StepSensorStatus
+import com.example.ui.components.CelebrationBadge
+import com.example.ui.components.TargetCelebrationEvent
+import com.example.update.AppUpdateChecker
+import com.example.update.AppUpdateInfo
+import com.example.widget.VeeryaWidgetStore
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.util.Date
+import java.util.UUID
+
+private const val TAG = "VeeryaViewModel"
+
+sealed interface AiWorkoutState {
+    data object Idle : AiWorkoutState
+    data object Loading : AiWorkoutState
+    data class Success(val plan: GeneratedWorkoutPlan) : AiWorkoutState
+    data class Error(val message: String) : AiWorkoutState
+}
+
+sealed interface AiFoodState {
+    data object Idle : AiFoodState
+    data object Loading : AiFoodState
+    data class Success(val estimate: AiFoodEstimate) : AiFoodState
+    data class Error(val message: String) : AiFoodState
+}
+
+data class VeeryaUiState(
+    val activePage: ModuleName = ModuleName.Home,
+    val theme: String = "dark",
+    val customization: AppCustomization = AppCustomization(),
+    val selectedAppIconBackground: AppIconBackground = AppIconBackground.OBSIDIAN,
+    val matchAppIconToTheme: Boolean = false,
+    val completedTasks: List<String> = emptyList(),
+    val todoTasks: List<TodoTask> = emptyList(),
+    val todoXp: Int = 0,
+    val todoRemindersEnabled: Boolean = true,
+    val habits: List<Habit> = emptyList(),
+    val workouts: List<WorkoutLog> = emptyList(),
+    val wellnessLogs: List<WellnessLog> = emptyList(),
+    val goals: List<LearningGoal> = emptyList(),
+    val stepLog: StepLog = StepLog(date = DateUtils.localDateKey(), steps = 0, target = 10000),
+    val stepSensorStatus: StepSensorStatus = StepSensorStatus(),
+    val foodLogs: List<FoodLog> = emptyList(),
+    val nutritionGoal: NutritionGoal? = null,
+    val trainingProfile: TrainingProfile = TrainingProfile(),
+    val customExercises: List<CustomExerciseItem> = emptyList(),
+    val isGeneratingSplitPlan: Boolean = false,
+    val aiWorkoutState: AiWorkoutState = AiWorkoutState.Idle,
+    val aiFoodState: AiFoodState = AiFoodState.Idle,
+    val userProfile: UserProfile? = null,
+    val userPhoneNumber: String? = null,
+    val showTutorialOverlay: Boolean = false,
+    val statusBanner: String? = null,
+    val isLoaded: Boolean = false,
+    val proState: ProEntitlementState = ProEntitlementState(),
+    val billingCatalog: BillingCatalogState = BillingCatalogState(),
+    val rewardedAdState: RewardedAdUiState = RewardedAdUiState.Idle,
+    val paywallVisible: Boolean = false,
+    val paywallSourceFeature: String? = null,
+    val smartLimitSheetVisible: Boolean = false,
+    val smartLimitSourceLabel: String? = null,
+    val activeCelebration: TargetCelebrationEvent? = null,
+    val appUpdateInfo: AppUpdateInfo? = null,
+    val updateBannerDismissed: Boolean = false,
+    val aacharyaWaitlist: Boolean = false,
+    val aacharyaWaitlistAtEpochMs: Long? = null,
+    val isJoiningAacharyaWaitlist: Boolean = false,
+    val isActivatingTrial: Boolean = false,
+    val trialErrorMessage: String? = null,
+    val isAuthenticated: Boolean = true,
+    val isAnonymousUser: Boolean = false,
+    val isLocalGuest: Boolean = false
+) {
+    val isProEffective: Boolean
+        get() = proState.isProEffective
+
+    val isRoyalGoldIconUnlocked: Boolean
+        get() = AppIconManager.isRoyalGoldUnlocked(isProEffective, todoXp)
+
+    val trialUsed: Boolean
+        get() = proState.trialUsed || (userProfile?.trialUsed == true)
+
+    val isTrialActive: Boolean
+        get() = proState.isTrialActiveNow() || (userProfile?.isTrialActiveNow() == true)
+
+    val trialDaysRemaining: Int
+        get() = maxOf(proState.trialDaysRemaining(), userProfile?.trialDaysRemaining() ?: 0)
+
+    val remainingSmartUsesToday: Int
+        get() = proState.remainingSmartUsesFor(DateUtils.localDateKey())
+
+    val dailySmartAllowanceToday: Int
+        get() = proState.dailyAllowanceTotalFor(DateUtils.localDateKey())
+}
+
+class VeeryaViewModel(
+    private val appContext: Context,
+    private val currentUserId: String,
+    private val initialDisplayName: String?,
+    private val initialEmail: String?,
+    private val initialPhoneNumber: String? = null,
+    private val pendingSetup: PendingAccountSetup?,
+    private val repository: VeeryaRepository,
+    private val cloudRepository: UserCloudRepository,
+    private val stepTracker: DeviceStepTracker,
+    private val aiService: VeeryaAiService = VeeryaAiService(),
+    private val initialIsLocalGuest: Boolean = false,
+    private val initialStatusNotice: String? = null
+) : ViewModel() {
+
+    private var activeUserId: String = currentUserId
+    private var observedCloudUid: String? = null
+    private var optimisticTrialGuardUntilMs: Long = 0L
+
+    private val _uiState = MutableStateFlow(
+        VeeryaUiState(
+            stepSensorStatus = stepTracker.status.value,
+            userPhoneNumber = initialPhoneNumber,
+            statusBanner = initialStatusNotice?.takeIf { it.isNotBlank() },
+            isAuthenticated = true,
+            isAnonymousUser = FirebaseAuth.getInstance().currentUser?.isAnonymous == true,
+            isLocalGuest = initialIsLocalGuest,
+            userProfile = UserProfile(
+                id = currentUserId,
+                uid = currentUserId,
+                displayName = ProfileConstraints.sanitizeDisplayName(
+                    pendingSetup?.displayName?.takeIf { it.isNotBlank() } ?: initialDisplayName
+                ),
+                email = initialEmail.orEmpty(),
+                isAnonymous = initialIsLocalGuest || FirebaseAuth.getInstance().currentUser?.isAnonymous == true,
+                primaryGoal = pendingSetup?.primaryGoal ?: "Discipline",
+                dailyStepTarget = (pendingSetup?.dailyStepTarget ?: 10000).toLong()
+            )
+        )
+    )
+    val uiState: StateFlow<VeeryaUiState> = _uiState.asStateFlow()
+
+    private val backStack = mutableListOf<ModuleName>()
+    private var cloudSyncJob: Job? = null
+    private var profileObserverJob: Job? = null
+    private var stepsObserverJob: Job? = null
+    private var lastSyncedCloudSteps: Int = -1
+    private var pendingSmartAction: (() -> Unit)? = null
+
+    private val billingManager = VeeryaBillingManager(
+        context = appContext,
+        onEntitlementResolved = { active, tierKey, productId ->
+            applyVerifiedBillingEntitlement(active, tierKey, productId)
+        },
+        onStatusMessage = { msg -> showStatus(msg) }
+    )
+    private val rewardedAdManager = VeeryaRewardedAdManager(appContext)
+
+    init {
+        viewModelScope.launch {
+            FirebaseAuth.getInstance().authStateFlow().collect { authUser ->
+                if (authUser != null) {
+                    val uidChanged = activeUserId != authUser.uid
+                    activeUserId = authUser.uid
+                    _uiState.update { state ->
+                        state.copy(
+                            isAuthenticated = true,
+                            isAnonymousUser = authUser.isAnonymous,
+                            isLocalGuest = false
+                        )
+                    }
+                    if (uidChanged || observedCloudUid != authUser.uid || profileObserverJob?.isActive != true) {
+                        startCloudObservers(authUser.uid)
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            isAuthenticated = state.isLocalGuest,
+                            isAnonymousUser = false
+                        )
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            stepTracker.status.collect { sensorStatus ->
+                _uiState.update { it.copy(stepSensorStatus = sensorStatus) }
+            }
+        }
+        viewModelScope.launch {
+            billingManager.catalogState.collect { catalog ->
+                _uiState.update { it.copy(billingCatalog = catalog) }
+            }
+        }
+        viewModelScope.launch {
+            rewardedAdManager.adState.collect { adState ->
+                _uiState.update { it.copy(rewardedAdState = adState) }
+            }
+        }
+
+        billingManager.startConnection()
+        rewardedAdManager.initializeAndPreload()
+        viewModelScope.launch {
+            checkForAppUpdate()
+        }
+
+        viewModelScope.launch {
+            val saved = repository.loadWorkspace()
+            val todayKey = DateUtils.localDateKey()
+            val widgetSnapshot = VeeryaWidgetStore.readSnapshot(appContext)
+            val savedTodaySteps = if (saved.stepLog.date == todayKey) saved.stepLog.steps else 0
+            val mergedSteps = if (widgetSnapshot.dateKey == todayKey && widgetSnapshot.steps > savedTodaySteps) {
+                widgetSnapshot.steps
+            } else {
+                savedTodaySteps
+            }
+            val effectiveTarget = pendingSetup?.dailyStepTarget ?: saved.stepLog.target
+            val effectiveStepLog = saved.stepLog.copy(
+                date = todayKey,
+                steps = mergedSteps.coerceIn(0, ProfileConstraints.MAX_DAILY_STEPS),
+                target = effectiveTarget.coerceIn(
+                    ProfileConstraints.MIN_STEP_TARGET,
+                    ProfileConstraints.MAX_STEP_TARGET
+                )
+            )
+            val initialGoal = saved.nutritionGoal ?: presetNutritionGoalFor(pendingSetup?.primaryGoal)
+            val mergedWellnessLogs = if (widgetSnapshot.dateKey == todayKey && widgetSnapshot.waterLiters > 0.0) {
+                val existingIdx = saved.wellnessLogs.indexOfFirst { it.date == todayKey }
+                val existingWater = if (existingIdx >= 0) saved.wellnessLogs[existingIdx].effectiveWaterLiters else 0.0
+                if (widgetSnapshot.waterLiters > existingWater + 0.01) {
+                    val base = if (existingIdx >= 0) saved.wellnessLogs[existingIdx] else WellnessLog(
+                        date = todayKey,
+                        sleepHours = 7.5,
+                        waterGlasses = 0,
+                        mood = "Good",
+                        waterTargetLiters = widgetSnapshot.waterTargetLiters
+                    )
+                    val mergedLog = base.copy(
+                        date = todayKey,
+                        waterLiters = widgetSnapshot.waterLiters,
+                        waterGlasses = (widgetSnapshot.waterLiters / 0.25).roundToInt().coerceIn(0, 48),
+                        waterTargetLiters = base.effectiveWaterTargetLiters
+                    )
+                    if (existingIdx >= 0) {
+                        saved.wellnessLogs.toMutableList().apply { this[existingIdx] = mergedLog }
+                    } else {
+                        (listOf(mergedLog) + saved.wellnessLogs).take(30)
+                    }
+                } else {
+                    saved.wellnessLogs
+                }
+            } else {
+                saved.wellnessLogs
+            }
+
+            val loadedIconBackground = AppIconBackground.fromKey(saved.selectedAppIconBackground)
+            val activeSystemIcon = AppIconManager.getActiveAppIconBackground(appContext)
+            if (loadedIconBackground != activeSystemIcon) {
+                AppIconManager.setAppIconBackground(appContext, loadedIconBackground)
+            }
+
+            _uiState.update {
+                it.copy(
+                    theme = saved.theme,
+                    customization = saved.customization,
+                    selectedAppIconBackground = loadedIconBackground,
+                    matchAppIconToTheme = saved.matchAppIconToTheme,
+                    habits = saved.habits,
+                    completedTasks = saved.completedTasks,
+                    todoTasks = saved.todoTasks,
+                    todoXp = saved.todoXp,
+                    todoRemindersEnabled = saved.todoRemindersEnabled,
+                    workouts = saved.workouts,
+                    wellnessLogs = mergedWellnessLogs,
+                    goals = saved.goals,
+                    stepLog = effectiveStepLog,
+                    foodLogs = saved.foodLogs,
+                    nutritionGoal = initialGoal,
+                    trainingProfile = saved.trainingProfile,
+                    customExercises = saved.customExercises,
+                    proState = saved.proState,
+                    aacharyaWaitlist = saved.aacharyaWaitlist,
+                    aacharyaWaitlistAtEpochMs = saved.aacharyaWaitlistAtEpochMs,
+                    isLoaded = true
+                )
+            }
+
+            if (pendingSetup != null) {
+                persistCurrent()
+            } else {
+                syncWidgetsAndAlerts()
+                VeeryaNotificationManager.syncSchedules(appContext, saved.customization)
+            }
+
+            // Initialize or refresh cloud profile only when backed by a real Firebase Auth session
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
+            if (!initialIsLocalGuest && firebaseUser != null) {
+                activeUserId = firebaseUser.uid
+                val resolvedName = pendingSetup?.displayName?.takeIf { it.isNotBlank() }
+                    ?: initialDisplayName
+                    ?: if (firebaseUser.isAnonymous) "Guest Warrior" else null
+                val profileResult = cloudRepository.ensureProfileInitialized(
+                    userId = activeUserId,
+                    displayName = resolvedName,
+                    email = initialEmail,
+                    primaryGoal = pendingSetup?.primaryGoal ?: "Discipline",
+                    dailyStepTarget = effectiveStepLog.target,
+                    theme = saved.theme,
+                    applyPendingSetup = pendingSetup != null,
+                    isAnonymous = firebaseUser.isAnonymous
+                )
+                profileResult.onSuccess { profile ->
+                    _uiState.update { state ->
+                        val mergedPro = mergeCloudProEntitlement(state.proState, profile)
+                        state.copy(
+                            userProfile = profile,
+                            theme = if (profile.theme in ProfileConstraints.ALLOWED_THEMES) profile.theme else state.theme,
+                            showTutorialOverlay = !profile.tutorialCompleted,
+                            proState = mergedPro,
+                            aacharyaWaitlist = state.aacharyaWaitlist || profile.aacharyaWaitlist,
+                            aacharyaWaitlistAtEpochMs = state.aacharyaWaitlistAtEpochMs
+                                ?: profile.aacharyaWaitlistAt?.toDate()?.time,
+                            stepLog = state.stepLog.copy(
+                                target = profile.dailyStepTarget.toInt().coerceIn(
+                                    ProfileConstraints.MIN_STEP_TARGET,
+                                    ProfileConstraints.MAX_STEP_TARGET
+                                )
+                            )
+                        )
+                    }
+                }.onFailure { err ->
+                    Log.w(TAG, "Profile sync warning: ${err.message}")
+                }
+
+                // Start realtime Firestore observations (Two-Tier Flow error unwrapping)
+                startCloudObservers(activeUserId)
+            }
+
+            // Start hardware step sensor automatically if permission is granted & auto-sync enabled
+            if (stepTracker.status.value.autoSyncEnabled && stepTracker.checkPermissionGranted()) {
+                stepTracker.startTracking(
+                    initialTodaySteps = _uiState.value.stepLog.steps,
+                    onStepsChanged = ::onSensorStepsChanged
+                )
+            }
+        }
+    }
+
+    private fun startCloudObservers(uid: String = activeUserId) {
+        if (uid.isBlank() || FirebaseAuth.getInstance().currentUser == null) return
+        observedCloudUid = uid
+        profileObserverJob?.cancel()
+        stepsObserverJob?.cancel()
+
+        profileObserverJob = viewModelScope.launch {
+            cloudRepository.observeUserProfile(uid)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing user profile", firestoreError ?: error)
+                }
+                .collect { profile ->
+                    if (profile != null) {
+                        var newlyUnlockedTierLabel: String? = null
+                        _uiState.update { state ->
+                            val wasProActive = state.proState.proActive
+                            val mergedPro = mergeCloudProEntitlement(state.proState, profile)
+                            if (!wasProActive && mergedPro.proActive) {
+                                newlyUnlockedTierLabel = mergedPro.displayTierLabel()
+                            }
+                            val effectiveProfile = if (
+                                System.currentTimeMillis() < optimisticTrialGuardUntilMs &&
+                                mergedPro.isTrialActiveNow() &&
+                                !profile.isEntitlementActiveNow()
+                            ) {
+                                profile.copy(
+                                    proActive = true,
+                                    trialUsed = true,
+                                    proPlan = ProEntitlementState.TIER_TRIAL_7D,
+                                    proTier = ProEntitlementState.TIER_TRIAL_7D,
+                                    proProductId = ProEntitlementState.TIER_TRIAL_7D,
+                                    proExpiresAt = mergedPro.proExpiresAtEpochMs?.let { Timestamp(Date(it)) }
+                                )
+                            } else {
+                                profile
+                            }
+                            state.copy(
+                                userProfile = effectiveProfile,
+                                theme = if (profile.theme in ProfileConstraints.ALLOWED_THEMES) profile.theme else state.theme,
+                                proState = mergedPro,
+                                aacharyaWaitlist = state.aacharyaWaitlist || profile.aacharyaWaitlist,
+                                aacharyaWaitlistAtEpochMs = state.aacharyaWaitlistAtEpochMs
+                                    ?: profile.aacharyaWaitlistAt?.toDate()?.time,
+                                paywallVisible = if (mergedPro.proActive) false else state.paywallVisible,
+                                smartLimitSheetVisible = if (mergedPro.proActive) false else state.smartLimitSheetVisible
+                            )
+                        }
+                        if (newlyUnlockedTierLabel != null) {
+                            persistCurrent()
+                            triggerCelebration(
+                                title = "Veerya Pro Unlocked",
+                                subtitle = "$newlyUnlockedTierLabel is now active on your account",
+                                section = "Veerya Pro",
+                                badge = CelebrationBadge.TROPHY
+                            )
+                        }
+                    }
+                }
+        }
+
+        val today = DateUtils.localDateKey()
+        stepsObserverJob = viewModelScope.launch {
+            cloudRepository.observeTodaySteps(uid, today)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing daily steps", firestoreError ?: error)
+                }
+                .collect { record ->
+                    if (record != null) {
+                        val cloudSteps = record.steps.toInt().coerceAtLeast(0)
+                        val cloudTarget = record.target.toInt().coerceIn(
+                            ProfileConstraints.MIN_STEP_TARGET,
+                            ProfileConstraints.MAX_STEP_TARGET
+                        )
+                        val currentSteps = _uiState.value.stepLog.steps
+                        if (cloudSteps > currentSteps) {
+                            _uiState.update { state ->
+                                state.copy(
+                                    stepLog = StepLog(
+                                        date = today,
+                                        steps = cloudSteps,
+                                        target = cloudTarget
+                                    )
+                                )
+                            }
+                            stepTracker.anchorManualSteps(cloudSteps)
+                            lastSyncedCloudSteps = cloudSteps
+                            persistCurrent()
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun onSensorStepsChanged(liveSteps: Int) {
+        val today = DateUtils.localDateKey()
+        val clamped = liveSteps.coerceIn(0, ProfileConstraints.MAX_DAILY_STEPS)
+        val current = _uiState.value.stepLog
+        if (current.date == today && current.steps == clamped) return
+
+        val updatedLog = StepLog(
+            date = today,
+            steps = clamped,
+            target = current.target.coerceIn(
+                ProfileConstraints.MIN_STEP_TARGET,
+                ProfileConstraints.MAX_STEP_TARGET
+            )
+        )
+        val prevTodaySteps = if (current.date == today) current.steps else 0
+        _uiState.update { it.copy(stepLog = updatedLog) }
+        persistCurrent()
+
+        if (prevTodaySteps < updatedLog.target && updatedLog.steps >= updatedLog.target && updatedLog.target > 0) {
+            triggerCelebration(
+                title = "Step Target Hit",
+                subtitle = "${updatedLog.steps} / ${updatedLog.target} steps",
+                section = "Steps",
+                badge = CelebrationBadge.STEPS
+            )
+        }
+
+        // Debounced cloud sync so sensor ticks don't hammer Firestore on every single step
+        if (lastSyncedCloudSteps < 0 || kotlin.math.abs(clamped - lastSyncedCloudSteps) >= 15) {
+            scheduleCloudStepSync(today, clamped, updatedLog.target, "sensor")
+        }
+    }
+
+    private fun scheduleCloudStepSync(dateKey: String, steps: Int, target: Int, source: String) {
+        if (FirebaseAuth.getInstance().currentUser == null) return
+        cloudSyncJob?.cancel()
+        cloudSyncJob = viewModelScope.launch {
+            if (source == "sensor") {
+                delay(2500L)
+            }
+            val result = cloudRepository.upsertDailySteps(
+                userId = activeUserId,
+                dateKey = dateKey,
+                steps = steps,
+                target = target,
+                source = source
+            )
+            if (result.isSuccess) {
+                lastSyncedCloudSteps = steps
+            }
+        }
+    }
+
+    fun refreshStepPermission() {
+        stepTracker.refreshPermission(
+            initialTodaySteps = _uiState.value.stepLog.steps,
+            onStepsChanged = ::onSensorStepsChanged
+        )
+        if (stepTracker.status.value.isTracking) {
+            showStatus("Live device step sensor active.")
+        }
+    }
+
+    fun setStepAutoSync(enabled: Boolean) {
+        stepTracker.setAutoSyncEnabled(
+            enabled = enabled,
+            initialTodaySteps = _uiState.value.stepLog.steps,
+            onStepsChanged = ::onSensorStepsChanged
+        )
+        if (enabled && !stepTracker.status.value.isHardwareAvailable) {
+            showStatus("No hardware step sensor found on this device.")
+        } else if (enabled && stepTracker.status.value.isTracking) {
+            showStatus("Device step sensor sync enabled.")
+        } else if (!enabled) {
+            showStatus("Device step sensor sync paused.")
+        }
+    }
+
+    fun openTutorial() {
+        _uiState.update { it.copy(showTutorialOverlay = true) }
+    }
+
+    fun completeTutorial() {
+        var shouldOpenPostOnboardingPaywall = false
+        _uiState.update { state ->
+            val shouldPrompt = !state.isProEffective && !state.proState.postOnboardingPaywallShown
+            shouldOpenPostOnboardingPaywall = shouldPrompt
+            state.copy(
+                showTutorialOverlay = false,
+                proState = if (shouldPrompt) state.proState.copy(postOnboardingPaywallShown = true) else state.proState,
+                paywallVisible = if (shouldPrompt) true else state.paywallVisible,
+                paywallSourceFeature = if (shouldPrompt) null else state.paywallSourceFeature
+            )
+        }
+        if (shouldOpenPostOnboardingPaywall) {
+            persistCurrent()
+        }
+        if (FirebaseAuth.getInstance().currentUser != null) {
+            viewModelScope.launch {
+                cloudRepository.updateProfileFields(
+                    userId = activeUserId,
+                    tutorialCompleted = true
+                )
+            }
+        }
+    }
+
+    private suspend fun checkForAppUpdate() {
+        val update = AppUpdateChecker.checkForUpdate()
+        if (update != null) {
+            _uiState.update { it.copy(appUpdateInfo = update) }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _uiState.update { it.copy(updateBannerDismissed = true) }
+    }
+
+    fun openAppUpdateDownload(context: Context) {
+        val url = _uiState.value.appUpdateInfo?.downloadUrl.orEmpty()
+        if (url.isBlank() || !AppUpdateChecker.openDownloadUrl(context, url)) {
+            showStatus("Unable to open download link in browser.")
+        }
+    }
+
+    private fun mergeCloudProEntitlement(
+        local: ProEntitlementState,
+        profile: UserProfile
+    ): ProEntitlementState {
+        val mergedTrialUsed = local.trialUsed || profile.trialUsed
+        val cloudExpiresMs = profile.proExpiresAt?.toDate()?.time
+        val cloudPlan = ProfileConstraints.sanitizeProTier(profile.effectiveProPlan)
+        if (profile.isEntitlementActiveNow()) {
+            return local.copy(
+                proActive = true,
+                trialUsed = mergedTrialUsed,
+                proPlan = cloudPlan,
+                proTier = cloudPlan,
+                proProductId = ProfileConstraints.sanitizeProProductId(profile.proProductId),
+                proExpiresAtEpochMs = cloudExpiresMs
+            )
+        }
+        // Preserve freshly activated optimistic trial while Firestore snapshot propagates
+        if (
+            System.currentTimeMillis() < optimisticTrialGuardUntilMs &&
+            local.effectivePlan == ProEntitlementState.TIER_TRIAL_7D &&
+            local.isProActiveNow()
+        ) {
+            return local.copy(trialUsed = true)
+        }
+        // If local state was only a trial and it has now expired, clear proActive cleanly.
+        val localStillActive = local.isProActiveNow() &&
+            !(local.effectivePlan == ProEntitlementState.TIER_TRIAL_7D && !profile.isEntitlementActiveNow())
+        return local.copy(
+            proActive = localStillActive,
+            trialUsed = mergedTrialUsed,
+            proPlan = if (localStillActive) local.effectivePlan else ProEntitlementState.TIER_FREE,
+            proTier = if (localStillActive) local.proTier else ProEntitlementState.TIER_FREE,
+            proProductId = if (localStillActive) local.proProductId else "",
+            proExpiresAtEpochMs = if (localStillActive) local.proExpiresAtEpochMs else cloudExpiresMs
+        )
+    }
+
+    private fun applyVerifiedBillingEntitlement(active: Boolean, tierKey: String, productId: String) {
+        val safeTier = ProfileConstraints.sanitizeProTier(tierKey)
+        val safeProduct = ProfileConstraints.sanitizeProProductId(productId)
+        // Server-managed Firestore Pro entitlement fields (proActive, trialUsed, proPlan, proTier,
+        // proProductId, proActivatedAt, proExpiresAt) are written exclusively by Cloud Functions / Admin SDK.
+        _uiState.update { state ->
+            state.copy(
+                proState = state.proState.copy(
+                    proActive = active,
+                    proPlan = if (active) safeTier else ProEntitlementState.TIER_FREE,
+                    proTier = if (active) safeTier else ProEntitlementState.TIER_FREE,
+                    proProductId = if (active) safeProduct else "",
+                    proExpiresAtEpochMs = if (active && safeTier == ProEntitlementState.TIER_LIFETIME) null else state.proState.proExpiresAtEpochMs
+                ),
+                paywallVisible = if (active) false else state.paywallVisible,
+                smartLimitSheetVisible = if (active) false else state.smartLimitSheetVisible
+            )
+        }
+        persistCurrent()
+    }
+
+    fun clearTrialError() {
+        _uiState.update { it.copy(trialErrorMessage = null) }
+    }
+
+    fun activateSevenDayTrial() {
+        val current = _uiState.value
+        if (current.isActivatingTrial) return
+        if (current.isProEffective) {
+            _uiState.update {
+                it.copy(
+                    trialErrorMessage = null,
+                    statusBanner = "Veerya Pro is already active on your account."
+                )
+            }
+            return
+        }
+        if (current.trialUsed) {
+            _uiState.update {
+                it.copy(
+                    trialErrorMessage = "Your one-time 7-day free trial has already been used.",
+                    statusBanner = "Your one-time 7-day free trial has already been used."
+                )
+            }
+            return
+        }
+        _uiState.update { it.copy(isActivatingTrial = true, trialErrorMessage = null) }
+        viewModelScope.launch {
+            try {
+                // Ensure a valid Firebase Auth session exists before invoking the Cloud Function
+                var authUser = FirebaseAuth.getInstance().currentUser
+                if (authUser == null) {
+                    val anonResult = FirebaseAuth.getInstance().signInAnonymously().await()
+                    authUser = anonResult.user
+                        ?: throw IllegalStateException("Could not create a guest session to start your trial. Please sign in and retry.")
+                    activeUserId = authUser.uid
+                    _uiState.update { state ->
+                        state.copy(
+                            isAuthenticated = true,
+                            isAnonymousUser = authUser.isAnonymous,
+                            isLocalGuest = false
+                        )
+                    }
+                    runCatching {
+                        cloudRepository.ensureProfileInitialized(
+                            userId = authUser.uid,
+                            displayName = current.userProfile?.displayName?.ifBlank { "Guest Warrior" } ?: "Guest Warrior",
+                            email = null,
+                            primaryGoal = current.userProfile?.primaryGoal ?: "Discipline",
+                            dailyStepTarget = current.stepLog.target,
+                            theme = current.theme,
+                            applyPendingSetup = false,
+                            isAnonymous = true
+                        )
+                    }
+                    startCloudObservers(authUser.uid)
+                } else if (observedCloudUid != authUser.uid || profileObserverJob?.isActive != true) {
+                    activeUserId = authUser.uid
+                    startCloudObservers(authUser.uid)
+                }
+
+                val callableResult = FirebaseFunctions.getInstance()
+                    .getHttpsCallable("activateFreeTrial")
+                    .call()
+                    .await()
+                @Suppress("UNCHECKED_CAST")
+                val payload = callableResult.getData() as? Map<String, Any?>
+                val expiresMs = (payload?.get("proExpiresAtMs") as? Number)?.toLong()
+                    ?: (System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L)
+                val expiresTimestamp = Timestamp(Date(expiresMs))
+                optimisticTrialGuardUntilMs = System.currentTimeMillis() + 8_000L
+
+                _uiState.update { state ->
+                    val updatedProfile = (state.userProfile ?: UserProfile(
+                        id = activeUserId,
+                        uid = activeUserId,
+                        displayName = initialDisplayName ?: "Warrior"
+                    )).copy(
+                        proActive = true,
+                        trialUsed = true,
+                        proPlan = ProEntitlementState.TIER_TRIAL_7D,
+                        proTier = ProEntitlementState.TIER_TRIAL_7D,
+                        proProductId = ProEntitlementState.TIER_TRIAL_7D,
+                        proExpiresAt = expiresTimestamp
+                    )
+                    state.copy(
+                        isActivatingTrial = false,
+                        trialErrorMessage = null,
+                        userProfile = updatedProfile,
+                        proState = state.proState.copy(
+                            proActive = true,
+                            trialUsed = true,
+                            proPlan = ProEntitlementState.TIER_TRIAL_7D,
+                            proTier = ProEntitlementState.TIER_TRIAL_7D,
+                            proProductId = ProEntitlementState.TIER_TRIAL_7D,
+                            proExpiresAtEpochMs = expiresMs
+                        ),
+                        paywallVisible = false,
+                        paywallSourceFeature = null,
+                        smartLimitSheetVisible = false,
+                        statusBanner = "7-Day Veerya Pro Free Trial activated! Enjoy full Pro access."
+                    )
+                }
+                persistCurrent()
+                triggerCelebration(
+                    title = "Veerya Pro Unlocked",
+                    subtitle = "7-Day Free Trial is now active on your account",
+                    section = "Veerya Pro",
+                    badge = CelebrationBadge.TROPHY
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FirebaseFunctionsException) {
+                Log.w(TAG, "activateSevenDayTrial functions error (${e.code}): ${e.message}", e)
+                val msg = when (e.code) {
+                    FirebaseFunctionsException.Code.FAILED_PRECONDITION ->
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: "Your one-time 7-day free trial is not available for this account."
+                    FirebaseFunctionsException.Code.UNAUTHENTICATED ->
+                        "Please sign in before starting your 7-day free trial."
+                    FirebaseFunctionsException.Code.NOT_FOUND ->
+                        "Trial activation service is temporarily unavailable. Please update or try again shortly."
+                    FirebaseFunctionsException.Code.PERMISSION_DENIED ->
+                        "Trial activation was denied. Please sign in with a valid account and retry."
+                    FirebaseFunctionsException.Code.UNAVAILABLE,
+                    FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ->
+                        "Network unavailable. Check your internet connection and tap to retry."
+                    else ->
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: "Couldn't activate the 7-day trial right now (${e.code}). Please try again."
+                }
+                val alreadyUsed = e.code == FirebaseFunctionsException.Code.FAILED_PRECONDITION &&
+                    msg.contains("already been used", ignoreCase = true)
+                _uiState.update { state ->
+                    state.copy(
+                        isActivatingTrial = false,
+                        trialErrorMessage = msg,
+                        proState = if (alreadyUsed) state.proState.copy(trialUsed = true) else state.proState,
+                        statusBanner = msg
+                    )
+                }
+                if (alreadyUsed) persistCurrent()
+            } catch (e: Exception) {
+                Log.w(TAG, "activateSevenDayTrial failed", e)
+                val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Couldn't start your 7-day trial right now. Check your connection and try again."
+                _uiState.update {
+                    it.copy(
+                        isActivatingTrial = false,
+                        trialErrorMessage = msg,
+                        statusBanner = msg
+                    )
+                }
+            }
+        }
+    }
+
+    fun openPaywall(featureHighlight: String? = null) {
+        _uiState.update {
+            it.copy(
+                paywallVisible = true,
+                paywallSourceFeature = featureHighlight,
+                trialErrorMessage = null,
+                smartLimitSheetVisible = false
+            )
+        }
+    }
+
+    fun dismissPaywall() {
+        _uiState.update {
+            it.copy(
+                paywallVisible = false,
+                paywallSourceFeature = null,
+                trialErrorMessage = null
+            )
+        }
+    }
+
+    fun openSmartLimitSheet(sourceLabel: String = "Daily Smart Quota") {
+        pendingSmartAction = null
+        _uiState.update { it.copy(smartLimitSheetVisible = true, smartLimitSourceLabel = sourceLabel) }
+    }
+
+    fun dismissSmartLimitSheet() {
+        pendingSmartAction = null
+        _uiState.update { it.copy(smartLimitSheetVisible = false, smartLimitSourceLabel = null) }
+    }
+
+    fun joinAacharyaWaitlist() {
+        val current = _uiState.value
+        if (current.aacharyaWaitlist || current.isJoiningAacharyaWaitlist) return
+        val joinedAtMs = System.currentTimeMillis()
+        _uiState.update { it.copy(isJoiningAacharyaWaitlist = true) }
+        viewModelScope.launch {
+            val result = if (FirebaseAuth.getInstance().currentUser != null) {
+                cloudRepository.joinAacharyaWaitlist(activeUserId)
+            } else {
+                Result.failure(IllegalStateException("Offline guest mode"))
+            }
+            _uiState.update { state ->
+                state.copy(
+                    aacharyaWaitlist = true,
+                    aacharyaWaitlistAtEpochMs = joinedAtMs,
+                    isJoiningAacharyaWaitlist = false,
+                    userProfile = state.userProfile?.copy(aacharyaWaitlist = true),
+                    statusBanner = if (result.isSuccess) {
+                        "You're on the Aacharya Early Access list."
+                    } else {
+                        "Saved locally — Aacharya Early Access will sync when online."
+                    }
+                )
+            }
+            persistCurrent()
+        }
+    }
+
+    fun launchProPurchase(activity: Activity, plan: VeeryaProPlanId): PurchaseLaunchResult {
+        val result = billingManager.launchPurchase(activity, plan)
+        if (result is PurchaseLaunchResult.Error) {
+            showStatus(result.message)
+        }
+        return result
+    }
+
+    fun restoreProPurchases() {
+        billingManager.restorePurchases()
+        refreshCloudEntitlement(silentIfFree = true)
+    }
+
+    fun recordVerifiedDirectUpiEntitlement(plan: VeeryaProPlanId, transactionRef: String) {
+        val safeProductId = "direct_upi_${plan.tierKey}"
+        applyVerifiedBillingEntitlement(
+            active = true,
+            tierKey = plan.tierKey,
+            productId = safeProductId
+        )
+        showStatus("Veerya Pro (${plan.title}) unlocked! Ref: ${transactionRef.take(16)}")
+    }
+
+    fun launchRazorpayDirectCheckout(activity: Activity, plan: VeeryaProPlanId): DirectRazorpayLaunchResult {
+        val email = _uiState.value.userProfile?.email?.ifBlank { null } ?: initialEmail
+        val result = VeeryaDirectCheckoutManager.launchRazorpayCheckout(
+            activity = activity,
+            plan = plan,
+            userId = activeUserId,
+            userEmail = email
+        )
+        when (result) {
+            DirectRazorpayLaunchResult.Launched -> {
+                showStatus("Razorpay checkout opened. Veerya Pro unlocks automatically once payment completes.")
+            }
+            is DirectRazorpayLaunchResult.Error -> {
+                showStatus(result.message)
+            }
+            DirectRazorpayLaunchResult.NotConfigured -> Unit
+        }
+        return result
+    }
+
+    fun refreshCloudEntitlement(silentIfFree: Boolean = false) {
+        val authUser = FirebaseAuth.getInstance().currentUser
+        if (authUser == null) {
+            if (!silentIfFree) {
+                showStatus("Link an account in Settings to sync purchases across devices.")
+            }
+            return
+        }
+        viewModelScope.launch {
+            val state = _uiState.value
+            val result = cloudRepository.ensureProfileInitialized(
+                userId = authUser.uid,
+                displayName = state.userProfile?.displayName ?: initialDisplayName,
+                email = state.userProfile?.email ?: initialEmail,
+                primaryGoal = state.userProfile?.primaryGoal ?: "Discipline",
+                dailyStepTarget = state.stepLog.target,
+                theme = state.theme,
+                applyPendingSetup = false,
+                isAnonymous = authUser.isAnonymous
+            )
+            result.onSuccess { profile ->
+                val merged = mergeCloudProEntitlement(_uiState.value.proState, profile)
+                _uiState.update { current ->
+                    current.copy(
+                        userProfile = profile,
+                        proState = merged,
+                        paywallVisible = if (merged.proActive) false else current.paywallVisible
+                    )
+                }
+                if (merged.proActive) {
+                    persistCurrent()
+                    showStatus("Veerya Pro synced from your account!")
+                } else if (!silentIfFree) {
+                    showStatus("No completed payment synced to your account yet.")
+                }
+            }.onFailure {
+                if (!silentIfFree) {
+                    showStatus("Couldn't refresh account status right now.")
+                }
+            }
+        }
+    }
+
+    fun setDeveloperProPreview(enabled: Boolean) {
+        val effectiveEnabled = BuildConfig.ALLOW_DEV_PRO_PREVIEW && enabled
+        if (!BuildConfig.ALLOW_DEV_PRO_PREVIEW) {
+            _uiState.update { state ->
+                state.copy(proState = state.proState.copy(developerProPreview = false))
+            }
+            persistCurrent()
+            return
+        }
+        _uiState.update { state ->
+            state.copy(
+                proState = state.proState.copy(developerProPreview = effectiveEnabled),
+                paywallVisible = if (effectiveEnabled) false else state.paywallVisible,
+                smartLimitSheetVisible = if (effectiveEnabled) false else state.smartLimitSheetVisible,
+                statusBanner = if (effectiveEnabled) {
+                    "Developer Pro Preview enabled — all Veerya Pro features unlocked."
+                } else {
+                    "Developer Pro Preview off — viewing Free tier experience."
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun watchRewardedAdForBonusUses(activity: Activity) {
+        rewardedAdManager.showRewardedAd(
+            activity = activity,
+            onRewardEarned = { bonus ->
+                val today = DateUtils.localDateKey()
+                _uiState.update { state ->
+                    val current = state.proState
+                    val resetForToday = current.smartUsageDate != today
+                    val nextUsed = if (resetForToday) 0 else current.smartUsesCount
+                    val nextBonus = (if (resetForToday) 0 else current.rewardedBonusUses) + bonus
+                    state.copy(
+                        proState = current.copy(
+                            smartUsageDate = today,
+                            smartUsesCount = nextUsed,
+                            rewardedBonusUses = nextBonus.coerceAtMost(20)
+                        ),
+                        smartLimitSheetVisible = false,
+                        smartLimitSourceLabel = null,
+                        statusBanner = "+$bonus smart uses added for today!"
+                    )
+                }
+                persistCurrent()
+                val actionToRun = pendingSmartAction
+                pendingSmartAction = null
+                actionToRun?.invoke()
+            },
+            onMessage = { msg -> showStatus(msg) }
+        )
+    }
+
+    private fun consumeSmartUseOrGate(sourceLabel: String, retryAction: () -> Unit): Boolean {
+        val state = _uiState.value
+        if (state.isProEffective) return true
+        val today = DateUtils.localDateKey()
+        val remaining = state.proState.remainingSmartUsesFor(today)
+        if (remaining <= 0) {
+            pendingSmartAction = retryAction
+            rewardedAdManager.preload()
+            _uiState.update {
+                it.copy(
+                    smartLimitSheetVisible = true,
+                    smartLimitSourceLabel = sourceLabel
+                )
+            }
+            return false
+        }
+        _uiState.update { s ->
+            val current = s.proState
+            val sameDay = current.smartUsageDate == today
+            s.copy(
+                proState = current.copy(
+                    smartUsageDate = today,
+                    smartUsesCount = (if (sameDay) current.smartUsesCount else 0) + 1,
+                    rewardedBonusUses = if (sameDay) current.rewardedBonusUses else 0
+                )
+            )
+        }
+        persistCurrent()
+        return true
+    }
+
+    fun prepareForSignOut() {
+        cloudSyncJob?.cancel()
+        profileObserverJob?.cancel()
+        stepsObserverJob?.cancel()
+        stepTracker.stopTracking()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        cloudSyncJob?.cancel()
+        profileObserverJob?.cancel()
+        stepsObserverJob?.cancel()
+        stepTracker.stopTracking()
+        billingManager.destroy()
+    }
+
+    private fun presetNutritionGoalFor(goal: String?): NutritionGoal? {
+        return when (goal) {
+            "Cut" -> NutritionGoal("Cut", 2000, 170, 190, 60)
+            "Bulk" -> NutritionGoal("Bulk", 2900, 185, 360, 80)
+            "Fat Loss" -> NutritionGoal("Fat Loss", 1800, 160, 165, 55)
+            "Maintenance" -> NutritionGoal("Maintenance", 2400, 165, 260, 75)
+            else -> null
+        }
+    }
+
+    private fun persistCurrent() {
+        val state = _uiState.value
+        if (!state.isLoaded) return
+        val snapshot = PersistedWorkspace(
+            theme = state.theme,
+            customization = state.customization,
+            selectedAppIconBackground = state.selectedAppIconBackground.key,
+            matchAppIconToTheme = state.matchAppIconToTheme,
+            habits = state.habits,
+            completedTasks = state.completedTasks,
+            todoTasks = state.todoTasks,
+            todoXp = state.todoXp,
+            todoRemindersEnabled = state.todoRemindersEnabled,
+            workouts = state.workouts,
+            wellnessLogs = state.wellnessLogs,
+            goals = state.goals,
+            stepLog = state.stepLog,
+            foodLogs = state.foodLogs,
+            nutritionGoal = state.nutritionGoal,
+            trainingProfile = state.trainingProfile,
+            customExercises = state.customExercises,
+            proState = state.proState,
+            aacharyaWaitlist = state.aacharyaWaitlist,
+            aacharyaWaitlistAtEpochMs = state.aacharyaWaitlistAtEpochMs
+        )
+        syncWidgetsAndAlerts()
+        viewModelScope.launch {
+            repository.saveWorkspace(snapshot)
+        }
+    }
+
+    private fun syncWidgetsAndAlerts() {
+        val state = _uiState.value
+        val today = DateUtils.localDateKey()
+        val todaysMeals = state.foodLogs.filter { it.date == today }
+        val calories = todaysMeals.sumOf { it.calories }
+        val protein = todaysMeals.sumOf { it.protein }
+        val carbs = todaysMeals.sumOf { it.carbs }
+        val fats = todaysMeals.sumOf { it.fats }
+        val calorieTarget = state.nutritionGoal?.targetCalories ?: 2200
+        val todayWellness = state.wellnessLogs.firstOrNull { it.date == today }
+        val waterLiters = todayWellness?.effectiveWaterLiters ?: 0.0
+        val waterTargetLiters = todayWellness?.effectiveWaterTargetLiters ?: 3.0
+
+        val custom = state.customization
+        val effectiveWidgetAccentKey = if (custom.widgetAccentKey == AppCustomization.WIDGET_ACCENT_MATCH_APP) {
+            custom.accentKey
+        } else {
+            custom.widgetAccentKey
+        }
+        val effectiveWidgetCustomHex = if (custom.widgetAccentKey == AppCustomization.WIDGET_ACCENT_MATCH_APP) {
+            custom.customAccentHex
+        } else {
+            custom.widgetCustomHex
+        }
+
+        VeeryaWidgetStore.saveAndRefresh(
+            context = appContext,
+            steps = state.stepLog.steps,
+            stepTarget = state.stepLog.target,
+            calories = calories,
+            calorieTarget = calorieTarget,
+            protein = protein,
+            carbs = carbs,
+            fats = fats,
+            waterLiters = waterLiters,
+            waterTargetLiters = waterTargetLiters,
+            surfaceStyle = custom.widgetSurfaceStyle,
+            accentKey = effectiveWidgetAccentKey,
+            customAccentHex = effectiveWidgetCustomHex,
+            opacity = custom.widgetOpacity,
+            customLabel = custom.widgetCustomLabel,
+            zenMode = custom.zenMode,
+            topPriority = custom.widgetTopPriority,
+            activeUserId = currentUserId,
+            showMacros = custom.widgetShowMacros,
+            showQuickActions = custom.widgetShowQuickActions,
+            showProgressBar = custom.widgetShowProgressBar,
+            showRankBadge = custom.widgetShowRankBadge,
+            todoTasks = state.todoTasks,
+            todoXp = state.todoXp,
+            todoRemindersEnabled = state.todoRemindersEnabled
+        )
+
+        if (state.customization.stepAlertsEnabled &&
+            state.stepLog.steps >= state.stepLog.target &&
+            state.stepLog.target > 0 &&
+            state.customization.stepMilestoneAlertDate != today
+        ) {
+            val sent = VeeryaNotificationManager.showStepGoalReached(
+                context = appContext,
+                currentSteps = state.stepLog.steps,
+                stepTarget = state.stepLog.target
+            )
+            if (sent) {
+                _uiState.update { s ->
+                    s.copy(customization = s.customization.copy(stepMilestoneAlertDate = today))
+                }
+            }
+        }
+
+        VeeryaNotificationManager.syncTwoHourTodoReminders(
+            context = appContext,
+            pendingTaskTitles = state.todoTasks.filter { !it.completed }.map { it.title },
+            enabled = state.todoRemindersEnabled
+        )
+    }
+
+    fun navigateTo(module: ModuleName) {
+        val current = _uiState.value.activePage
+        if (current != module) {
+            backStack.add(current)
+            if (backStack.size > 20) backStack.removeAt(0)
+            _uiState.update { it.copy(activePage = module) }
+        }
+    }
+
+    fun navigateBack(): Boolean {
+        return if (backStack.isNotEmpty()) {
+            val previous = backStack.removeAt(backStack.lastIndex)
+            _uiState.update { it.copy(activePage = previous) }
+            true
+        } else if (_uiState.value.activePage != ModuleName.Home) {
+            _uiState.update { it.copy(activePage = ModuleName.Home) }
+            true
+        } else {
+            false
+        }
+    }
+
+    fun setTheme(theme: String) {
+        val valid = if (theme == "light") "light" else "dark"
+        _uiState.update { it.copy(theme = valid) }
+        persistCurrent()
+        if (FirebaseAuth.getInstance().currentUser != null) {
+            viewModelScope.launch {
+                cloudRepository.updateProfileFields(userId = activeUserId, theme = valid)
+            }
+        }
+    }
+
+    fun toggleTheme() {
+        val next = if (_uiState.value.theme == "dark") "light" else "dark"
+        setTheme(next)
+    }
+
+    fun syncStepsFromWidgetIfNewer() {
+        val state = _uiState.value
+        if (!state.isLoaded) return
+        val today = DateUtils.localDateKey()
+        val snapshot = VeeryaWidgetStore.readSnapshot(appContext)
+        var changed = false
+
+        val currentSteps = if (state.stepLog.date == today) state.stepLog.steps else 0
+        if (snapshot.dateKey == today && snapshot.steps > currentSteps) {
+            val safeSteps = snapshot.steps.coerceIn(0, ProfileConstraints.MAX_DAILY_STEPS)
+            val updated = state.stepLog.copy(date = today, steps = safeSteps)
+            stepTracker.anchorManualSteps(safeSteps)
+            _uiState.update { it.copy(stepLog = updated) }
+            scheduleCloudStepSync(today, safeSteps, updated.target, "manual")
+            changed = true
+        }
+
+        val todayWellness = state.wellnessLogs.firstOrNull { it.date == today }
+        val currentWater = todayWellness?.effectiveWaterLiters ?: 0.0
+        if (snapshot.dateKey == today && snapshot.waterLiters > currentWater + 0.01) {
+            val safeWater = ((snapshot.waterLiters.coerceIn(0.0, 12.0)) * 100.0).roundToInt() / 100.0
+            val base = todayWellness ?: WellnessLog(
+                date = today,
+                sleepHours = 7.5,
+                waterGlasses = 0,
+                mood = "Good",
+                waterTargetLiters = snapshot.waterTargetLiters
+            )
+            val merged = base.copy(
+                date = today,
+                waterLiters = safeWater,
+                waterGlasses = (safeWater / 0.25).roundToInt().coerceIn(0, 48),
+                waterTargetLiters = base.effectiveWaterTargetLiters
+            )
+            _uiState.update { s ->
+                val idx = s.wellnessLogs.indexOfFirst { it.date == today }
+                val updatedLogs = if (idx >= 0) {
+                    s.wellnessLogs.toMutableList().apply { this[idx] = merged }
+                } else {
+                    (listOf(merged) + s.wellnessLogs).take(30)
+                }
+                s.copy(wellnessLogs = updatedLogs)
+            }
+            changed = true
+        }
+
+        if (changed) {
+            persistCurrent()
+        }
+    }
+
+    fun syncChecklistFromWidgetIfChanged() {
+        val state = _uiState.value
+        if (!state.isLoaded) return
+        val completedIds = VeeryaWidgetStore.consumeWidgetCompletedTaskIds(appContext)
+        if (completedIds.isEmpty()) return
+
+        var newlyCompletedCount = 0
+        val now = System.currentTimeMillis()
+        val updatedTasks = state.todoTasks.map { task ->
+            if (task.id in completedIds && !task.completed) {
+                newlyCompletedCount += 1
+                task.copy(completed = true, completedAtEpochMs = now)
+            } else {
+                task
+            }
+        }
+        if (newlyCompletedCount == 0) return
+
+        val remainingPending = updatedTasks.count { !it.completed }
+        val clearedAll = updatedTasks.isNotEmpty() && remainingPending == 0
+        val earnedXp = (newlyCompletedCount * WarriorRewardRank.XP_PER_TASK) +
+            if (clearedAll) WarriorRewardRank.XP_CLEAR_ALL_BONUS else 0
+        val newXp = state.todoXp + earnedXp
+        val newRank = WarriorRewardRank.rankForXp(newXp)
+
+        _uiState.update { it.copy(todoTasks = updatedTasks, todoXp = newXp) }
+        persistCurrent()
+
+        triggerCelebration(
+            title = if (clearedAll) "All Tasks Conquered · +$earnedXp XP" else "Widget Task Done · +$earnedXp XP",
+            subtitle = "Rank: $newRank · $newXp XP total",
+            section = "Checklist Reward",
+            badge = if (clearedAll) CelebrationBadge.TROPHY else CelebrationBadge.CHECK
+        )
+    }
+
+    fun updateCustomization(transform: (AppCustomization) -> AppCustomization) {
+        var resolvedCustom: AppCustomization? = null
+        var autoSyncedIcon: AppIconBackground? = null
+        _uiState.update { state ->
+            val safe = transform(state.customization).sanitized()
+            resolvedCustom = safe
+            val nextIcon = if (state.matchAppIconToTheme) {
+                val matched = AppIconBackground.matchForTheme(safe, state.isRoyalGoldIconUnlocked)
+                if (matched != state.selectedAppIconBackground) {
+                    autoSyncedIcon = matched
+                }
+                matched
+            } else {
+                state.selectedAppIconBackground
+            }
+            state.copy(
+                customization = safe,
+                selectedAppIconBackground = nextIcon
+            )
+        }
+        resolvedCustom?.let { VeeryaNotificationManager.syncSchedules(appContext, it) }
+        autoSyncedIcon?.let { AppIconManager.setAppIconBackground(appContext, it) }
+        persistCurrent()
+    }
+
+    fun selectAppIconBackground(bg: AppIconBackground) {
+        val state = _uiState.value
+        if (bg == AppIconBackground.ROYAL_GOLD && !state.isRoyalGoldIconUnlocked) {
+            showStatus("Reach Maharathi (${AppIconManager.ROYAL_GOLD_MIN_XP} XP) or unlock Veerya Pro for Royal Gold.")
+            openPaywall("Royal Gold App Icon")
+            return
+        }
+        val applied = AppIconManager.setAppIconBackground(appContext, bg)
+        _uiState.update {
+            it.copy(
+                selectedAppIconBackground = bg,
+                matchAppIconToTheme = false,
+                statusBanner = if (applied) {
+                    "App icon set to ${bg.displayName}. Your home screen updates shortly."
+                } else {
+                    "Saved ${bg.displayName} icon preference."
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun setMatchAppIconToTheme(enabled: Boolean) {
+        val state = _uiState.value
+        if (!enabled) {
+            _uiState.update { it.copy(matchAppIconToTheme = false) }
+            persistCurrent()
+            return
+        }
+        val matched = AppIconBackground.matchForTheme(
+            customization = state.customization,
+            isRoyalGoldUnlocked = state.isRoyalGoldIconUnlocked
+        )
+        val changed = matched != state.selectedAppIconBackground
+        if (changed) {
+            AppIconManager.setAppIconBackground(appContext, matched)
+        }
+        _uiState.update {
+            it.copy(
+                matchAppIconToTheme = true,
+                selectedAppIconBackground = matched,
+                statusBanner = "App icon matched to theme (${matched.displayName})."
+            )
+        }
+        persistCurrent()
+    }
+
+    fun setProfilePhotoFromUri(uri: Uri) {
+        val previous = _uiState.value.customization.profilePhotoPath
+        viewModelScope.launch {
+            val savedPath = ProfilePhotoStorage.saveProfilePhotoFromUri(
+                context = appContext,
+                userId = currentUserId,
+                sourceUri = uri,
+                previousPath = previous
+            )
+            if (savedPath != null) {
+                updateCustomization { it.copy(profilePhotoPath = savedPath) }
+                showStatus("Profile photo updated from gallery.")
+            } else {
+                showStatus("Couldn't read selected image. Please try another photo.")
+            }
+        }
+    }
+
+    fun removeProfilePhoto() {
+        val previous = _uiState.value.customization.profilePhotoPath
+        ProfilePhotoStorage.deleteProfilePhoto(appContext, previous)
+        updateCustomization { it.copy(profilePhotoPath = "") }
+        showStatus("Profile photo removed.")
+    }
+
+    fun sendTestThreeHourAlert() {
+        syncWidgetsAndAlerts()
+        val snapshot = VeeryaWidgetStore.readSnapshot(appContext)
+        val rotation = listOf(RhythmCategory.HYDRATION, RhythmCategory.STEPS, RhythmCategory.MEAL)
+        val idx = VeeryaNotificationManager.readRhythmRotationIndex(appContext) % rotation.size
+        val category = rotation[idx]
+        VeeryaNotificationManager.saveRhythmRotationIndex(appContext, (idx + 1) % rotation.size)
+        val posted = VeeryaNotificationManager.showSmartRhythmCheckIn(
+            context = appContext,
+            category = category,
+            snapshot = snapshot
+        )
+        showStatus(
+            if (posted) "Rhythm check-in sent with quick actions."
+            else "Allow notification permission to receive alerts."
+        )
+    }
+
+    fun sendTestFoodAlert() {
+        val today = DateUtils.localDateKey()
+        val calories = _uiState.value.foodLogs.filter { it.date == today }.sumOf { it.calories }
+        val target = _uiState.value.nutritionGoal?.targetCalories ?: 2200
+        val posted = VeeryaNotificationManager.showFoodReminder(appContext, calories, target)
+        showStatus(
+            if (posted) "Meal alert sent."
+            else "Allow notification permission to receive alerts."
+        )
+    }
+
+    fun sendTestStepAlert() {
+        val log = _uiState.value.stepLog
+        val posted = VeeryaNotificationManager.showStepReminder(appContext, log.steps, log.target)
+        showStatus(
+            if (posted) "Step alert sent."
+            else "Allow notification permission to receive alerts."
+        )
+    }
+
+    fun pinHydrationWidget() {
+        syncWidgetsAndAlerts()
+        val requested = VeeryaWidgetStore.requestPinHydrationWidget(appContext)
+        showStatus(
+            if (requested) "Confirm on your home screen to pin Veerya Hydration widget."
+            else "Long-press your home screen → Widgets → Veerya Hydration to add."
+        )
+    }
+
+    fun pinPriorityWidget() {
+        syncWidgetsAndAlerts()
+        val requested = VeeryaWidgetStore.requestPinPriorityWidget(appContext)
+        showStatus(
+            if (requested) "Confirm on your home screen to pin Veerya Priority Hub widget."
+            else "Long-press your home screen → Widgets → Veerya Priority Hub to add."
+        )
+    }
+
+    fun pinStepsWidget() {
+        syncWidgetsAndAlerts()
+        val requested = VeeryaWidgetStore.requestPinStepsWidget(appContext)
+        showStatus(
+            if (requested) "Confirm on your home screen to pin Veerya Steps widget."
+            else "Long-press your home screen → Widgets → Veerya Steps to add."
+        )
+    }
+
+    fun pinFuelWidget() {
+        syncWidgetsAndAlerts()
+        val requested = VeeryaWidgetStore.requestPinFuelWidget(appContext)
+        showStatus(
+            if (requested) "Confirm on your home screen to pin Veerya Fuel & Steps widget."
+            else "Long-press your home screen → Widgets → Veerya Fuel & Steps to add."
+        )
+    }
+
+    fun pinChecklistWidget() {
+        syncWidgetsAndAlerts()
+        val requested = VeeryaWidgetStore.requestPinChecklistWidget(appContext)
+        showStatus(
+            if (requested) "Confirm on your home screen to pin Veerya Checklist widget."
+            else "Long-press your home screen → Widgets → Veerya Checklist to add."
+        )
+    }
+
+    fun addCustomExercise(item: CustomExerciseItem) {
+        if (!_uiState.value.isProEffective) {
+            openPaywall("Custom Exercise Builder")
+            return
+        }
+        val cleanName = item.name.trim().take(60)
+        if (cleanName.isBlank()) return
+        val normalized = item.copy(
+            id = item.id.ifBlank { UUID.randomUUID().toString() },
+            name = cleanName
+        )
+        _uiState.update { state ->
+            state.copy(
+                customExercises = (listOf(normalized) + state.customExercises.filterNot { it.id == normalized.id }).take(60),
+                statusBanner = "Added \"$cleanName\" to Exercise Library."
+            )
+        }
+        persistCurrent()
+    }
+
+    fun deleteCustomExercise(id: String) {
+        _uiState.update { state ->
+            state.copy(customExercises = state.customExercises.filterNot { it.id == id })
+        }
+        persistCurrent()
+    }
+
+    fun updateProfileSettings(displayName: String, primaryGoal: String, dailyStepTarget: Int) {
+        val safeName = ProfileConstraints.sanitizeDisplayName(displayName)
+        val safeGoal = ProfileConstraints.sanitizeGoal(primaryGoal)
+        val safeTarget = dailyStepTarget.coerceIn(
+            ProfileConstraints.MIN_STEP_TARGET,
+            ProfileConstraints.MAX_STEP_TARGET
+        )
+        _uiState.update { state ->
+            val currentProfile = state.userProfile ?: UserProfile(id = activeUserId, uid = activeUserId)
+            state.copy(
+                userProfile = currentProfile.copy(
+                    displayName = safeName,
+                    primaryGoal = safeGoal,
+                    dailyStepTarget = safeTarget.toLong()
+                ),
+                stepLog = state.stepLog.copy(target = safeTarget),
+                statusBanner = "Profile customization saved."
+            )
+        }
+        persistCurrent()
+        if (FirebaseAuth.getInstance().currentUser != null) {
+            viewModelScope.launch {
+                cloudRepository.updateProfileFields(
+                    userId = activeUserId,
+                    displayName = safeName,
+                    primaryGoal = safeGoal,
+                    dailyStepTarget = safeTarget
+                )
+            }
+        }
+    }
+
+    fun toggleTask(taskName: String) {
+        val prevCount = _uiState.value.completedTasks.size
+        var nextCount = prevCount
+        _uiState.update { state ->
+            val updated = if (taskName in state.completedTasks) {
+                state.completedTasks.filterNot { it == taskName }
+            } else {
+                state.completedTasks + taskName
+            }
+            nextCount = updated.size
+            state.copy(completedTasks = updated)
+        }
+        persistCurrent()
+        if (prevCount < 5 && nextCount >= 5) {
+            triggerCelebration(
+                title = "All Rituals Done",
+                subtitle = "5 / 5 daily anchors complete",
+                section = "Home Rituals",
+                badge = CelebrationBadge.FLAME
+            )
+        }
+    }
+
+    fun addTodoTask(title: String, note: String = "") {
+        val cleanTitle = title.trim().take(120)
+        if (cleanTitle.isEmpty()) return
+        val cleanNote = note.trim().take(200)
+        val task = TodoTask(
+            id = UUID.randomUUID().toString(),
+            title = cleanTitle,
+            note = cleanNote,
+            completed = false,
+            createdAtEpochMs = System.currentTimeMillis()
+        )
+        _uiState.update { state ->
+            state.copy(
+                todoTasks = listOf(task) + state.todoTasks,
+                statusBanner = if (state.todoRemindersEnabled) {
+                    "Task added · 2h reminder active"
+                } else {
+                    "Task added to checklist"
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun toggleTodoTask(id: String) {
+        val stateBefore = _uiState.value
+        val target = stateBefore.todoTasks.firstOrNull { it.id == id } ?: return
+        val markingComplete = !target.completed
+        val updatedTasks = stateBefore.todoTasks.map { task ->
+            if (task.id == id) {
+                task.copy(
+                    completed = markingComplete,
+                    completedAtEpochMs = if (markingComplete) System.currentTimeMillis() else null
+                )
+            } else {
+                task
+            }
+        }
+        val remainingPending = updatedTasks.count { !it.completed }
+        val clearedAllNow = markingComplete && updatedTasks.isNotEmpty() && remainingPending == 0
+        val rewardXp = if (markingComplete) {
+            WarriorRewardRank.XP_PER_TASK + if (clearedAllNow) WarriorRewardRank.XP_CLEAR_ALL_BONUS else 0
+        } else {
+            0
+        }
+        val newTotalXp = stateBefore.todoXp + rewardXp
+        val newRank = WarriorRewardRank.rankForXp(newTotalXp)
+
+        _uiState.update { state ->
+            state.copy(
+                todoTasks = updatedTasks,
+                todoXp = newTotalXp
+            )
+        }
+        persistCurrent()
+
+        if (markingComplete) {
+            if (clearedAllNow) {
+                triggerCelebration(
+                    title = "All Tasks Conquered · +$rewardXp XP",
+                    subtitle = "Rank: $newRank · $newTotalXp XP total",
+                    section = "Checklist Reward",
+                    badge = CelebrationBadge.TROPHY
+                )
+            } else {
+                triggerCelebration(
+                    title = "Task Complete · +$rewardXp XP",
+                    subtitle = "${target.title} · $newRank ($newTotalXp XP)",
+                    section = "Checklist Reward",
+                    badge = CelebrationBadge.CHECK
+                )
+            }
+        }
+    }
+
+    fun deleteTodoTask(id: String) {
+        _uiState.update { state ->
+            state.copy(todoTasks = state.todoTasks.filterNot { it.id == id })
+        }
+        persistCurrent()
+    }
+
+    fun setTodoRemindersEnabled(enabled: Boolean) {
+        _uiState.update { state ->
+            state.copy(
+                todoRemindersEnabled = enabled,
+                statusBanner = if (enabled) {
+                    "2-hour checklist reminders enabled"
+                } else {
+                    "2-hour checklist reminders paused"
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun addHabit(title: String, category: String, schedule: HabitSchedule) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val habit = Habit(
+            id = UUID.randomUUID().toString(),
+            title = clean,
+            category = category,
+            schedule = schedule,
+            completions = emptyList()
+        )
+        _uiState.update { it.copy(habits = it.habits + habit) }
+        persistCurrent()
+    }
+
+    fun deleteHabit(id: String) {
+        _uiState.update { it.copy(habits = it.habits.filterNot { h -> h.id == id }) }
+        persistCurrent()
+    }
+
+    fun toggleHabit(id: String) {
+        val today = DateUtils.localDateKey()
+        val todayDow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1 // 0=Sun..6=Sat
+        val beforeHabits = _uiState.value.habits
+        val targetBefore = beforeHabits.firstOrNull { it.id == id }
+        val wasDoneToday = targetBefore != null && today in targetBefore.completions
+
+        var updatedHabits: List<Habit> = beforeHabits
+        _uiState.update { state ->
+            updatedHabits = state.habits.map { habit ->
+                if (habit.id != id) {
+                    habit
+                } else {
+                    val alreadyDone = today in habit.completions
+                    val newCompletions = if (alreadyDone) {
+                        habit.completions.filterNot { it == today }
+                    } else {
+                        (habit.completions + today).distinct().sorted()
+                    }
+                    habit.copy(completions = newCompletions)
+                }
+            }
+            state.copy(habits = updatedHabits)
+        }
+        persistCurrent()
+
+        if (!wasDoneToday && targetBefore != null) {
+            val scheduledToday = updatedHabits.filter { h ->
+                h.schedule.isDaily || h.schedule.isWeekly || (h.schedule.isSelectedDays && todayDow in h.schedule.safeDays)
+            }
+            val allScheduledDoneNow = scheduledToday.isNotEmpty() && scheduledToday.all { today in it.completions }
+            if (allScheduledDoneNow) {
+                triggerCelebration(
+                    title = "Charya Complete",
+                    subtitle = "${scheduledToday.size} / ${scheduledToday.size} habits done today",
+                    section = "Charya",
+                    badge = CelebrationBadge.FLAME
+                )
+            } else if (targetBefore.schedule.isWeekly) {
+                val weekDates = DateUtils.currentWeekKeys().toSet()
+                val prevWeekCount = targetBefore.completions.count { it in weekDates }
+                val nextHabit = updatedHabits.firstOrNull { it.id == id }
+                val nextWeekCount = nextHabit?.completions?.count { it in weekDates } ?: prevWeekCount
+                val target = targetBefore.schedule.safeTarget
+                if (prevWeekCount < target && nextWeekCount >= target) {
+                    triggerCelebration(
+                        title = "Weekly Target Hit",
+                        subtitle = "${targetBefore.title} · $target× this week",
+                        section = "Charya",
+                        badge = CelebrationBadge.CHECK
+                    )
+                }
+            }
+        }
+    }
+
+    fun addWorkout(
+        exercise: String,
+        sets: Int,
+        reps: Int,
+        weight: Double,
+        discipline: String = _uiState.value.trainingProfile.discipline,
+        holdSeconds: Int = 0,
+        completedAllSets: Boolean = false
+    ): Boolean {
+        val clean = exercise.trim()
+        if (clean.isEmpty()) return false
+        val currentIndex = TrainingIntelligence.buildExerciseRecordIndex(_uiState.value.workouts)
+        val safeWeight = weight.coerceAtLeast(0.0)
+        val safeReps = reps.coerceAtLeast(1)
+        val safeHold = holdSeconds.coerceAtLeast(0)
+        val beatPr = TrainingIntelligence.isNewPr(
+            exerciseName = clean,
+            weightKg = safeWeight,
+            reps = safeReps,
+            holdSeconds = safeHold,
+            index = currentIndex
+        )
+        val resolvedDiscipline = if (discipline in TrainingDiscipline.MODES) {
+            discipline
+        } else {
+            TrainingIntelligence.inferDiscipline(
+                WorkoutLog("", DateUtils.localDateKey(), clean, sets, safeReps, safeWeight, "", safeHold)
+            )
+        }
+        val workout = WorkoutLog(
+            id = UUID.randomUUID().toString(),
+            date = DateUtils.localDateKey(),
+            exercise = clean,
+            sets = sets.coerceAtLeast(1),
+            reps = safeReps,
+            weight = safeWeight,
+            discipline = resolvedDiscipline,
+            holdSeconds = safeHold
+        )
+        _uiState.update { state ->
+            state.copy(
+                workouts = listOf(workout) + state.workouts,
+                statusBanner = if (beatPr) "New Personal Record on $clean!" else state.statusBanner
+            )
+        }
+        persistCurrent()
+        if (beatPr) {
+            triggerCelebration(
+                title = "New Personal Record",
+                subtitle = clean,
+                section = "Train PR",
+                badge = CelebrationBadge.TROPHY
+            )
+        } else if (completedAllSets) {
+            val detail = if (safeHold > 0) "${workout.sets} × ${safeHold}s" else "${workout.sets} × $safeReps"
+            triggerCelebration(
+                title = "All Sets Complete",
+                subtitle = "$clean · $detail",
+                section = "Train",
+                badge = CelebrationBadge.WORKOUT
+            )
+        }
+        return beatPr
+    }
+
+    fun deleteWorkout(id: String) {
+        _uiState.update { it.copy(workouts = it.workouts.filterNot { w -> w.id == id }) }
+        persistCurrent()
+    }
+
+    fun completeTrainingOnboarding(draftProfile: TrainingProfile) {
+        val immediatePlan = TrainingIntelligence.buildDeterministicWeeklySplit(draftProfile)
+        _uiState.update {
+            it.copy(
+                trainingProfile = immediatePlan,
+                isGeneratingSplitPlan = true
+            )
+        }
+        persistCurrent()
+
+        viewModelScope.launch {
+            try {
+                val aiRefined = aiService.generatePersonalizedWeeklySplit(draftProfile)
+                _uiState.update {
+                    it.copy(
+                        trainingProfile = aiRefined.copy(
+                            lastCompletedSplitDay = it.trainingProfile.lastCompletedSplitDay
+                        ),
+                        isGeneratingSplitPlan = false,
+                        statusBanner = "Personalized ${aiRefined.discipline} split ready."
+                    )
+                }
+                persistCurrent()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Using deterministic weekly split fallback: ${e.message}")
+                _uiState.update {
+                    it.copy(
+                        isGeneratingSplitPlan = false,
+                        statusBanner = "Your ${immediatePlan.discipline} split is ready."
+                    )
+                }
+            }
+        }
+    }
+
+    fun switchTrainingDiscipline(newDiscipline: String) {
+        if (newDiscipline !in TrainingDiscipline.MODES) return
+        val current = _uiState.value.trainingProfile
+        if (current.discipline == newDiscipline && current.weeklySplit.isNotEmpty()) return
+        val updatedDraft = current.copy(
+            discipline = newDiscipline,
+            onboardingCompleted = true
+        )
+        val rebuilt = TrainingIntelligence.buildDeterministicWeeklySplit(updatedDraft)
+        _uiState.update {
+            it.copy(
+                trainingProfile = rebuilt,
+                statusBanner = "Switched to $newDiscipline mode."
+            )
+        }
+        persistCurrent()
+    }
+
+    fun updateVariationsPerSession(count: Int) {
+        val clamped = count.coerceIn(3, 8)
+        val current = _uiState.value.trainingProfile
+        if (current.variationsPerSession == clamped) return
+        val updatedDraft = current.copy(variationsPerSession = clamped)
+        val updatedProfile = if (current.weeklySplit.isNotEmpty()) {
+            TrainingIntelligence.buildDeterministicWeeklySplit(updatedDraft).copy(
+                lastCompletedSplitDay = current.lastCompletedSplitDay
+            )
+        } else {
+            updatedDraft
+        }
+        _uiState.update {
+            it.copy(
+                trainingProfile = updatedProfile,
+                statusBanner = "$clamped variations per session."
+            )
+        }
+        persistCurrent()
+    }
+
+    fun advanceCompletedSplitDay() {
+        var nextDayNum = 1
+        _uiState.update { state ->
+            val count = state.trainingProfile.weeklySplit.size.coerceAtLeast(1)
+            val nextCompleted = (state.trainingProfile.lastCompletedSplitDay + 1) % count
+            nextDayNum = nextCompleted + 1
+            state.copy(
+                trainingProfile = state.trainingProfile.copy(lastCompletedSplitDay = nextCompleted)
+            )
+        }
+        persistCurrent()
+        triggerCelebration(
+            title = "Split Day Complete",
+            subtitle = "Ready for Day $nextDayNum next",
+            section = "Train",
+            badge = CelebrationBadge.WORKOUT
+        )
+    }
+
+    fun swapSplitExercise(dayNumber: Int, exerciseIndex: Int) {
+        _uiState.update { state ->
+            val updatedDays = state.trainingProfile.weeklySplit.map { day ->
+                if (day.dayNumber != dayNumber) {
+                    day
+                } else {
+                    val updatedExercises = day.exercises.mapIndexed { idx, ex ->
+                        if (idx == exerciseIndex && ex.swapOption.isNotBlank()) {
+                            ex.copy(name = ex.swapOption, swapOption = ex.name)
+                        } else {
+                            ex
+                        }
+                    }
+                    day.copy(exercises = updatedExercises)
+                }
+            }
+            state.copy(
+                trainingProfile = state.trainingProfile.copy(weeklySplit = updatedDays)
+            )
+        }
+        persistCurrent()
+    }
+
+    fun generateAiWorkout(
+        focus: String,
+        equipment: String,
+        level: String,
+        customNotes: String,
+        discipline: String = _uiState.value.trainingProfile.discipline
+    ) {
+        if (_uiState.value.aiWorkoutState is AiWorkoutState.Loading) return
+        val allowed = consumeSmartUseOrGate("Smart Session Builder") {
+            generateAiWorkout(focus, equipment, level, customNotes, discipline)
+        }
+        if (!allowed) return
+        val recentWorkouts = _uiState.value.workouts
+        val variationsTarget = _uiState.value.trainingProfile.variationsPerSession.coerceIn(3, 8)
+        viewModelScope.launch {
+            _uiState.update { it.copy(aiWorkoutState = AiWorkoutState.Loading) }
+            try {
+                val plan = aiService.generateWorkoutPlan(
+                    focus = focus,
+                    equipment = equipment,
+                    level = level,
+                    customNotes = customNotes,
+                    recentWorkouts = recentWorkouts,
+                    discipline = discipline,
+                    variationsPerSession = variationsTarget
+                )
+                _uiState.update { it.copy(aiWorkoutState = AiWorkoutState.Success(plan)) }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Workout generation timed out after fallback attempt", e)
+                _uiState.update {
+                    it.copy(
+                        aiWorkoutState = AiWorkoutState.Error(
+                            "Session build timed out. Check your connection and try again."
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Workout generation failed", e)
+                _uiState.update {
+                    it.copy(
+                        aiWorkoutState = AiWorkoutState.Error(
+                            e.localizedMessage ?: "Failed to build workout session."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun logGeneratedExercises(
+        exercises: List<GeneratedExercise>,
+        discipline: String = _uiState.value.trainingProfile.discipline
+    ) {
+        if (exercises.isEmpty()) return
+        val today = DateUtils.localDateKey()
+        val newLogs = exercises.map { ex ->
+            WorkoutLog(
+                id = UUID.randomUUID().toString(),
+                date = today,
+                exercise = ex.name.trim().ifEmpty { "Exercise" },
+                sets = ex.sets.coerceAtLeast(1),
+                reps = ex.reps.coerceAtLeast(1),
+                weight = ex.suggestedWeightKg.coerceAtLeast(0.0),
+                discipline = discipline,
+                holdSeconds = ex.holdSeconds.coerceAtLeast(0)
+            )
+        }
+        _uiState.update {
+            it.copy(
+                workouts = newLogs + it.workouts,
+                statusBanner = if (newLogs.size == 1) {
+                    "Logged ${newLogs.first().exercise}."
+                } else {
+                    "Logged ${newLogs.size} exercises to workout history."
+                }
+            )
+        }
+        persistCurrent()
+        if (newLogs.size >= 2) {
+            triggerCelebration(
+                title = "Session Complete",
+                subtitle = "${newLogs.size} variations logged",
+                section = "Train",
+                badge = CelebrationBadge.WORKOUT
+            )
+        }
+    }
+
+    fun calculateFoodNutritionWithAi(foodQuery: String, mealType: String) {
+        val clean = foodQuery.trim()
+        if (clean.isEmpty() || _uiState.value.aiFoodState is AiFoodState.Loading) return
+        val allowed = consumeSmartUseOrGate("Smart Macro Estimator") {
+            calculateFoodNutritionWithAi(clean, mealType)
+        }
+        if (!allowed) return
+        val activeGoal = _uiState.value.nutritionGoal
+        viewModelScope.launch {
+            _uiState.update { it.copy(aiFoodState = AiFoodState.Loading) }
+            try {
+                val estimate = aiService.estimateFoodNutrition(
+                    foodQuery = clean,
+                    mealType = mealType,
+                    activeGoal = activeGoal
+                )
+                _uiState.update { it.copy(aiFoodState = AiFoodState.Success(estimate)) }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "AI food calculation timed out after fallback attempt", e)
+                _uiState.update {
+                    it.copy(
+                        aiFoodState = AiFoodState.Error(
+                            "Calorie calculation timed out. Please try again."
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "AI food calculation failed", e)
+                _uiState.update {
+                    it.copy(
+                        aiFoodState = AiFoodState.Error(
+                            e.localizedMessage ?: "Failed to estimate calories and macros."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearAiFoodState() {
+        _uiState.update { it.copy(aiFoodState = AiFoodState.Idle) }
+    }
+
+    fun saveWellnessLog(
+        sleepHours: Double,
+        waterLiters: Double,
+        waterTargetLiters: Double,
+        mood: String,
+        notes: String,
+        bedtimeMinutes: Int? = null,
+        wakeTimeMinutes: Int? = null,
+        sleepSource: String = "Manual"
+    ) {
+        val today = DateUtils.localDateKey()
+        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val safeLiters = ((waterLiters.coerceIn(0.0, 12.0)) * 100.0).roundToInt() / 100.0
+        val safeTarget = ((waterTargetLiters.coerceIn(1.0, 10.0)) * 10.0).roundToInt() / 10.0
+        val equivalentGlasses = (safeLiters / 0.25).roundToInt().coerceIn(0, 48)
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = 7.5,
+            waterGlasses = 0,
+            mood = "Good"
+        )
+        val log = base.copy(
+            date = today,
+            sleepHours = ((sleepHours.coerceIn(0.0, 24.0)) * 10.0).roundToInt() / 10.0,
+            waterGlasses = equivalentGlasses,
+            mood = mood,
+            notes = notes.trim(),
+            waterLiters = safeLiters,
+            waterTargetLiters = safeTarget,
+            bedtimeMinutes = bedtimeMinutes,
+            wakeTimeMinutes = wakeTimeMinutes,
+            sleepSource = sleepSource.ifBlank { "Manual" }
+        )
+        upsertTodayWellness(log)
+        if (safeLiters > 0.0) {
+            VeeryaWidgetStore.recordCategoryLogged(appContext, RhythmCategory.HYDRATION.name)
+        }
+    }
+
+    fun logWaterPour(deltaLiters: Double, targetLiters: Double? = null) {
+        val today = DateUtils.localDateKey()
+        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val prevLiters = existing?.effectiveWaterLiters ?: 0.0
+        val resolvedTarget = (targetLiters ?: existing?.effectiveWaterTargetLiters ?: 3.0).coerceIn(1.0, 10.0)
+        val nextLiters = (((prevLiters + deltaLiters).coerceIn(0.0, 12.0)) * 100.0).roundToInt() / 100.0
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = 7.5,
+            waterGlasses = 0,
+            mood = "Good"
+        )
+        val log = base.copy(
+            date = today,
+            waterGlasses = (nextLiters / 0.25).roundToInt().coerceIn(0, 48),
+            waterLiters = nextLiters,
+            waterTargetLiters = ((resolvedTarget * 10.0).roundToInt() / 10.0)
+        )
+        upsertTodayWellness(log)
+        if (deltaLiters > 0.0) {
+            VeeryaWidgetStore.recordCategoryLogged(appContext, RhythmCategory.HYDRATION.name)
+        }
+    }
+
+    fun updateWaterTargetLiters(targetLiters: Double) {
+        val today = DateUtils.localDateKey()
+        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val safeTarget = ((targetLiters.coerceIn(1.0, 10.0)) * 10.0).roundToInt() / 10.0
+        val currentLiters = existing?.effectiveWaterLiters ?: 0.0
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = 7.5,
+            waterGlasses = 0,
+            mood = "Good"
+        )
+        val log = base.copy(
+            date = today,
+            waterGlasses = (currentLiters / 0.25).roundToInt().coerceIn(0, 48),
+            waterLiters = currentLiters,
+            waterTargetLiters = safeTarget
+        )
+        upsertTodayWellness(log)
+    }
+
+    fun applySyncedSleep(
+        durationHours: Double,
+        bedtimeMinutes: Int,
+        wakeTimeMinutes: Int,
+        sourceLabel: String
+    ) {
+        val today = DateUtils.localDateKey()
+        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val currentLiters = existing?.effectiveWaterLiters ?: 0.0
+        val currentTarget = existing?.effectiveWaterTargetLiters ?: 3.0
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = 7.5,
+            waterGlasses = 0,
+            mood = "Good"
+        )
+        val log = base.copy(
+            date = today,
+            sleepHours = ((durationHours.coerceIn(0.5, 24.0)) * 10.0).roundToInt() / 10.0,
+            waterGlasses = (currentLiters / 0.25).roundToInt().coerceIn(0, 48),
+            waterLiters = currentLiters,
+            waterTargetLiters = currentTarget,
+            bedtimeMinutes = bedtimeMinutes,
+            wakeTimeMinutes = wakeTimeMinutes,
+            sleepSource = sourceLabel
+        )
+        upsertTodayWellness(log)
+        showStatus("${log.sleepHours}h · $sourceLabel")
+    }
+
+    fun applySyncedWatchVitals(vitals: com.example.health.SyncedWatchVitals) {
+        val today = DateUtils.localDateKey()
+        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val currentLiters = existing?.effectiveWaterLiters ?: 0.0
+        val currentTarget = existing?.effectiveWaterTargetLiters ?: 3.0
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = vitals.sleepHours ?: 7.5,
+            waterGlasses = (currentLiters / 0.25).roundToInt().coerceIn(0, 48),
+            mood = "Good",
+            waterLiters = currentLiters,
+            waterTargetLiters = currentTarget
+        )
+        val log = base.copy(
+            date = today,
+            sleepHours = vitals.sleepHours ?: base.sleepHours,
+            bedtimeMinutes = vitals.bedtimeMinutes ?: base.bedtimeMinutes,
+            wakeTimeMinutes = vitals.wakeTimeMinutes ?: base.wakeTimeMinutes,
+            sleepSource = if (vitals.sleepHours != null) vitals.sourceLabel else base.sleepSource,
+            heartRateBpm = vitals.heartRateBpm ?: base.heartRateBpm,
+            restingHeartRateBpm = vitals.restingHeartRateBpm ?: base.restingHeartRateBpm,
+            spo2Percent = vitals.spo2Percent ?: base.spo2Percent,
+            hrvRmssdMs = vitals.hrvRmssdMs ?: base.hrvRmssdMs,
+            respiratoryRateRpm = vitals.respiratoryRateRpm ?: base.respiratoryRateRpm,
+            deepSleepMinutes = vitals.deepSleepMinutes ?: base.deepSleepMinutes,
+            remSleepMinutes = vitals.remSleepMinutes ?: base.remSleepMinutes,
+            lightSleepMinutes = vitals.lightSleepMinutes ?: base.lightSleepMinutes,
+            vitalsSource = vitals.sourceLabel,
+            vitalsSyncedAtEpochMs = vitals.syncedAtEpochMs
+        )
+        upsertTodayWellness(log)
+        showStatus("Synced · ${vitals.sourceLabel}")
+    }
+
+    fun saveManualWatchVitals(
+        heartRateBpm: Int?,
+        restingHeartRateBpm: Int?,
+        spo2Percent: Double?,
+        hrvRmssdMs: Double?,
+        respiratoryRateRpm: Double?
+    ) {
+        val today = DateUtils.localDateKey()
+        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = 7.5,
+            waterGlasses = 0,
+            mood = "Good"
+        )
+        val log = base.copy(
+            date = today,
+            heartRateBpm = heartRateBpm?.coerceIn(30, 220),
+            restingHeartRateBpm = restingHeartRateBpm?.coerceIn(30, 140),
+            spo2Percent = spo2Percent?.coerceIn(70.0, 100.0)?.let { (it * 10.0).roundToInt() / 10.0 },
+            hrvRmssdMs = hrvRmssdMs?.coerceIn(5.0, 250.0)?.let { (it * 10.0).roundToInt() / 10.0 },
+            respiratoryRateRpm = respiratoryRateRpm?.coerceIn(6.0, 45.0)?.let { (it * 10.0).roundToInt() / 10.0 },
+            vitalsSource = "Manual",
+            vitalsSyncedAtEpochMs = System.currentTimeMillis()
+        )
+        upsertTodayWellness(log)
+        showStatus("Vitals saved")
+    }
+
+    fun saveMorningRecoveryCheckIn(
+        energy: Int?,
+        soreness: Int?,
+        stress: Int?
+    ) {
+        val today = DateUtils.localDateKey()
+        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = 7.5,
+            waterGlasses = 0,
+            mood = "Good"
+        )
+        val log = base.copy(
+            date = today,
+            morningEnergy = energy?.coerceIn(1, 3),
+            muscleSoreness = soreness?.coerceIn(1, 3),
+            stressLevel = stress?.coerceIn(1, 3)
+        )
+        upsertTodayWellness(log)
+    }
+
+    fun logVagalPulseCheck(
+        restingHrBpm: Int?,
+        recoveryFeel: String
+    ) {
+        val today = DateUtils.localDateKey()
+        val stateBefore = _uiState.value
+        val existing = stateBefore.wellnessLogs.firstOrNull { it.date == today }
+        val alreadyAwardedToday = existing?.vagalCheckCompletedDate == today
+        val base = existing ?: WellnessLog(
+            date = today,
+            sleepHours = 7.5,
+            waterGlasses = 0,
+            mood = "Good"
+        )
+        val safeRhr = restingHrBpm?.coerceIn(35, 140)
+        val mappedStress = when (recoveryFeel) {
+            "Calm" -> 1
+            "Balanced" -> 2
+            "Wired" -> 3
+            else -> base.stressLevel
+        }
+        val log = base.copy(
+            date = today,
+            restingHeartRateBpm = safeRhr ?: base.restingHeartRateBpm,
+            heartRateBpm = safeRhr ?: base.heartRateBpm,
+            stressLevel = mappedStress,
+            vitalsSource = base.vitalsSource.ifBlank { "Vagal Check" },
+            vitalsSyncedAtEpochMs = System.currentTimeMillis(),
+            vagalCheckCompletedDate = today,
+            vagalSessionsCount = base.vagalSessionsCount + 1
+        )
+        upsertTodayWellness(log)
+
+        if (!alreadyAwardedToday) {
+            val bonusXp = WarriorRewardRank.XP_VAGAL_PULSE_CHECK
+            val newTotalXp = stateBefore.todoXp + bonusXp
+            val newRank = WarriorRewardRank.rankForXp(newTotalXp)
+            _uiState.update { it.copy(todoXp = newTotalXp) }
+            persistCurrent()
+            triggerCelebration(
+                title = "Vagal Reset Complete · +$bonusXp XP",
+                subtitle = buildString {
+                    if (safeRhr != null) append("RHR $safeRhr bpm · ")
+                    append("Rank: $newRank ($newTotalXp XP)")
+                },
+                section = "Check Vitals",
+                badge = CelebrationBadge.CHECK
+            )
+        } else {
+            showStatus(
+                if (safeRhr != null) "Vagal check saved · RHR $safeRhr bpm"
+                else "Vagal recovery session logged"
+            )
+        }
+    }
+
+    private fun upsertTodayWellness(log: WellnessLog) {
+        val stateBefore = _uiState.value
+        val existing = stateBefore.wellnessLogs.firstOrNull { it.date == log.date }
+        val prevWater = existing?.effectiveWaterLiters ?: 0.0
+        val nextWater = log.effectiveWaterLiters
+        val waterTarget = log.effectiveWaterTargetLiters
+        val prevSleep = existing?.sleepHours ?: 0.0
+        val nextSleep = log.sleepHours
+        val sleepTarget = stateBefore.customization.sleepTargetHours
+
+        _uiState.update { state ->
+            val index = state.wellnessLogs.indexOfFirst { it.date == log.date }
+            val updated = if (index >= 0) {
+                state.wellnessLogs.toMutableList().apply { this[index] = log }
+            } else {
+                (listOf(log) + state.wellnessLogs).take(30)
+            }
+            state.copy(wellnessLogs = updated)
+        }
+        persistCurrent()
+
+        if (prevWater < waterTarget && nextWater >= waterTarget) {
+            triggerCelebration(
+                title = "Hydration Complete",
+                subtitle = "${String.format(java.util.Locale.US, "%.1f", nextWater)}L / ${String.format(java.util.Locale.US, "%.1f", waterTarget)}L",
+                section = "Wellness",
+                badge = CelebrationBadge.WATER
+            )
+        } else if (prevSleep < sleepTarget && nextSleep >= sleepTarget && existing != null) {
+            triggerCelebration(
+                title = "Sleep Target Hit",
+                subtitle = "${nextSleep}h restorative sleep",
+                section = "Wellness",
+                badge = CelebrationBadge.SLEEP
+            )
+        }
+    }
+
+    fun addGoal(title: String, category: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val goal = LearningGoal(
+            id = UUID.randomUUID().toString(),
+            title = clean,
+            category = category,
+            progress = 0,
+            completed = false
+        )
+        _uiState.update { it.copy(goals = listOf(goal) + it.goals) }
+        persistCurrent()
+    }
+
+    fun updateGoal(id: String, progress: Int) {
+        val clamped = progress.coerceIn(0, 100)
+        val existing = _uiState.value.goals.firstOrNull { it.id == id }
+        val prevProgress = existing?.progress ?: 0
+        _uiState.update { state ->
+            val updated = state.goals.map { g ->
+                if (g.id == id) g.copy(progress = clamped, completed = clamped >= 100) else g
+            }
+            state.copy(goals = updated)
+        }
+        persistCurrent()
+        if (existing != null && prevProgress < 100 && clamped >= 100) {
+            triggerCelebration(
+                title = "Goal Achieved",
+                subtitle = existing.title,
+                section = "Grow · 100%",
+                badge = CelebrationBadge.GOAL
+            )
+        }
+    }
+
+    fun deleteGoal(id: String) {
+        _uiState.update { it.copy(goals = it.goals.filterNot { g -> g.id == id }) }
+        persistCurrent()
+    }
+
+    fun saveSteps(steps: Int, target: Int) {
+        val today = DateUtils.localDateKey()
+        val prevLog = _uiState.value.stepLog
+        val prevTodaySteps = if (prevLog.date == today) prevLog.steps else 0
+        val safeSteps = steps.coerceIn(0, ProfileConstraints.MAX_DAILY_STEPS)
+        val safeTarget = target.coerceIn(
+            ProfileConstraints.MIN_STEP_TARGET,
+            ProfileConstraints.MAX_STEP_TARGET
+        )
+        val updated = StepLog(
+            date = today,
+            steps = safeSteps,
+            target = safeTarget
+        )
+        stepTracker.anchorManualSteps(safeSteps)
+        VeeryaWidgetStore.recordCategoryLogged(appContext, RhythmCategory.STEPS.name)
+        _uiState.update { it.copy(stepLog = updated, statusBanner = "Steps updated.") }
+        persistCurrent()
+        if (prevTodaySteps < safeTarget && safeSteps >= safeTarget && safeTarget > 0) {
+            triggerCelebration(
+                title = "Step Target Hit",
+                subtitle = "$safeSteps / $safeTarget steps",
+                section = "Steps",
+                badge = CelebrationBadge.STEPS
+            )
+        }
+        scheduleCloudStepSync(today, safeSteps, safeTarget, "manual")
+        if (FirebaseAuth.getInstance().currentUser != null) {
+            viewModelScope.launch {
+                cloudRepository.updateProfileFields(
+                    userId = activeUserId,
+                    dailyStepTarget = safeTarget
+                )
+            }
+        }
+    }
+
+    fun addFood(
+        name: String,
+        calories: Int,
+        protein: Int,
+        carbs: Int,
+        fats: Int,
+        mealType: String
+    ) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val today = DateUtils.localDateKey()
+        val stateBefore = _uiState.value
+        val todaysBefore = stateBefore.foodLogs.filter { it.date == today }
+        val prevCals = todaysBefore.sumOf { it.calories }
+        val prevProtein = todaysBefore.sumOf { it.protein }
+        val goal = stateBefore.nutritionGoal
+
+        val log = FoodLog(
+            id = UUID.randomUUID().toString(),
+            date = today,
+            name = clean,
+            calories = calories.coerceAtLeast(0),
+            protein = protein.coerceAtLeast(0),
+            carbs = carbs.coerceAtLeast(0),
+            fats = fats.coerceAtLeast(0),
+            mealType = mealType
+        )
+        VeeryaWidgetStore.recordCategoryLogged(appContext, RhythmCategory.MEAL.name)
+        _uiState.update { it.copy(foodLogs = listOf(log) + it.foodLogs) }
+        persistCurrent()
+
+        if (goal != null) {
+            val nextCals = prevCals + log.calories
+            val nextProtein = prevProtein + log.protein
+            if (goal.targetProtein > 0 && prevProtein < goal.targetProtein && nextProtein >= goal.targetProtein) {
+                triggerCelebration(
+                    title = "Protein Target Hit",
+                    subtitle = "${nextProtein}g / ${goal.targetProtein}g protein",
+                    section = "Fuel",
+                    badge = CelebrationBadge.NUTRITION
+                )
+            } else if (goal.targetCalories > 0 && prevCals < goal.targetCalories && nextCals >= goal.targetCalories) {
+                triggerCelebration(
+                    title = "Calorie Target Hit",
+                    subtitle = "$nextCals / ${goal.targetCalories} kcal",
+                    section = "Fuel",
+                    badge = CelebrationBadge.NUTRITION
+                )
+            }
+        }
+    }
+
+    fun deleteFood(id: String) {
+        _uiState.update { it.copy(foodLogs = it.foodLogs.filterNot { f -> f.id == id }) }
+        persistCurrent()
+    }
+
+    fun updateNutritionGoal(goal: NutritionGoal) {
+        _uiState.update { it.copy(nutritionGoal = goal) }
+        persistCurrent()
+    }
+
+    fun buildBackupJson(): String {
+        val state = _uiState.value
+        val workspace = PersistedWorkspace(
+            theme = state.theme,
+            customization = state.customization,
+            selectedAppIconBackground = state.selectedAppIconBackground.key,
+            matchAppIconToTheme = state.matchAppIconToTheme,
+            habits = state.habits,
+            completedTasks = state.completedTasks,
+            todoTasks = state.todoTasks,
+            todoXp = state.todoXp,
+            todoRemindersEnabled = state.todoRemindersEnabled,
+            workouts = state.workouts,
+            wellnessLogs = state.wellnessLogs,
+            goals = state.goals,
+            stepLog = state.stepLog,
+            foodLogs = state.foodLogs,
+            nutritionGoal = state.nutritionGoal,
+            trainingProfile = state.trainingProfile,
+            customExercises = state.customExercises,
+            aacharyaWaitlist = state.aacharyaWaitlist,
+            aacharyaWaitlistAtEpochMs = state.aacharyaWaitlistAtEpochMs
+        )
+        return repository.exportBackupJson(workspace)
+    }
+
+    fun importBackupJson(rawJson: String): Boolean {
+        val currentState = _uiState.value
+        val parsed = repository.parseBackupJson(
+            rawJson = rawJson,
+            currentTheme = currentState.theme,
+            currentCustomization = currentState.customization,
+            currentAppIconBackground = currentState.selectedAppIconBackground.key,
+            currentMatchAppIconToTheme = currentState.matchAppIconToTheme
+        )
+        return parsed.fold(
+            onSuccess = { imported ->
+                stepTracker.anchorManualSteps(imported.stepLog.steps)
+                val restoredRawIcon = AppIconBackground.fromKey(imported.selectedAppIconBackground)
+                val royalGoldUnlocked = AppIconManager.isRoyalGoldUnlocked(
+                    isPro = currentState.isProEffective,
+                    todoXp = imported.todoXp
+                )
+                val restoredIcon = if (restoredRawIcon == AppIconBackground.ROYAL_GOLD && !royalGoldUnlocked) {
+                    AppIconBackground.OBSIDIAN
+                } else {
+                    restoredRawIcon
+                }
+                if (restoredIcon != currentState.selectedAppIconBackground) {
+                    AppIconManager.setAppIconBackground(appContext, restoredIcon)
+                }
+                _uiState.update {
+                    it.copy(
+                        theme = imported.theme,
+                        customization = imported.customization,
+                        selectedAppIconBackground = restoredIcon,
+                        matchAppIconToTheme = imported.matchAppIconToTheme,
+                        habits = imported.habits,
+                        completedTasks = imported.completedTasks,
+                        todoTasks = imported.todoTasks,
+                        todoXp = imported.todoXp,
+                        todoRemindersEnabled = imported.todoRemindersEnabled,
+                        workouts = imported.workouts,
+                        wellnessLogs = imported.wellnessLogs,
+                        goals = imported.goals,
+                        stepLog = imported.stepLog,
+                        foodLogs = imported.foodLogs,
+                        nutritionGoal = imported.nutritionGoal,
+                        trainingProfile = imported.trainingProfile,
+                        customExercises = imported.customExercises,
+                        aacharyaWaitlist = it.aacharyaWaitlist || imported.aacharyaWaitlist,
+                        aacharyaWaitlistAtEpochMs = it.aacharyaWaitlistAtEpochMs ?: imported.aacharyaWaitlistAtEpochMs,
+                        statusBanner = "Backup restored successfully."
+                    )
+                }
+                VeeryaNotificationManager.syncSchedules(appContext, imported.customization)
+                persistCurrent()
+                true
+            },
+            onFailure = {
+                _uiState.update { it.copy(statusBanner = "Invalid backup file.") }
+                false
+            }
+        )
+    }
+
+    fun showStatus(message: String) {
+        _uiState.update { it.copy(statusBanner = message) }
+    }
+
+    fun clearStatus() {
+        _uiState.update { it.copy(statusBanner = null) }
+    }
+
+    fun dismissCelebration() {
+        _uiState.update { it.copy(activeCelebration = null) }
+    }
+
+    private fun triggerCelebration(
+        title: String,
+        subtitle: String,
+        section: String,
+        badge: CelebrationBadge
+    ) {
+        _uiState.update {
+            it.copy(
+                activeCelebration = TargetCelebrationEvent(
+                    id = System.nanoTime(),
+                    title = title,
+                    subtitle = subtitle,
+                    section = section,
+                    badge = badge
+                )
+            )
+        }
+    }
+
+    fun clearAllData() {
+        val currentTheme = _uiState.value.theme
+        val currentCustom = _uiState.value.customization
+        val currentPro = _uiState.value.proState
+        val currentIcon = _uiState.value.selectedAppIconBackground.key
+        val currentMatchIcon = _uiState.value.matchAppIconToTheme
+        viewModelScope.launch {
+            val empty = repository.clearAllStorage(
+                currentTheme = currentTheme,
+                currentCustomization = currentCustom,
+                currentProState = currentPro,
+                currentAppIconBackground = currentIcon,
+                currentMatchAppIconToTheme = currentMatchIcon
+            )
+            stepTracker.anchorManualSteps(0)
+            _uiState.update {
+                it.copy(
+                    habits = empty.habits,
+                    completedTasks = empty.completedTasks,
+                    todoTasks = empty.todoTasks,
+                    todoXp = empty.todoXp,
+                    workouts = empty.workouts,
+                    wellnessLogs = empty.wellnessLogs,
+                    goals = empty.goals,
+                    stepLog = empty.stepLog,
+                    foodLogs = empty.foodLogs,
+                    nutritionGoal = empty.nutritionGoal,
+                    customExercises = empty.customExercises,
+                    aiWorkoutState = AiWorkoutState.Idle,
+                    aiFoodState = AiFoodState.Idle,
+                    statusBanner = "All personal data cleared."
+                )
+            }
+            VeeryaNotificationManager.cancelTwoHourTodoReminders(appContext)
+        }
+    }
+}

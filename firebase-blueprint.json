@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's Veerya Charya profile, onboarding state, and workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's chosen display name (1 to 80 characters)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Google account email address (max 200 characters)."
+        },
+        "isAnonymous": {
+          "type": "boolean",
+          "description": "Whether the user signed in as an anonymous guest."
+        },
+        "primaryGoal": {
+          "type": "string",
+          "enum": ["Discipline", "Cut", "Bulk", "Fat Loss", "Maintenance"],
+          "description": "Primary fitness or discipline objective selected during onboarding."
+        },
+        "dailyStepTarget": {
+          "type": "integer",
+          "description": "Target daily step count (1000 to 100000)."
+        },
+        "tutorialCompleted": {
+          "type": "boolean",
+          "description": "Whether the user has completed the interactive app walkthrough."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"],
+          "description": "Preferred visual theme."
+        },
+        "proActive": {
+          "type": "boolean",
+          "description": "Server-managed (Admin SDK / Cloud Functions only) flag indicating active Veerya Pro status."
+        },
+        "trialUsed": {
+          "type": "boolean",
+          "description": "Server-managed (Cloud Functions only) flag indicating whether the user has consumed their one-time 7-day free trial."
+        },
+        "proPlan": {
+          "type": "string",
+          "enum": ["", "free", "trial_7d", "monthly", "annual", "lifetime"],
+          "description": "Server-managed active or last Pro plan identifier (e.g. trial_7d, monthly, annual, lifetime)."
+        },
+        "proTier": {
+          "type": "string",
+          "enum": ["free", "trial_7d", "monthly", "annual", "lifetime"],
+          "description": "Server-managed Veerya Pro plan tier."
+        },
+        "proProductId": {
+          "type": "string",
+          "description": "Server-managed billing product identifier."
+        },
+        "proActivatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-managed timestamp when Pro was activated."
+        },
+        "proExpiresAt": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "Server-managed expiry timestamp for trial/monthly/annual plans, or null for lifetime."
+        },
+        "aacharyaWaitlist": {
+          "type": "boolean",
+          "description": "Whether the authenticated user has joined Early Access for the Aacharya AI companion."
+        },
+        "aacharyaWaitlistAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recording when the user joined the Aacharya Early Access waitlist."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "primaryGoal",
+        "dailyStepTarget",
+        "tutorialCompleted",
+        "theme",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyStepRecord": {
+      "title": "DailyStepRecord",
+      "description": "User's daily step count record synced from the device hardware step sensor or manual entry.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Immutable YYYY-MM-DD local date key matching the document ID."
+        },
+        "steps": {
+          "type": "integer",
+          "description": "Total steps recorded for the date (0 to 300000)."
+        },
+        "target": {
+          "type": "integer",
+          "description": "Daily step goal for the date (1000 to 100000)."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["sensor", "manual"],
+          "description": "Whether the step count was recorded by the device hardware sensor or manually."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "date",
+        "steps",
+        "target",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, onboarding preferences, and theme settings isolated to the authenticated owner."
+    },
+    "/users/{userId}/daily_steps/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyStepRecord" },
+      "description": "Owner-scoped daily step records synced from the device hardware step sensor or manual logs."
+    }
+  }
+}

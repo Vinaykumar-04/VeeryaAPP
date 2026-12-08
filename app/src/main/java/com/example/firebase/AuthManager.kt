@@ -1,0 +1,617 @@
+package com.example.firebase
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.example.R
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+
+private const val AUTH_TAG = "Auth"
+
+data class PendingAccountSetup(
+    val displayName: String,
+    val primaryGoal: String,
+    val dailyStepTarget: Int
+)
+
+object GuestSessionStore {
+    private const val PREFS_NAME = "veerya_guest_session"
+    private const val KEY_IS_LOCAL_GUEST = "is_local_guest"
+    const val LOCAL_GUEST_UID = "local_guest_device"
+
+    fun isLocalGuest(context: Context): Boolean {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_IS_LOCAL_GUEST, false)
+    }
+
+    fun setLocalGuest(context: Context, enabled: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_IS_LOCAL_GUEST, enabled)
+            .apply()
+    }
+}
+
+fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+        trySend(auth.currentUser)
+    }
+    addAuthStateListener(listener)
+    awaitClose { removeAuthStateListener(listener) }
+}
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+fun attemptAutoSignIn(
+    context: Context,
+    credentialManager: CredentialManager,
+    onAuthSuccess: () -> Unit,
+    onUnauthenticated: () -> Unit,
+    scope: CoroutineScope
+) {
+    if (FirebaseAuth.getInstance().currentUser != null) {
+        onAuthSuccess()
+        return
+    }
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onUnauthenticated()
+        return
+    }
+    if (clientId.isBlank()) {
+        onUnauthenticated()
+        return
+    }
+    val activity = context.findActivity()
+    if (activity == null) {
+        onUnauthenticated()
+        return
+    }
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(true)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(true)
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(googleIdOption)
+        .build()
+    scope.launch {
+        try {
+            val cred = credentialManager.getCredential(activity, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                FirebaseAuth.getInstance().signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+                onAuthSuccess()
+            } else {
+                onUnauthenticated()
+            }
+        } catch (_: Exception) {
+            onUnauthenticated()
+        }
+    }
+}
+
+fun onGoogleSignInClicked(
+    context: Context,
+    credentialManager: CredentialManager,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    onAuthCancelled: () -> Unit,
+    scope: CoroutineScope
+) {
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
+        return
+    }
+    if (clientId.isBlank()) {
+        onAuthError("Google Sign-In client ID is empty.")
+        return
+    }
+    val activity = context.findActivity()
+    if (activity == null) {
+        onAuthError("Unable to launch Google Sign-In from this context.")
+        return
+    }
+    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(signInOption)
+        .build()
+    scope.launch {
+        try {
+            val cred = credentialManager.getCredential(activity, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                FirebaseAuth.getInstance().signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+                onAuthSuccess()
+            } else {
+                onAuthError("Unexpected credential type returned by Google Sign-In.")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            onAuthCancelled()
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Google Sign-In failed", e)
+            onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
+        }
+    }
+}
+
+fun signOutWithGoogle(
+    credentialManager: CredentialManager,
+    scope: CoroutineScope,
+    onBeforeSignOut: () -> Unit = {},
+    onSignOutComplete: () -> Unit = {}
+) {
+    scope.launch {
+        withContext(NonCancellable) {
+            try {
+                onBeforeSignOut()
+                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Exception) {
+                Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
+            } finally {
+                FirebaseAuth.getInstance().signOut()
+                onSignOutComplete()
+            }
+        }
+    }
+}
+
+fun normalizeE164PhoneNumber(rawInput: String): String {
+    val trimmed = rawInput.trim()
+    val hasPlus = trimmed.startsWith("+")
+    val digits = trimmed.filter { it.isDigit() }
+    if (digits.isEmpty()) return ""
+    return if (hasPlus) "+$digits" else "+$digits"
+}
+
+fun sendPhoneVerificationCode(
+    context: Context,
+    phoneNumberRaw: String,
+    resendToken: com.google.firebase.auth.PhoneAuthProvider.ForceResendingToken? = null,
+    onCodeSent: (verificationId: String, token: com.google.firebase.auth.PhoneAuthProvider.ForceResendingToken) -> Unit,
+    onAutoVerified: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val formatted = normalizeE164PhoneNumber(phoneNumberRaw)
+    if (formatted.length < 10 || formatted.length > 16) {
+        onAuthError("Enter a valid phone number with country code (e.g. +14155550199 or +919876543210).")
+        return
+    }
+    val activity = context.findActivity()
+    if (activity == null) {
+        onAuthError("Unable to start phone verification from this screen.")
+        return
+    }
+
+    val callbacks = object : com.google.firebase.auth.PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+        override fun onVerificationCompleted(credential: com.google.firebase.auth.PhoneAuthCredential) {
+            scope.launch {
+                try {
+                    FirebaseAuth.getInstance().signInWithCredential(credential).await()
+                    onAutoVerified()
+                } catch (e: Exception) {
+                    Log.e(AUTH_TAG, "Phone auto-verification sign-in failed", e)
+                    onAuthError(mapPhoneAuthError(e))
+                }
+            }
+        }
+
+        override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
+            Log.e(AUTH_TAG, "Phone verification failed", e)
+            onAuthError(mapPhoneAuthError(e))
+        }
+
+        override fun onCodeSent(
+            verificationId: String,
+            token: com.google.firebase.auth.PhoneAuthProvider.ForceResendingToken
+        ) {
+            onCodeSent(verificationId, token)
+        }
+    }
+
+    try {
+        val builder = com.google.firebase.auth.PhoneAuthOptions.newBuilder(FirebaseAuth.getInstance())
+            .setPhoneNumber(formatted)
+            .setTimeout(60L, java.util.concurrent.TimeUnit.SECONDS)
+            .setActivity(activity)
+            .setCallbacks(callbacks)
+        if (resendToken != null) {
+            builder.setForceResendingToken(resendToken)
+        }
+        com.google.firebase.auth.PhoneAuthProvider.verifyPhoneNumber(builder.build())
+    } catch (e: Exception) {
+        Log.e(AUTH_TAG, "Failed to initiate phone verification", e)
+        onAuthError(mapPhoneAuthError(e))
+    }
+}
+
+fun verifyPhoneOtpCode(
+    verificationId: String,
+    otpCode: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val cleanCode = otpCode.filter { it.isDigit() }
+    if (cleanCode.length != 6) {
+        onAuthError("Enter the 6-digit verification code sent via SMS.")
+        return
+    }
+    scope.launch {
+        try {
+            val credential = com.google.firebase.auth.PhoneAuthProvider.getCredential(
+                verificationId,
+                cleanCode
+            )
+            FirebaseAuth.getInstance().signInWithCredential(credential).await()
+            onAuthSuccess()
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "OTP verification failed", e)
+            onAuthError(mapPhoneAuthError(e))
+        }
+    }
+}
+
+private fun mapPhoneAuthError(e: Exception): String {
+    val raw = e.localizedMessage.orEmpty()
+    val upper = raw.uppercase()
+    return when {
+        "OPERATION_NOT_ALLOWED" in upper || "CONFIGURATION_NOT_FOUND" in upper || "BILLING_NOT_ENABLED" in upper ->
+            "Phone sign-in isn't enabled in Firebase yet. Enable Phone under Firebase Console → Authentication → Sign-in method, or continue with Google."
+        "INVALID_PHONE_NUMBER" in upper ->
+            "Invalid phone number format. Include your country code, e.g. +1 or +91."
+        "INVALID_VERIFICATION_CODE" in upper ->
+            "Incorrect 6-digit OTP code. Check the SMS and try again."
+        "SESSION_EXPIRED" in upper ->
+            "Verification code expired. Tap Resend Code to get a new SMS."
+        "TOO_MANY_REQUESTS" in upper ->
+            "Too many SMS attempts. Please wait a moment or sign in with Google."
+        raw.isNotBlank() -> raw
+        else -> "Phone authentication failed. Please try again."
+    }
+}
+
+private fun mapEmailOrGuestAuthError(e: Exception): String {
+    val raw = e.localizedMessage.orEmpty()
+    val upper = raw.uppercase()
+    return when {
+        "OPERATION_NOT_ALLOWED" in upper || "CONFIGURATION_NOT_FOUND" in upper ->
+            "This sign-in method isn't enabled in Firebase Console yet. Enable it under Authentication → Sign-in method, or continue with Google."
+        "EMAIL_EXISTS" in upper || "EMAIL_ALREADY_IN_USE" in upper || e is com.google.firebase.auth.FirebaseAuthUserCollisionException ->
+            "An account with this email already exists. Try signing in instead."
+        "INVALID_EMAIL" in upper ->
+            "Please enter a valid email address."
+        "WEAK_PASSWORD" in upper ->
+            "Password must be at least 6 characters."
+        "INVALID_CREDENTIAL" in upper || "WRONG_PASSWORD" in upper || "USER_NOT_FOUND" in upper ->
+            "Incorrect email or password. Check your credentials or tap Forgot Password."
+        "TOO_MANY_REQUESTS" in upper ->
+            "Too many failed attempts. Please wait a moment before trying again."
+        raw.isNotBlank() -> raw
+        else -> "Authentication failed. Please try again."
+    }
+}
+
+fun signInWithEmailPassword(
+    emailRaw: String,
+    password: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val email = emailRaw.trim()
+    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+        onAuthError("Enter a valid email address.")
+        return
+    }
+    if (password.length < 6) {
+        onAuthError("Password must be at least 6 characters.")
+        return
+    }
+    scope.launch {
+        try {
+            FirebaseAuth.getInstance().signInWithEmailAndPassword(email, password).await()
+            onAuthSuccess()
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Email sign-in failed", e)
+            onAuthError(mapEmailOrGuestAuthError(e))
+        }
+    }
+}
+
+fun createAccountWithEmailPassword(
+    emailRaw: String,
+    password: String,
+    displayName: String = "",
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val email = emailRaw.trim()
+    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+        onAuthError("Enter a valid email address.")
+        return
+    }
+    if (password.length < 6) {
+        onAuthError("Password must be at least 6 characters.")
+        return
+    }
+    scope.launch {
+        try {
+            val result = FirebaseAuth.getInstance().createUserWithEmailAndPassword(email, password).await()
+            val cleanName = displayName.trim()
+            if (cleanName.isNotBlank()) {
+                runCatching {
+                    val profileReq = com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                        .setDisplayName(cleanName)
+                        .build()
+                    result.user?.updateProfile(profileReq)?.await()
+                }
+            }
+            onAuthSuccess()
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Email account creation failed", e)
+            onAuthError(mapEmailOrGuestAuthError(e))
+        }
+    }
+}
+
+fun sendPasswordReset(
+    emailRaw: String,
+    onSuccess: (String) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val email = emailRaw.trim()
+    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+        onError("Enter a valid email address to receive a reset link.")
+        return
+    }
+    scope.launch {
+        try {
+            FirebaseAuth.getInstance().sendPasswordResetEmail(email).await()
+            onSuccess("Password reset email sent to $email.")
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Password reset failed", e)
+            onError(mapEmailOrGuestAuthError(e))
+        }
+    }
+}
+
+fun signInAsGuest(
+    context: Context,
+    onAuthSuccess: () -> Unit,
+    onLocalGuestFallback: (notice: String) -> Unit,
+    scope: CoroutineScope
+) {
+    scope.launch {
+        try {
+            val authResult = FirebaseAuth.getInstance().signInAnonymously().await()
+            val uid = authResult.user?.uid
+            if (!uid.isNullOrBlank()) {
+                GuestSessionStore.setLocalGuest(context, false)
+                // Ensure a base /users/{uid} document exists immediately with isAnonymous = true
+                runCatching {
+                    UserCloudRepository(context.applicationContext).ensureProfileInitialized(
+                        userId = uid,
+                        displayName = "Guest Warrior",
+                        email = null,
+                        primaryGoal = "Discipline",
+                        dailyStepTarget = 10000,
+                        theme = "dark",
+                        applyPendingSetup = false,
+                        isAnonymous = true
+                    )
+                }.onFailure { err ->
+                    Log.w(AUTH_TAG, "Guest profile bootstrap warning: ${err.message}")
+                }
+                onAuthSuccess()
+            } else {
+                GuestSessionStore.setLocalGuest(context, true)
+                onLocalGuestFallback("Continuing in offline guest mode. You can link an account anytime in Settings.")
+            }
+        } catch (e: Exception) {
+            Log.w(AUTH_TAG, "Firebase anonymous guest sign-in failed, entering local offline guest mode: ${e.message}")
+            GuestSessionStore.setLocalGuest(context, true)
+            val reason = mapEmailOrGuestAuthError(e)
+            onLocalGuestFallback("Entered offline guest mode ($reason)")
+        }
+    }
+}
+
+fun linkGuestWithGoogle(
+    context: Context,
+    credentialManager: CredentialManager,
+    onSuccess: () -> Unit,
+    onCollision: (message: String, signInExistingAccount: () -> Unit) -> Unit,
+    onError: (String) -> Unit,
+    onCancelled: () -> Unit,
+    scope: CoroutineScope
+) {
+    val currentUser = FirebaseAuth.getInstance().currentUser
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onError("Google Sign-In configuration missing.")
+        return
+    }
+    val activity = context.findActivity()
+    if (clientId.isBlank() || activity == null) {
+        onError("Unable to launch Google account linking from this screen.")
+        return
+    }
+    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
+
+    scope.launch {
+        try {
+            val cred = credentialManager.getCredential(activity, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                val firebaseCredential = GoogleAuthProvider.getCredential(token, null)
+                if (currentUser == null) {
+                    FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).await()
+                    GuestSessionStore.setLocalGuest(context, false)
+                    onSuccess()
+                    return@launch
+                }
+                try {
+                    currentUser.linkWithCredential(firebaseCredential).await()
+                    GuestSessionStore.setLocalGuest(context, false)
+                    onSuccess()
+                } catch (collision: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+                    Log.w(AUTH_TAG, "Google account already exists during guest link", collision)
+                    onCollision(
+                        "This Google account is already registered with Veerya Charya. Sign into that existing account instead?"
+                    ) {
+                        scope.launch {
+                            try {
+                                FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).await()
+                                GuestSessionStore.setLocalGuest(context, false)
+                                onSuccess()
+                            } catch (e: Exception) {
+                                onError(e.localizedMessage ?: "Couldn't sign into existing Google account.")
+                            }
+                        }
+                    }
+                }
+            } else {
+                onError("Unexpected credential type returned by Google Sign-In.")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            onCancelled()
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Guest Google linking failed", e)
+            onError(e.localizedMessage ?: "Couldn't link Google account. Please try again.")
+        }
+    }
+}
+
+fun linkGuestWithEmailPassword(
+    emailRaw: String,
+    password: String,
+    onSuccess: () -> Unit,
+    onCollision: (message: String, signInExistingAccount: () -> Unit) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val currentUser = FirebaseAuth.getInstance().currentUser
+    val email = emailRaw.trim()
+    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+        onError("Enter a valid email address.")
+        return
+    }
+    if (password.length < 6) {
+        onError("Password must be at least 6 characters.")
+        return
+    }
+    scope.launch {
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, password)
+        try {
+            if (currentUser == null) {
+                FirebaseAuth.getInstance().createUserWithEmailAndPassword(email, password).await()
+            } else {
+                currentUser.linkWithCredential(credential).await()
+            }
+            onSuccess()
+        } catch (collision: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+            Log.w(AUTH_TAG, "Email account already exists during guest link", collision)
+            onCollision(
+                "An account for $email already exists. Sign into your existing account instead?"
+            ) {
+                scope.launch {
+                    try {
+                        FirebaseAuth.getInstance().signInWithEmailAndPassword(email, password).await()
+                        onSuccess()
+                    } catch (e: Exception) {
+                        onError(mapEmailOrGuestAuthError(e))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Guest Email linking failed", e)
+            onError(mapEmailOrGuestAuthError(e))
+        }
+    }
+}
+
+fun linkGuestWithPhoneOtp(
+    verificationId: String,
+    otpCode: String,
+    onSuccess: () -> Unit,
+    onCollision: (message: String, signInExistingAccount: () -> Unit) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val currentUser = FirebaseAuth.getInstance().currentUser
+    val cleanCode = otpCode.filter { it.isDigit() }
+    if (cleanCode.length != 6) {
+        onError("Enter the 6-digit verification code sent via SMS.")
+        return
+    }
+    scope.launch {
+        val credential = com.google.firebase.auth.PhoneAuthProvider.getCredential(verificationId, cleanCode)
+        try {
+            if (currentUser == null) {
+                FirebaseAuth.getInstance().signInWithCredential(credential).await()
+            } else {
+                currentUser.linkWithCredential(credential).await()
+            }
+            onSuccess()
+        } catch (collision: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+            Log.w(AUTH_TAG, "Phone account already exists during guest link", collision)
+            onCollision(
+                "This phone number is already linked to an existing Veerya account. Sign into that account instead?"
+            ) {
+                scope.launch {
+                    try {
+                        FirebaseAuth.getInstance().signInWithCredential(credential).await()
+                        onSuccess()
+                    } catch (e: Exception) {
+                        onError(mapPhoneAuthError(e))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Guest Phone linking failed", e)
+            onError(mapPhoneAuthError(e))
+        }
+    }
+}
+
+
