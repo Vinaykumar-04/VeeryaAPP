@@ -3,11 +3,36 @@
 import * as React from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Dumbbell, Flame, HeartPulse, Sparkles, Utensils } from "lucide-react";
-import { BentoCard, BentoGrid } from "@/components/magicui/bento-grid";
-import { BorderBeam } from "@/components/magicui/border-beam";
+import { Dumbbell, Flame, HeartPulse, Utensils } from "lucide-react";
 
 gsap.registerPlugin(ScrollTrigger);
+
+const PILLARS = [
+  {
+    name: "Charya — Habits & Streaks",
+    Icon: Flame,
+    description:
+      "Schedule daily, weekly-target, or custom-day rituals with automatic streak tracking, live completion gauges, and your daily checklist.",
+  },
+  {
+    name: "Fuel — Katch-McArdle Macros",
+    Icon: Utensils,
+    description:
+      "Calculate Cut, Bulk, Fat Loss, or Maintenance targets. Log meals by category and monitor protein, carbs, and fats with 7-day averages.",
+  },
+  {
+    name: "Train — Workouts & Steps",
+    Icon: Dumbbell,
+    description:
+      "Log strength sets, reps, and weights in seconds, run quick bodyweight routines, and stay consistent with daily movement goals.",
+  },
+  {
+    name: "Wellness & Aacharya AI",
+    Icon: HeartPulse,
+    description:
+      "Track sleep, hydration, mood, and journal reflections alongside personal milestones and optional Aacharya AI guidance.",
+  },
+];
 
 export function BentoFeatures() {
   const sectionRef = React.useRef<HTMLElement>(null);
@@ -19,15 +44,15 @@ export function BentoFeatures() {
     if (prefersReduced || !sectionRef.current) return;
 
     const ctx = gsap.context(() => {
-      gsap.from(".bento-animate", {
-        y: 24,
+      gsap.from(".pillar-card", {
+        y: 20,
         opacity: 0,
-        duration: 0.65,
+        duration: 0.55,
         stagger: 0.08,
         ease: "power3.out",
         scrollTrigger: {
           trigger: sectionRef.current,
-          start: "top 80%",
+          start: "top 82%",
           once: true,
         },
       });
@@ -40,95 +65,39 @@ export function BentoFeatures() {
     <section
       id="features"
       ref={sectionRef}
-      className="mx-auto max-w-6xl px-4 py-20 sm:px-6"
+      className="mx-auto max-w-6xl px-4 py-24 sm:px-6"
     >
-      <div className="mb-12 max-w-2xl">
+      <div className="mx-auto mb-14 max-w-2xl text-center">
         <h2 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          Every daily system, unified in one Obsidian workspace.
+          Four core systems. Zero clutter.
         </h2>
-        <p className="mt-3 text-base leading-relaxed text-white/70">
-          Built without ad clutter or bloated feeds. Each module opens in one tap
-          and feeds your daily timeline automatically.
+        <p className="mt-3 text-base leading-relaxed text-white/65">
+          Every module opens in one tap and feeds your daily timeline without
+          ads or noise.
         </p>
       </div>
 
-      <BentoGrid>
-        <div className="bento-animate relative rounded-2xl md:col-span-2">
-          <BentoCard
-            name="Charya — Habits & Automatic Streaks"
-            tag="Core Rituals"
-            Icon={Flame}
-            className="h-full"
-            description="Schedule daily, weekly-target, or custom-day rituals. Track live completion percentages with an interactive streak gauge and your Daily Orders checklist."
-            background={
-              <div className="absolute right-6 top-16 hidden w-56 rounded-xl border border-white/10 bg-black/70 p-3 sm:block">
-                <div className="flex items-center justify-between text-[11px] text-white/60">
-                  <span>Daily Completion</span>
-                  <span className="font-mono text-crimson-bright tabular-nums">86%</span>
-                </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full w-[86%] rounded-full bg-crimson" />
-                </div>
-                <div className="mt-2.5 flex gap-1.5">
-                  {["M", "T", "W", "T", "F", "S", "S"].map((d, idx) => (
-                    <span
-                      key={idx}
-                      className={`grid h-6 w-6 place-items-center rounded-md text-[10px] font-semibold ${
-                        idx < 6
-                          ? "bg-crimson/20 text-crimson-bright border border-crimson/40"
-                          : "bg-white/5 text-white/40"
-                      }`}
-                    >
-                      {d}
-                    </span>
-                  ))}
-                </div>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        {PILLARS.map((pillar) => {
+          const Icon = pillar.Icon;
+          return (
+            <div
+              key={pillar.name}
+              className="pillar-card rounded-2xl border border-white/12 bg-surface p-7 transition-colors duration-200 hover:border-crimson/45"
+            >
+              <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-surface-elevated text-crimson-bright">
+                <Icon className="h-5 w-5" aria-hidden="true" />
               </div>
-            }
-          />
-          <BorderBeam size={240} duration={14} colorFrom="#EF233C" colorTo="#38BDF8" />
-        </div>
-
-        <div className="bento-animate">
-          <BentoCard
-            name="Fuel — Katch-McArdle Macros"
-            tag="Nutrition"
-            Icon={Utensils}
-            className="h-full"
-            description="Calculate tailored Cut, Bulk, Fat Loss, or Maintenance targets. Log meals by category and monitor protein, carbs, and fats with 7-day averages."
-          />
-        </div>
-
-        <div className="bento-animate">
-          <BentoCard
-            name="Train & Daily Steps"
-            tag="Strength"
-            Icon={Dumbbell}
-            className="h-full"
-            description="Log sets, reps, and weights with clean history, pick bodyweight sessions, and hit daily movement targets."
-          />
-        </div>
-
-        <div className="bento-animate">
-          <BentoCard
-            name="Wellness & Grow"
-            tag="Recovery"
-            Icon={HeartPulse}
-            className="h-full"
-            description="Check in on sleep duration, hydration, mood, and journal reflections alongside personal learning milestones."
-          />
-        </div>
-
-        <div className="bento-animate">
-          <BentoCard
-            name="Aacharya AI & Cloud Sync"
-            tag="Veerya Pro"
-            Icon={Sparkles}
-            className="h-full border-gold/30 hover:border-gold/60"
-            description="Optional Veerya Pro unlocks Aacharya AI coaching, Cloud Firestore sync, expanded Insights, and Tapasya Gold themes."
-          />
-        </div>
-      </BentoGrid>
+              <h3 className="font-serif text-xl font-semibold tracking-tight text-white">
+                {pillar.name}
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-white/70">
+                {pillar.description}
+              </p>
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

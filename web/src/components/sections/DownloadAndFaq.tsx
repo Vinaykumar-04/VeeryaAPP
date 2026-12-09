@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Download, Github, ShieldCheck, Smartphone } from "lucide-react";
+import { Check } from "lucide-react";
 import { LINKS } from "@/lib/assets";
 import { buttonVariants } from "@/components/ui/button";
 import { AccordionItem } from "@/components/ui/accordion";
@@ -15,7 +15,7 @@ const FAQS = [
   {
     question: "Will Veerya Charya expand to other app stores later?",
     answer:
-      "Yes. Following our initial Indus Appstore and GitHub release, we plan to evaluate additional Android store distributions based on community feedback.",
+      "Yes. Following our initial Indus Appstore and GitHub release, we plan to evaluate additional store distributions based on community feedback.",
   },
   {
     question: "Is Veerya Charya free to use?",
@@ -38,45 +38,40 @@ export function DownloadAndFaq() {
   return (
     <section
       id="download"
-      className="mx-auto max-w-6xl border-t border-white/10 px-4 py-20 sm:px-6"
+      className="mx-auto max-w-6xl border-t border-white/10 px-4 py-24 sm:px-6"
     >
-      {/* Download & Release Hub */}
-      <div className="mb-12 max-w-2xl">
+      <div className="mx-auto mb-14 max-w-2xl text-center">
         <h2 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
           Two official ways to install v1.0.0.
         </h2>
-        <p className="mt-3 text-base text-white/70">
-          Choose one-tap updates via Indus Appstore or inspect the source and
-          install the signed APK directly from GitHub.
+        <p className="mt-3 text-base text-white/65">
+          Available exclusively on Indus Appstore and GitHub.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {/* Indus Appstore Option */}
-        <div className="flex flex-col justify-between rounded-2xl border border-crimson/40 bg-surface p-7">
+        {/* Indus Appstore */}
+        <div className="flex flex-col justify-between rounded-2xl border border-crimson/40 bg-surface p-8">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 rounded-full bg-crimson/15 px-3 py-1 text-xs font-semibold text-crimson-bright">
-                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold uppercase tracking-wider text-crimson-bright">
                 Recommended
               </span>
-              <span className="font-mono text-xs text-white/55">
-                Dec 15 · 11:48 AM IST
-              </span>
+              <span className="font-mono text-white/50">Dec 15 · 11:48 AM IST</span>
             </div>
 
-            <h3 className="mt-5 font-serif text-2xl font-bold text-white">
+            <h3 className="mt-4 font-serif text-2xl font-bold text-white">
               Indus Appstore
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              Official Indian Android store distribution with one-tap install,
-              automatic release updates, and verified store listing.
+              Official Android store distribution with one-tap install and
+              automatic release updates.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
               {[
-                "One-tap install & automatic version updates",
-                "Verified production App Bundle (com.aistudio.veeryacharya.kvnrqt)",
+                "One-tap install & automatic updates",
+                "Verified production App Bundle",
                 "Supports Android 8.0+ devices",
               ].map((line) => (
                 <li key={line} className="flex items-center gap-2.5">
@@ -91,78 +86,63 @@ export function DownloadAndFaq() {
             <a
               href={LINKS.directApk}
               download
-              className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full")}
+              className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full font-medium")}
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Download APK (v1.0.0)</span>
+              Download APK (v1.0.0)
             </a>
           </div>
         </div>
 
-        {/* GitHub Releases Option */}
-        <div className="flex flex-col justify-between rounded-2xl border border-white/14 bg-surface p-7">
+        {/* GitHub Releases */}
+        <div className="flex flex-col justify-between rounded-2xl border border-white/12 bg-surface p-8">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-surface-elevated px-3 py-1 text-xs font-semibold text-white/85">
-                <Github className="h-3.5 w-3.5" aria-hidden="true" />
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold uppercase tracking-wider text-white/70">
                 Open Source
               </span>
-              <span className="font-mono text-xs text-white/55">
-                Direct APK &amp; Source
-              </span>
+              <span className="font-mono text-white/50">Source &amp; APK</span>
             </div>
 
-            <h3 className="mt-5 font-serif text-2xl font-bold text-white">
+            <h3 className="mt-4 font-serif text-2xl font-bold text-white">
               GitHub Releases
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              Inspect the Kotlin &amp; Jetpack Compose source code, review
-              release changelogs, and download signed APKs directly.
+              Inspect the Kotlin &amp; Jetpack Compose source code, read
+              changelogs, and download signed APKs directly.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
               {[
                 "Full source visibility & release notes",
-                "Direct signed APK download (VeeryaCharya-v1.0.0.apk)",
-                "Star the repository & track upcoming milestones",
+                "Direct signed APK download",
+                "Star the repo & follow milestones",
               ].map((line) => (
                 <li key={line} className="flex items-center gap-2.5">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-cyan" aria-hidden="true" />
+                  <Check className="h-4 w-4 shrink-0 text-white/60" aria-hidden="true" />
                   <span>{line}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="mt-8 flex flex-col gap-2.5 sm:flex-row">
+          <div className="mt-8">
             <a
               href={LINKS.githubRepo}
               target="_blank"
               rel="noopener noreferrer"
-              className={cn(buttonVariants({ variant: "glass", size: "lg" }), "flex-1")}
+              className={cn(buttonVariants({ variant: "glass", size: "lg" }), "w-full font-medium")}
             >
-              <Github className="h-4 w-4" aria-hidden="true" />
-              <span>Star on GitHub</span>
-            </a>
-            <a
-              href={LINKS.githubReleases}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "border border-white/10")}
-            >
-              <span>Releases</span>
+              View on GitHub
             </a>
           </div>
         </div>
       </div>
 
-      {/* FAQ Accordion */}
-      <div id="faq" className="mt-20">
-        <div className="mb-8 max-w-2xl">
-          <h2 className="font-serif text-3xl font-bold tracking-tight text-white">
-            Frequently Asked Questions
-          </h2>
-        </div>
+      {/* Symmetrical Centered FAQ */}
+      <div id="faq" className="mx-auto mt-24 max-w-3xl">
+        <h2 className="mb-8 text-center font-serif text-3xl font-bold tracking-tight text-white">
+          Frequently Asked Questions
+        </h2>
 
         <div className="grid grid-cols-1 gap-3">
           {FAQS.map((faq, idx) => (

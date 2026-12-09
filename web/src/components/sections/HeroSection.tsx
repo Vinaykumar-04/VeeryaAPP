@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
-import { CalendarPlus, Download, Github, Smartphone } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { LINKS } from "@/lib/assets";
 import { buttonVariants } from "@/components/ui/button";
 import { HeroPhoneScene } from "@/components/three/HeroPhoneScene";
@@ -55,71 +54,56 @@ function useCountdown() {
   return remaining;
 }
 
-function downloadLaunchCalendar() {
-  const ics = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Veerya Charya//Launch//EN",
-    "BEGIN:VEVENT",
-    "UID:veeryacharya-launch-2026@vinaykumar-04.github.io",
-    "DTSTAMP:20261209T140000Z",
-    "DTSTART:20261215T061800Z",
-    "DTEND:20261215T064800Z",
-    "SUMMARY:Veerya Charya v1.0.0 Launch (Indus Appstore)",
-    "DESCRIPTION:Veerya Charya launches on Indus Appstore and GitHub Releases.",
-    "URL:https://vinaykumar-04.github.io/VeeryaAPP/",
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ].join("\r\n");
-
-  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "Veerya-Charya-Launch.ics";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+function AnimatedDigit({ value }: { value: string }) {
+  return (
+    <div className="relative h-9 overflow-hidden sm:h-10">
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={value}
+          initial={{ y: 18, opacity: 0, filter: "blur(4px)" }}
+          animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
+          exit={{ y: -18, opacity: 0, filter: "blur(4px)" }}
+          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+          className="block font-mono text-2xl font-semibold tracking-tight text-white tabular-nums sm:text-3xl"
+        >
+          {value}
+        </motion.span>
+      </AnimatePresence>
+    </div>
+  );
 }
 
 export function HeroSection() {
   const countdown = useCountdown();
 
   return (
-    <section className="relative overflow-hidden py-14 sm:py-20 lg:py-24">
+    <section className="relative overflow-hidden py-16 sm:py-24">
       <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
-        <motion.div
-          initial={{ opacity: 1, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:col-span-7"
-        >
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-surface px-3.5 py-1.5 text-xs font-medium text-white/80">
-            <Smartphone className="h-3.5 w-3.5 text-crimson-bright" aria-hidden="true" />
-            <span>Available exclusively on Indus Appstore &amp; GitHub</span>
+        <div className="text-center lg:col-span-6 lg:text-left">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/12 bg-surface px-3.5 py-1.5 text-xs font-medium text-white/75">
+            <span className="h-1.5 w-1.5 rounded-full bg-crimson-bright" aria-hidden="true" />
+            <span>Indus Appstore &amp; GitHub</span>
           </div>
 
           <h1 className="font-serif text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl lg:leading-[1.06]">
-            Discipline, tracked in pure OLED clarity.
+            Build your Charya. Own every day.
           </h1>
 
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-white/75 sm:text-lg">
-            Veerya Charya brings daily rituals, automatic streaks, Katch-McArdle
-            macro tracking, strength workouts, and wellness check-ins into one
-            fast, local-first Android companion.
+          <p className="mx-auto mt-5 max-w-lg text-base leading-relaxed text-white/70 sm:text-lg lg:mx-0">
+            Habits, automatic streaks, Katch-McArdle macros, strength training,
+            and daily wellness in one focused Android app.
           </p>
 
-          {/* Live Launch Countdown */}
-          <div className="mt-8 max-w-md">
+          {/* Animated Roll Countdown */}
+          <div className="mx-auto mt-9 max-w-md lg:mx-0">
             {countdown?.launched ? (
               <div className="rounded-2xl border border-crimson/40 bg-crimson/10 px-4 py-3 text-sm font-medium text-white">
-                Veerya Charya v1.0.0 is now live on Indus Appstore and GitHub Releases.
+                Veerya Charya v1.0.0 is live on Indus Appstore and GitHub.
               </div>
             ) : (
               <div>
                 <div
-                  className="grid grid-cols-4 gap-2.5 sm:gap-3"
+                  className="grid grid-cols-4 gap-3"
                   aria-label="Countdown to December 15, 2026 launch"
                 >
                   {[
@@ -130,62 +114,43 @@ export function HeroSection() {
                   ].map((unit) => (
                     <div
                       key={unit.label}
-                      className="rounded-2xl border border-white/12 bg-surface px-2 py-3 text-center"
+                      className="rounded-2xl border border-white/12 bg-surface px-2 py-3.5 text-center"
                     >
-                      <span className="block font-mono text-2xl font-bold tracking-tight text-white tabular-nums sm:text-3xl">
-                        {unit.val}
-                      </span>
-                      <span className="mt-1 block text-[11px] font-semibold uppercase tracking-wider text-white/50">
+                      <AnimatedDigit value={unit.val} />
+                      <span className="mt-1 block text-[11px] font-medium uppercase tracking-wider text-white/45">
                         {unit.label}
                       </span>
                     </div>
                   ))}
                 </div>
-                <p className="mt-2.5 text-xs text-white/55">
-                  Indus Appstore release: <strong className="text-white/85">December 15, 2026 · 11:48 AM IST</strong>
+                <p className="mt-3 text-xs text-white/50">
+                  Launching December 15, 2026 at 11:48 AM IST
                 </p>
               </div>
             )}
           </div>
 
-          {/* Primary & Secondary CTAs */}
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          {/* Minimal Symmetric CTAs */}
+          <div className="mt-8 grid max-w-md grid-cols-1 gap-3 mx-auto sm:grid-cols-2 lg:mx-0">
             <a
               href={LINKS.indusStore}
-              className={cn(buttonVariants({ variant: "primary", size: "lg" }))}
+              className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full font-medium")}
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Download on Indus Appstore</span>
+              Download on Indus Appstore
             </a>
 
             <a
               href={LINKS.githubRepo}
               target="_blank"
               rel="noopener noreferrer"
-              className={cn(buttonVariants({ variant: "glass", size: "lg" }))}
+              className={cn(buttonVariants({ variant: "glass", size: "lg" }), "w-full font-medium")}
             >
-              <Github className="h-4 w-4" aria-hidden="true" />
-              <span>Star / Download on GitHub</span>
+              View on GitHub
             </a>
-
-            <button
-              type="button"
-              onClick={downloadLaunchCalendar}
-              className={cn(buttonVariants({ variant: "ghost", size: "md" }))}
-              title="Save December 15 launch reminder"
-            >
-              <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-              <span>Remind me</span>
-            </button>
           </div>
+        </div>
 
-          <p className="mt-3 text-xs text-white/55">
-            Free to start &middot; Direct APK &amp; open-source code on GitHub &middot;{" "}
-            <span className="text-gold">Optional Veerya Pro trial inside</span>
-          </p>
-        </motion.div>
-
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-6">
           <HeroPhoneScene />
         </div>
       </div>

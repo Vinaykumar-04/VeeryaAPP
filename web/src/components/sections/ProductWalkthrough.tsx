@@ -13,11 +13,11 @@ const SCREENS = [
     icon: Home,
     title: "Daily Timeline & Orders",
     description:
-      "Start every day with a unified timeline. Log a workout, meal, or step count in one tap and check off your daily orders without hunting through menus.",
+      "Start every day with a unified timeline. Log a workout, meal, or step count in one tap and check off your daily orders.",
     highlights: [
       "Calendar strip with instant day switching",
-      "One-tap + Train, + Meal, and + Steps actions",
-      "Explore & Aacharya AI quick access in the header",
+      "One-tap Train, Meal, and Steps actions",
+      "Explore and Aacharya AI quick access",
     ],
     image: withBasePath("/assets/home.png"),
   },
@@ -27,11 +27,11 @@ const SCREENS = [
     icon: Flame,
     title: "Rituals & Streak Gauge",
     description:
-      "Anchor your routine with daily, weekly-target, or custom-day rituals. A live completion gauge keeps your momentum visible all day.",
+      "Anchor your routine with daily, weekly-target, or custom-day rituals. A live completion gauge keeps momentum visible.",
     highlights: [
       "Daily, weekly, and custom weekday schedules",
-      "Automatic streak tracking without manual resets",
-      "Clean empty states and instant ritual creation",
+      "Automatic streak tracking",
+      "Focused ritual creation flow",
     ],
     image: withBasePath("/assets/charya.png"),
   },
@@ -41,11 +41,11 @@ const SCREENS = [
     icon: Dumbbell,
     title: "Strength & Bodyweight Sessions",
     description:
-      "Track sets, reps, and weights in seconds or launch quick bodyweight workouts when you are away from the gym.",
+      "Track sets, reps, and weights in seconds or launch quick bodyweight workouts when away from the gym.",
     highlights: [
       "Structured set, rep, and load logging",
       "Quick bodyweight workout suggestions",
-      "Synced directly to your Home daily timeline",
+      "Synced directly to your daily timeline",
     ],
     image: withBasePath("/assets/train.jpg"),
   },
@@ -55,9 +55,9 @@ const SCREENS = [
     icon: Utensils,
     title: "Katch-McArdle Calorie & Macro Engine",
     description:
-      "Built-in Katch-McArdle calculator adapts to Cut, Bulk, Fat Loss, or Maintenance goals with meal categorization and 7-day rolling averages.",
+      "Built-in Katch-McArdle calculator adapts to Cut, Bulk, Fat Loss, or Maintenance goals with meal logs and 7-day averages.",
     highlights: [
-      "Calorie & protein/carb/fat macro rings",
+      "Calorie and protein/carb/fat macro rings",
       "Meal logging organized by time of day",
       "7-day consistency averages",
     ],
@@ -69,9 +69,9 @@ const SCREENS = [
     icon: HeartPulse,
     title: "Sleep, Hydration & Mood Check-Ins",
     description:
-      "Pair physical training with recovery. Log sleep hours, water intake, mood state, and private journal notes in one calm surface.",
+      "Pair physical training with recovery. Log sleep hours, water intake, mood state, and private journal notes.",
     highlights: [
-      "Sleep duration & hydration tracking",
+      "Sleep duration and hydration tracking",
       "Daily mood check-ins and journal notes",
       "Feeds cross-module Insights",
     ],
@@ -86,24 +86,22 @@ export function ProductWalkthrough() {
   return (
     <section
       id="walkthrough"
-      className="border-t border-white/10 bg-surface/30 py-20"
+      className="border-t border-white/10 bg-surface/30 py-24"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="mb-10 max-w-2xl">
+        <div className="mx-auto mb-10 max-w-2xl text-center">
           <h2 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Walk through the v1.0.0 interface.
+            Inside Veerya Charya v1.0.0
           </h2>
-          <p className="mt-3 text-base text-white/70">
-            Select a module below to inspect real screenshots from the Android
-            release build.
+          <p className="mt-3 text-base text-white/65">
+            Select a module to inspect real screens from the release build.
           </p>
         </div>
 
-        {/* Interactive Tab Selector */}
         <div
           role="tablist"
           aria-label="App modules"
-          className="mb-10 flex flex-wrap gap-2"
+          className="mb-10 flex flex-wrap justify-center gap-2"
         >
           {SCREENS.map((screen) => {
             const Icon = screen.icon;
@@ -116,10 +114,10 @@ export function ProductWalkthrough() {
                 aria-selected={isSelected}
                 onClick={() => setActiveId(screen.id)}
                 className={cn(
-                  "inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition-all cursor-pointer",
+                  "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors cursor-pointer",
                   isSelected
                     ? "border-crimson bg-crimson text-white"
-                    : "border-white/12 bg-surface text-white/70 hover:border-white/25 hover:text-white"
+                    : "border-white/12 bg-surface text-white/65 hover:border-white/25 hover:text-white"
                 )}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
@@ -129,21 +127,20 @@ export function ProductWalkthrough() {
           })}
         </div>
 
-        {/* Walkthrough Stage */}
-        <div className="grid grid-cols-1 items-center gap-10 rounded-3xl border border-white/12 bg-surface p-6 sm:p-10 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-center gap-10 rounded-3xl border border-white/12 bg-surface p-6 sm:p-12 lg:grid-cols-12">
           <div className="lg:col-span-6">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={active.id}
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.25 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.22 }}
               >
                 <h3 className="font-serif text-2xl font-bold text-white sm:text-3xl">
                   {active.title}
                 </h3>
-                <p className="mt-4 text-base leading-relaxed text-white/75">
+                <p className="mt-4 text-base leading-relaxed text-white/70">
                   {active.description}
                 </p>
                 <ul className="mt-6 space-y-3">
@@ -165,16 +162,16 @@ export function ProductWalkthrough() {
           </div>
 
           <div className="flex justify-center lg:col-span-6">
-            <div className="w-full max-w-[270px] rounded-[34px] border border-white/18 bg-black p-2.5">
+            <div className="w-full max-w-[265px] rounded-[34px] border border-white/16 bg-black p-2.5">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.img
                   key={active.image}
                   src={active.image}
                   alt={`${active.label} screen in Veerya Charya Android app`}
-                  initial={{ opacity: 0, scale: 0.97 }}
+                  initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.97 }}
-                  transition={{ duration: 0.22 }}
+                  exit={{ opacity: 0, scale: 0.98 }}
+                  transition={{ duration: 0.2 }}
                   className="block h-auto w-full rounded-[26px]"
                 />
               </AnimatePresence>
