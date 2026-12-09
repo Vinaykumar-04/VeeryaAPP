@@ -38,34 +38,34 @@ export function DownloadAndFaq() {
   return (
     <section
       id="download"
-      className="mx-auto max-w-6xl border-t border-white/10 px-4 py-24 sm:px-6"
+      className="mx-auto max-w-6xl border-t border-white/10 px-5 py-20 sm:px-8 sm:py-24"
     >
       <div className="mx-auto mb-14 max-w-2xl text-center">
-        <h2 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          Two official ways to install v1.0.0.
+        <h2 className="font-display text-4xl uppercase tracking-tight text-white sm:text-5xl">
+          TWO OFFICIAL RELEASES
         </h2>
-        <p className="mt-3 text-base text-white/65">
+        <p className="mt-3 text-sm text-white/65">
           Available exclusively on Indus Appstore and GitHub.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Indus Appstore */}
-        <div className="flex flex-col justify-between rounded-2xl border border-crimson/40 bg-surface p-8">
+        <div className="flex flex-col justify-between rounded-2xl border border-crimson/50 bg-surface p-8">
           <div>
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold uppercase tracking-wider text-crimson-bright">
                 Recommended
               </span>
-              <span className="font-mono text-white/50">Dec 15 · 11:48 AM IST</span>
+              <span className="font-mono text-white/50">Dec 15 · 11:48 IST</span>
             </div>
 
-            <h3 className="mt-4 font-serif text-2xl font-bold text-white">
+            <h3 className="mt-4 font-display text-3xl uppercase text-white">
               Indus Appstore
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              Official Android store distribution with one-tap install and
-              automatic release updates.
+              Official Indian Android store distribution with one-tap install
+              and automatic updates.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
@@ -86,7 +86,10 @@ export function DownloadAndFaq() {
             <a
               href={LINKS.directApk}
               download
-              className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full font-medium")}
+              className={cn(
+                buttonVariants({ variant: "primary", size: "lg" }),
+                "w-full font-semibold uppercase tracking-wider"
+              )}
             >
               Download APK (v1.0.0)
             </a>
@@ -94,7 +97,7 @@ export function DownloadAndFaq() {
         </div>
 
         {/* GitHub Releases */}
-        <div className="flex flex-col justify-between rounded-2xl border border-white/12 bg-surface p-8">
+        <div className="flex flex-col justify-between rounded-2xl border border-white/15 bg-surface p-8">
           <div>
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold uppercase tracking-wider text-white/70">
@@ -103,7 +106,7 @@ export function DownloadAndFaq() {
               <span className="font-mono text-white/50">Source &amp; APK</span>
             </div>
 
-            <h3 className="mt-4 font-serif text-2xl font-bold text-white">
+            <h3 className="mt-4 font-display text-3xl uppercase text-white">
               GitHub Releases
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
@@ -130,7 +133,10 @@ export function DownloadAndFaq() {
               href={LINKS.githubRepo}
               target="_blank"
               rel="noopener noreferrer"
-              className={cn(buttonVariants({ variant: "glass", size: "lg" }), "w-full font-medium")}
+              className={cn(
+                buttonVariants({ variant: "glass", size: "lg" }),
+                "w-full font-semibold uppercase tracking-wider"
+              )}
             >
               View on GitHub
             </a>
@@ -140,7 +146,7 @@ export function DownloadAndFaq() {
 
       {/* Symmetrical Centered FAQ */}
       <div id="faq" className="mx-auto mt-24 max-w-3xl">
-        <h2 className="mb-8 text-center font-serif text-3xl font-bold tracking-tight text-white">
+        <h2 className="mb-8 text-center font-display text-3xl uppercase tracking-tight text-white sm:text-4xl">
           Frequently Asked Questions
         </h2>
 

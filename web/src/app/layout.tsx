@@ -1,22 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Newsreader, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Anton, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { Navbar } from "@/components/sections/Navbar";
 import { SiteFooter } from "@/components/sections/SiteFooter";
 import { CookieBanner } from "@/components/compliance/CookieBanner";
 import "./globals.css";
 
-const newsreader = Newsreader({
+const anton = Anton({
   subsets: ["latin"],
-  variable: "--font-serif",
+  variable: "--font-display",
   display: "swap",
-  weight: ["500", "600", "700"],
+  weight: ["400"],
 });
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: ["300", "400", "500", "600", "700"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -46,7 +46,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${newsreader.variable} ${jakarta.variable} ${jetbrainsMono.variable} dark`}
+      className={`${anton.variable} ${jakarta.variable} ${jetbrainsMono.variable} dark`}
     >
       <body className="flex min-h-screen flex-col bg-black font-sans text-white antialiased">
         <Navbar />

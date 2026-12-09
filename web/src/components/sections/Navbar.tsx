@@ -2,117 +2,155 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { ArrowUpRight, X } from "lucide-react";
 import { LINKS } from "@/lib/assets";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
-const NAV_ITEMS = [
-  { label: "Features", href: "/#features" },
-  { label: "Pricing", href: "/pricing" },
-  { label: "About", href: "/about" },
-  { label: "Contact", href: "/contact" },
+const DRAWER_LINKS = [
+  { label: "HOME", href: "/" },
+  { label: "MODULES", href: "/#modules" },
+  { label: "DOWNLOAD", href: "/#download" },
+  { label: "PRICING", href: "/pricing" },
+  { label: "ABOUT", href: "/about" },
+  { label: "CONTACT", href: "/contact" },
 ];
 
 export function Navbar() {
-  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  const [scrolled, setScrolled] = React.useState(false);
+
+  React.useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 360);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-black/80 backdrop-blur-xl">
-      <div className="mx-auto grid h-16 max-w-6xl grid-cols-2 items-center px-4 sm:px-6 md:grid-cols-3">
-        <Link
-          href="/"
-          className="flex items-center gap-2.5 text-white focus-visible:outline-none"
-        >
-          <span className="grid h-8 w-8 place-items-center rounded-full border border-crimson/50 bg-surface-elevated font-sans text-sm font-bold text-crimson-bright">
-            V
-          </span>
-          <span className="font-serif text-lg font-semibold tracking-tight">
-            Veerya Charya
-          </span>
-        </Link>
-
-        <nav
-          className="hidden items-center justify-center gap-7 md:flex"
-          aria-label="Primary"
-        >
-          {NAV_ITEMS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="text-sm font-medium text-white/65 transition-colors hover:text-white"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="hidden items-center justify-end gap-3 md:flex">
-          <a
-            href={LINKS.githubRepo}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-medium text-white/70 transition-colors hover:text-white"
-          >
-            GitHub
-          </a>
+    <>
+      <header className="relative z-40 w-full bg-black/80 backdrop-blur-md">
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link
-            href="/#download"
-            className={cn(
-              buttonVariants({ variant: "primary", size: "sm" }),
-              "px-4 font-medium"
-            )}
+            href="/"
+            className="font-display text-2xl uppercase tracking-tight text-white transition-colors hover:text-crimson-bright"
           >
-            Get App
+            VEERYA CHARYA
           </Link>
-        </div>
 
-        <div className="flex justify-end md:hidden">
           <button
             type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-surface text-white cursor-pointer"
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen((prev) => !prev)}
+            onClick={() => setOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={open}
+            className="font-display text-xl uppercase tracking-wide text-crimson-bright transition-opacity hover:opacity-80 cursor-pointer"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            MENU
           </button>
         </div>
-      </div>
+      </header>
 
-      {mobileOpen ? (
-        <div className="border-t border-white/10 bg-black/95 px-4 py-4 md:hidden">
-          <nav className="flex flex-col gap-3" aria-label="Mobile">
-            {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="rounded-lg px-2 py-1.5 text-sm font-medium text-white/80 hover:bg-white/5 hover:text-white"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Link
-                href="/#download"
-                onClick={() => setMobileOpen(false)}
-                className={cn(buttonVariants({ variant: "primary", size: "md" }))}
-              >
-                Indus Appstore
-              </Link>
-              <a
-                href={LINKS.githubRepo}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={cn(buttonVariants({ variant: "glass", size: "md" }))}
-              >
-                GitHub
-              </a>
+      {/* Pinned vertical MENU tab after scrolling past hero */}
+      {scrolled && !open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          className="fixed right-0 top-1/2 z-40 hidden -translate-y-1/2 border border-r-0 border-crimson-bright/60 bg-black px-2 py-4 font-display text-sm uppercase tracking-widest text-crimson-bright transition-colors hover:bg-crimson-bright hover:text-black md:block cursor-pointer"
+          style={{ writingMode: "vertical-rl" }}
+        >
+          MENU
+        </button>
+      ) : null}
+
+      {/* Jet Black Primary + Red Secondary Slide-Over Menu Drawer */}
+      {open ? (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/80 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="flex h-full w-full max-w-xl flex-col justify-between overflow-y-auto border-l border-crimson-bright/35 bg-black p-6 text-white sm:rounded-bl-3xl sm:p-10"
+          >
+            <div>
+              <div className="flex items-center justify-between border-b border-white/15 pb-5">
+                <span className="font-display text-xl uppercase tracking-tight text-white">
+                  VEERYA CHARYA
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close menu"
+                  className="inline-flex items-center gap-1.5 font-display text-xl uppercase tracking-wide text-crimson-bright hover:opacity-75 cursor-pointer"
+                >
+                  <span>CLOSE</span>
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <nav className="mt-8 flex flex-col gap-2" aria-label="Primary">
+                {DRAWER_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className="font-display text-4xl uppercase leading-none tracking-tight text-white transition-all hover:translate-x-2 hover:text-crimson-bright sm:text-5xl"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+
+              <div className="mt-10 border-t border-white/15 pt-4">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-crimson-bright">
+                  Official Releases
+                </p>
+                <div className="divide-y divide-white/15 border-y border-white/15">
+                  <Link
+                    href="/#download"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center justify-between py-3 text-sm font-medium text-white/85 hover:text-crimson-bright"
+                  >
+                    <span>Indus Appstore (Dec 15 · 11:48 AM IST)</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
+                      Download <ArrowUpRight className="h-4 w-4" />
+                    </span>
+                  </Link>
+                  <a
+                    href={LINKS.githubRepo}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center justify-between py-3 text-sm font-medium text-white/85 hover:text-crimson-bright"
+                  >
+                    <span>GitHub Repository &amp; APK</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
+                      Open <ArrowUpRight className="h-4 w-4" />
+                    </span>
+                  </a>
+                </div>
+              </div>
             </div>
-          </nav>
+
+            <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/15 pt-5 text-xs font-medium text-white/65">
+              <Link href="/privacy" onClick={() => setOpen(false)} className="hover:text-white">
+                Privacy Policy
+              </Link>
+              <Link href="/terms" onClick={() => setOpen(false)} className="hover:text-white">
+                Terms &amp; Conditions
+              </Link>
+              <Link href="/refund" onClick={() => setOpen(false)} className="hover:text-white">
+                Refund Policy
+              </Link>
+            </div>
+          </div>
         </div>
       ) : null}
-    </header>
+    </>
   );
 }
