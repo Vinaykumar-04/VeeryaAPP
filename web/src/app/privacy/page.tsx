@@ -29,8 +29,8 @@ export default function PrivacyPolicyPage() {
           </h2>
           <p>
             This Privacy Policy explains how <strong className="text-white">Vinay Kumar V</strong>{" "}
-            (&ldquo;we&rdquo;, &ldquo;us&rdquo;, &ldquo;our&rdquo;), located at{" "}
-            <strong>[Full Business Address]</strong>, collects, uses, stores,
+            (&ldquo;we&rdquo;, &ldquo;us&rdquo;, &ldquo;our&rdquo;), located in{" "}
+            <strong>Hyderabad, Telangana, India</strong>, collects, uses, stores,
             and protects your personal data when you use the{" "}
             <strong>Veerya Charya</strong> Android app and this website.
           </p>

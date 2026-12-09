@@ -73,7 +73,7 @@ export function SiteFooter() {
               VINAY KUMAR V
             </p>
             <p>App: Veerya Charya (com.aistudio.veeryacharya.kvnrqt)</p>
-            <p>Address: [Full Business Address]</p>
+            <p>Address: Hyderabad, Telangana, India</p>
             <p>
               Email:{" "}
               <a

@@ -79,20 +79,23 @@ export function HeroSection() {
   const countdown = useCountdown();
 
   return (
-    <section className="relative flex min-h-[calc(100vh-5rem)] flex-col items-center justify-center overflow-hidden bg-black px-5 py-16 text-center sm:px-8">
+    <section className="relative flex min-h-[calc(100svh-5rem)] flex-col items-center justify-center overflow-hidden bg-black px-4 py-12 text-center sm:px-8 sm:py-16">
       <div className="mx-auto flex w-full max-w-3xl flex-col items-center">
         {/* Uploaded Brand Logo Centerpiece */}
-        <img
+        <motion.img
           src={withBasePath("/assets/logo.png")}
           alt="Veerya Charya emblem"
-          className="mb-6 h-32 w-32 object-contain sm:h-40 sm:w-40"
+          initial={{ scale: 0.94, opacity: 0.9 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          className="mb-5 h-24 w-24 object-contain sm:mb-6 sm:h-32 sm:w-32 lg:h-40 lg:w-40"
         />
 
-        <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.22em] text-crimson-bright">
+        <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-crimson-bright sm:mb-4 sm:text-[11px] sm:tracking-[0.22em]">
           AVAILABLE EXCLUSIVELY ON INDUS APPSTORE &amp; GITHUB
         </p>
 
-        <h1 className="font-display text-5xl uppercase leading-[0.95] tracking-tight text-white sm:text-7xl">
+        <h1 className="font-display text-[clamp(2.5rem,9vw,4.75rem)] uppercase leading-[0.94] tracking-tight text-white">
           BUILD YOUR CHARYA.
           <br />
           <span className="text-crimson-bright">OWN EVERY DAY.</span>

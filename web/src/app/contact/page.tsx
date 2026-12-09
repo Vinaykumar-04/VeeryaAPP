@@ -58,8 +58,8 @@ export default function ContactPage() {
               Vinay Kumar V
             </p>
             <p>
-              <strong className="text-white">Address:</strong> [Full Business
-              Address]
+              <strong className="text-white">Address:</strong> Hyderabad,
+              Telangana, India
             </p>
             <p>
               <strong className="text-white">Email:</strong>{" "}

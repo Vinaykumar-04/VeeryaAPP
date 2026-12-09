@@ -26,7 +26,7 @@ export default function TermsPage() {
             By downloading or using <strong>Veerya Charya</strong> or browsing
             this website, you agree to these Terms &amp; Conditions. Veerya
             Charya is operated by <strong className="text-white">Vinay Kumar V</strong>,
-            located at <strong className="text-white">[Full Business Address]</strong>.
+            located in <strong className="text-white">Hyderabad, Telangana, India</strong>.
           </p>
         </section>
 
@@ -92,7 +92,7 @@ export default function TermsPage() {
           </h2>
           <p>
             These Terms are governed by the laws of India. Any disputes shall be
-            subject to the courts in <strong>[City, State, India]</strong>.
+            subject to the courts in <strong className="text-white">Hyderabad, Telangana, India</strong>.
           </p>
         </section>
       </div>

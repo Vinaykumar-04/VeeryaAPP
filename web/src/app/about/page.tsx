@@ -67,8 +67,8 @@ export default function AboutPage() {
             Kumar V
           </p>
           <p>
-            <strong className="text-white">Registered Address:</strong> [Full
-            Business Address]
+            <strong className="text-white">Registered Address:</strong>{" "}
+            Hyderabad, Telangana, India
           </p>
           <p>
             <strong className="text-white">Support:</strong>{" "}

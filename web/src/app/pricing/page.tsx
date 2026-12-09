@@ -7,37 +7,44 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Pricing — Veerya Charya",
   description:
-    "Transparent pricing for Veerya Charya Free and Veerya Pro subscriptions.",
+    "Transparent pricing for Veerya Charya Free and Veerya Pro (₹10 7-Day Trial, ₹79/month, ₹499/year, ₹1,199 Lifetime).",
 };
+
+const PRO_PLANS = [
+  { name: "7-Day Pro Trial", price: "₹10", note: "One-time pass" },
+  { name: "Monthly", price: "₹79", note: "per month" },
+  { name: "Annual", price: "₹499", note: "per year (₹42/mo · Save 47%)" },
+  { name: "Lifetime", price: "₹1,199", note: "One-time unlock" },
+];
 
 export default function PricingPage() {
   return (
     <main className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-20">
       <div className="mx-auto max-w-2xl text-center">
-        <h1 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          Simple, Transparent Pricing
+        <h1 className="font-display text-4xl uppercase tracking-tight text-white sm:text-5xl">
+          SIMPLE, TRANSPARENT PRICING
         </h1>
         <p className="mt-3 text-base text-white/70">
           Start free with core daily tracking. Upgrade to Veerya Pro inside the
-          app via Razorpay with no hidden fees.
+          Android app via Razorpay with no hidden fees.
         </p>
       </div>
 
       <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Free Tier */}
-        <div className="flex flex-col justify-between rounded-2xl border border-white/12 bg-surface p-8">
+        <div className="flex flex-col justify-between rounded-2xl border border-white/15 bg-surface p-8">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-white/60">
               Core Plan
             </p>
-            <h2 className="mt-3 font-serif text-2xl font-bold text-white">
+            <h2 className="mt-3 font-display text-3xl uppercase text-white">
               Veerya Free
             </h2>
             <p className="mt-4 font-mono text-3xl font-bold text-white">
               &#8377;0
             </p>
             <p className="mt-1 text-xs text-white/55">
-              Free forever · No credit card required
+              Free forever &middot; No payment required
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
@@ -60,30 +67,46 @@ export default function PricingPage() {
               href="/#download"
               className={cn(
                 buttonVariants({ variant: "glass", size: "lg" }),
-                "w-full font-medium"
+                "w-full font-semibold uppercase tracking-wider"
               )}
             >
-              Download Free App
+              Download App
             </Link>
           </div>
         </div>
 
         {/* Veerya Pro Tier */}
-        <div className="flex flex-col justify-between rounded-2xl border border-gold/45 bg-surface p-8">
+        <div className="flex flex-col justify-between rounded-2xl border border-crimson-bright/50 bg-surface p-8">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-gold">
-              Optional Upgrade
+            <p className="text-xs font-semibold uppercase tracking-wider text-crimson-bright">
+              In-App Upgrade
             </p>
-            <h2 className="mt-3 font-serif text-2xl font-bold text-white">
+            <h2 className="mt-3 font-display text-3xl uppercase text-white">
               Veerya Pro
             </h2>
-            <p className="mt-4 font-mono text-2xl font-bold text-white">
-              [Pro Price — e.g. &#8377;X / month or &#8377;Y / year]
-            </p>
             <p className="mt-1 text-xs text-white/65">
-              [Tax / GST details — e.g. Inclusive of 18% GST] &middot; [Trial
-              duration, if any]
+              Final prices with no hidden charges &middot; Purchased inside the
+              app via Razorpay
             </p>
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              {PRO_PLANS.map((plan) => (
+                <div
+                  key={plan.name}
+                  className="rounded-xl border border-white/12 bg-black p-3"
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-white/65">
+                    {plan.name}
+                  </p>
+                  <p className="mt-1 font-mono text-xl font-bold text-white">
+                    {plan.price}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-crimson-bright">
+                    {plan.note}
+                  </p>
+                </div>
+              ))}
+            </div>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
               {[
@@ -93,26 +116,27 @@ export default function PricingPage() {
                 "Expanded Insights & Tapasya Gold themes",
               ].map((item) => (
                 <li key={item} className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
+                  <Check className="h-4 w-4 shrink-0 text-crimson-bright" aria-hidden="true" />
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="mt-8 space-y-2">
+          <div className="mt-8 space-y-2.5">
             <Link
               href="/#download"
               className={cn(
-                buttonVariants({ variant: "gold", size: "lg" }),
-                "w-full font-medium"
+                buttonVariants({ variant: "primary", size: "lg" }),
+                "w-full font-semibold uppercase tracking-wider"
               )}
             >
-              Upgrade Inside App (Razorpay)
+              Download App to Upgrade
             </Link>
             <p className="text-center text-[11px] text-white/55">
-              Payments processed via Razorpay (UPI, Cards, Netbanking). See{" "}
-              <Link href="/refund" className="underline underline-offset-2">
+              Payments processed inside the app via Razorpay (UPI, Cards,
+              Netbanking). See{" "}
+              <Link href="/refund" className="underline underline-offset-2 hover:text-white">
                 Refund &amp; Cancellation Policy
               </Link>
               .

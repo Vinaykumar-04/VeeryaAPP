@@ -70,29 +70,59 @@ const MODULES = [
 
 export function BentoFeatures() {
   const [index, setIndex] = React.useState(0);
+  const [paused, setPaused] = React.useState(false);
+  const touchStartX = React.useRef<number | null>(null);
   const active = SLIDES[index];
 
-  const prev = () => setIndex((i) => (i - 1 + SLIDES.length) % SLIDES.length);
-  const next = () => setIndex((i) => (i + 1) % SLIDES.length);
+  const prev = React.useCallback(
+    () => setIndex((i) => (i - 1 + SLIDES.length) % SLIDES.length),
+    []
+  );
+  const next = React.useCallback(
+    () => setIndex((i) => (i + 1) % SLIDES.length),
+    []
+  );
+
+  // Subtle auto-advance on desktop/mobile unless user interacts or prefers reduced motion
+  React.useEffect(() => {
+    if (paused) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(next, 4500);
+    return () => clearInterval(id);
+  }, [paused, next]);
+
+  function onTouchStart(e: React.TouchEvent) {
+    setPaused(true);
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  }
+
+  function onTouchEnd(e: React.TouchEvent) {
+    if (touchStartX.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    if (delta > 40) prev();
+    else if (delta < -40) next();
+    touchStartX.current = null;
+  }
 
   return (
     <section id="modules" className="border-t border-white/10 bg-black">
-      {/* Act 2: 4-Quadrant Editorial Poster with Interactive Screenshot Slideshow */}
-      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-          {/* Left Quadrant */}
-          <div className="flex flex-col justify-between gap-10 lg:col-span-4">
+      {/* Act 2: Dynamic Responsive 4-Quadrant Editorial Poster + Slideshow */}
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-8 sm:py-24">
+        <div className="grid grid-cols-1 items-center gap-10 md:grid-cols-2 lg:grid-cols-12">
+          {/* Left Quadrant (second on mobile, left on desktop) */}
+          <div className="order-2 flex flex-col justify-between gap-6 md:gap-10 lg:order-1 lg:col-span-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-crimson-bright">
               NATIVE ANDROID &middot; KOTLIN &amp; COMPOSE
             </p>
 
             <div>
-              <h2 className="font-display text-5xl uppercase leading-[0.9] tracking-tight text-crimson-bright sm:text-6xl">
+              <h2 className="font-display text-4xl uppercase leading-[0.9] tracking-tight text-crimson-bright sm:text-5xl lg:text-6xl">
                 VEERYA
                 <br />
                 CHARYA
               </h2>
-              <div className="my-5 h-px w-24 bg-crimson-bright" />
+              <div className="my-4 h-px w-20 bg-crimson-bright sm:my-5 sm:w-24" />
               <p className="max-w-sm text-sm leading-relaxed text-white/85">
                 Built for daily discipline without ad clutter. Unifies rituals,
                 macros, strength training, and recovery in one local-first
@@ -101,12 +131,23 @@ export function BentoFeatures() {
             </div>
           </div>
 
-          {/* Centerpiece: Interactive Screenshot Slideshow (Title cleanly below) */}
-          <div className="flex flex-col items-center lg:col-span-4">
-            <div className="relative flex w-full max-w-[270px] items-center justify-center">
+          {/* Centerpiece: Interactive Screenshot Slideshow (first on mobile, center on desktop) */}
+          <div
+            className="order-1 flex flex-col items-center md:col-span-2 lg:order-2 lg:col-span-4"
+            onMouseEnter={() => setPaused(true)}
+            onMouseLeave={() => setPaused(false)}
+          >
+            <div
+              className="relative flex w-full max-w-[235px] items-center justify-center sm:max-w-[270px]"
+              onTouchStart={onTouchStart}
+              onTouchEnd={onTouchEnd}
+            >
               <button
                 type="button"
-                onClick={prev}
+                onClick={() => {
+                  setPaused(true);
+                  prev();
+                }}
                 aria-label="Previous module"
                 className="absolute -left-12 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black text-white/80 transition-colors hover:border-crimson-bright hover:text-crimson-bright sm:flex cursor-pointer"
               >
@@ -123,14 +164,17 @@ export function BentoFeatures() {
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.98 }}
                     transition={{ duration: 0.22 }}
-                    className="aspect-[9/19.5] w-full object-cover object-top"
+                    className="aspect-[9/19.5] w-full select-none object-cover object-top"
                   />
                 </AnimatePresence>
               </div>
 
               <button
                 type="button"
-                onClick={next}
+                onClick={() => {
+                  setPaused(true);
+                  next();
+                }}
                 aria-label="Next module"
                 className="absolute -right-12 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black text-white/80 transition-colors hover:border-crimson-bright hover:text-crimson-bright sm:flex cursor-pointer"
               >
@@ -140,7 +184,7 @@ export function BentoFeatures() {
 
             {/* Module Title & Subtitle cleanly below the screenshot */}
             <div className="mt-5 text-center">
-              <h3 className="font-display text-4xl uppercase leading-none tracking-tight text-crimson-bright">
+              <h3 className="font-display text-3xl uppercase leading-none tracking-tight text-crimson-bright sm:text-4xl">
                 {active.title}
               </h3>
               <p className="mt-1.5 text-[11px] font-medium uppercase tracking-widest text-white/65">
@@ -148,49 +192,78 @@ export function BentoFeatures() {
               </p>
             </div>
 
-            {/* Thumbnail Strip */}
-            <div
-              className="mt-5 flex items-end justify-center gap-2"
-              role="tablist"
-              aria-label="Module selector"
-            >
-              {SLIDES.map((slide, idx) => {
-                const isActive = idx === index;
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setIndex(idx)}
-                    className={cn(
-                      "relative overflow-hidden rounded-lg border transition-all duration-200 cursor-pointer",
-                      isActive
-                        ? "h-14 w-10 border-crimson-bright"
-                        : "h-11 w-9 border-white/20 opacity-60 hover:opacity-100"
-                    )}
-                  >
-                    <img
-                      src={slide.image}
-                      alt={slide.title}
-                      className="h-full w-full object-cover object-top"
-                    />
-                    {isActive ? (
-                      <span className="absolute inset-0 bg-crimson-bright/25" />
-                    ) : null}
-                    {slide.badge ? (
-                      <span className="absolute left-0.5 top-0.5 rounded bg-crimson-bright px-1 text-[7px] font-bold uppercase text-black">
-                        {slide.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
+            {/* Thumbnail Strip + Mobile Arrow Controls */}
+            <div className="mt-5 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setPaused(true);
+                  prev();
+                }}
+                aria-label="Previous module"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black text-white/80 sm:hidden cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <div
+                className="flex items-end justify-center gap-1.5 sm:gap-2"
+                role="tablist"
+                aria-label="Module selector"
+              >
+                {SLIDES.map((slide, idx) => {
+                  const isActive = idx === index;
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        setPaused(true);
+                        setIndex(idx);
+                      }}
+                      className={cn(
+                        "relative overflow-hidden rounded-lg border transition-all duration-200 cursor-pointer",
+                        isActive
+                          ? "h-14 w-10 border-crimson-bright"
+                          : "h-11 w-8 border-white/20 opacity-60 hover:opacity-100 sm:w-9"
+                      )}
+                    >
+                      <img
+                        src={slide.image}
+                        alt={slide.title}
+                        className="h-full w-full object-cover object-top"
+                      />
+                      {isActive ? (
+                        <span className="absolute inset-0 bg-crimson-bright/25" />
+                      ) : null}
+                      {slide.badge ? (
+                        <span className="absolute left-0.5 top-0.5 rounded bg-crimson-bright px-1 text-[7px] font-bold uppercase text-black">
+                          {slide.badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaused(true);
+                  next();
+                }}
+                aria-label="Next module"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black text-white/80 sm:hidden cursor-pointer"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
           </div>
 
-          {/* Right Quadrant */}
-          <div className="flex flex-col justify-between gap-10 lg:col-span-4 lg:items-end lg:text-right">
+          {/* Right Quadrant (third on mobile, right on desktop) */}
+          <div className="order-3 flex flex-col justify-between gap-6 md:gap-10 lg:col-span-4 lg:items-end lg:text-right">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-crimson-bright">
               INDUS APPSTORE &amp; GITHUB
             </p>
@@ -225,11 +298,11 @@ export function BentoFeatures() {
         </div>
 
         {/* Symmetrical 2x2 Module Grid */}
-        <div className="mt-20 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-white/15 bg-white/15 md:grid-cols-2">
+        <div className="mt-16 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-white/15 bg-white/15 md:mt-20 md:grid-cols-2">
           {MODULES.map((mod) => (
-            <div key={mod.name} className="bg-black p-7 sm:p-9">
+            <div key={mod.name} className="bg-black p-6 sm:p-9">
               <div className="flex items-baseline justify-between gap-4">
-                <h3 className="font-display text-3xl uppercase tracking-tight text-crimson-bright">
+                <h3 className="font-display text-2xl uppercase tracking-tight text-crimson-bright sm:text-3xl">
                   {mod.name}
                 </h3>
                 <span className="text-[11px] font-medium uppercase tracking-widest text-white/55">

@@ -4,13 +4,13 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Refund & Cancellation Policy — Veerya Charya",
   description:
-    "Refund and cancellation terms for Veerya Charya Pro subscriptions.",
+    "Refund and cancellation terms for Veerya Charya Pro subscriptions and trials.",
 };
 
 export default function RefundPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-20">
-      <h1 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
+      <h1 className="font-display text-4xl uppercase tracking-tight text-white sm:text-5xl">
         Refund &amp; Cancellation Policy
       </h1>
       <p className="mt-3 text-sm text-white/60">
@@ -20,49 +20,52 @@ export default function RefundPolicyPage() {
 
       <div className="mt-10 space-y-8 text-sm leading-relaxed text-white/75">
         <section className="space-y-3">
-          <h2 className="font-serif text-xl font-semibold text-white">
-            1. What This Policy Covers
+          <h2 className="font-display text-2xl uppercase text-white">
+            1. Scope
           </h2>
           <p>
             This policy applies to digital <strong>Veerya Pro</strong>{" "}
-            trials and subscriptions purchased inside the Veerya Charya Android
-            app via <strong>Razorpay</strong>.
+            subscriptions (Monthly &#8377;79, Annual &#8377;499), Lifetime
+            unlocks (&#8377;1,199), and the 7-Day Pro Trial (&#8377;10)
+            purchased inside the Veerya Charya Android app via{" "}
+            <strong>Razorpay</strong>.
           </p>
         </section>
 
         <section className="space-y-3">
-          <h2 className="font-serif text-xl font-semibold text-white">
+          <h2 className="font-display text-2xl uppercase text-white">
             2. Cancellation Terms
           </h2>
-          <div className="rounded-2xl border border-white/12 bg-surface p-5">
-            <p className="text-white/85">
-              <strong>[Cancellation Terms Placeholder]:</strong> [Insert your
-              exact cancellation rules here — e.g., users can cancel renewal
-              anytime before the next billing date inside the app or by
-              emailing support, and access continues until the end of the paid
-              period.]
-            </p>
-          </div>
+          <p>
+            You may cancel your recurring Veerya Pro subscription anytime
+            before the next billing date. After cancellation, you will not be
+            charged again, and your Pro access remains active until the end of
+            the current paid billing period.
+          </p>
         </section>
 
         <section className="space-y-3">
-          <h2 className="font-serif text-xl font-semibold text-white">
+          <h2 className="font-display text-2xl uppercase text-white">
             3. Refund Terms &amp; Timelines
           </h2>
-          <div className="rounded-2xl border border-white/12 bg-surface p-5">
-            <p className="text-white/85">
-              <strong>[Refund Terms Placeholder]:</strong> [Insert your exact
-              refund eligibility window and rules here — e.g., whether
-              subscriptions are refundable within X days of purchase, handling
-              of duplicate/failed charges, and Razorpay refund processing time
-              of 5–7 business days to the original payment method.]
-            </p>
-          </div>
+          <ul className="list-disc space-y-2 pl-5">
+            <li>
+              Digital subscriptions, Lifetime unlocks, and &#8377;10 7-Day Pro
+              trials are non-refundable once activated on your account.
+            </li>
+            <li>
+              If you experience a duplicate payment or a failed Razorpay
+              transaction where funds were debited, the amount is refunded to
+              your original payment method within{" "}
+              <strong className="text-white">5&ndash;7 business days</strong>{" "}
+              after verification.
+            </li>
+          </ul>
         </section>
 
         <section className="space-y-3">
-          <h2 className="font-serif text-xl font-semibold text-white">
-            4. How to Request a Cancellation or Refund
+          <h2 className="font-display text-2xl uppercase text-white">
+            4. How to Request Help
           </h2>
           <p>
             Email{" "}
