@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
@@ -69,16 +70,32 @@ import com.example.ui.components.LumaWeekStrip
 import com.example.ui.components.MinimalEmptyStateCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.PrimaryAccentButton
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.ui.components.CharyaStreakMilestone
+import com.example.ui.components.CharyaStreakMilestoneBanner
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StyledTextField
 import com.example.ui.haptics.LocalVeeryaHaptics
+import com.example.ui.theme.PureOledBlack
+import com.example.ui.theme.TapasyaGold
 import com.example.ui.theme.VeeryaTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -101,6 +118,7 @@ fun CharyaScreen(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Daily Discipline") }
     var scheduleType by remember { mutableStateOf(HabitSchedule.TYPE_DAILY) }
@@ -117,6 +135,17 @@ fun CharyaScreen(
     val completedToday = todayHabits.count { todayKey in it.completions }
     val progressPct = if (todayHabits.isNotEmpty()) ((completedToday.toFloat() / todayHabits.size) * 100f).roundToInt() else 0
     val completedWeeklyGoals = weeklyHabits.count { DomainLogic.getWeeklyCount(it, todayCal) >= it.schedule.safeTarget }
+
+    val activeDailyStreak = remember(habits, todayCal) {
+        habits
+            .filter { !it.schedule.isWeekly }
+            .maxOfOrNull { DomainLogic.getDailyStreak(it, todayCal) }
+            ?: 0
+    }
+    val streakMilestone = remember(activeDailyStreak) {
+        CharyaStreakMilestone.fromStreakDays(activeDailyStreak)
+    }
+    var showMilestoneBanner by remember(streakMilestone) { mutableStateOf(false) }
 
     val weekDays = remember(habits, todayCal, todayKey) {
         val dayShortFmt = SimpleDateFormat("EEE", Locale.US)
@@ -183,8 +212,33 @@ fun CharyaScreen(
 
         LumaWeekStrip(days = weekDays)
 
-        // LUMA CONSISTENCY ARC GAUGE HERO CARD
+        // LUMA CONSISTENCY & STREAK ARC GAUGE HERO CARD (with breathing #D4AF37 gold aura at 7/21/108 days)
+        val auraTransition = rememberInfiniteTransition(label = "charya_streak_gold_aura")
+        val breathingGoldAlpha by auraTransition.animateFloat(
+            initialValue = 0.34f,
+            targetValue = 0.96f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "charya_streak_gold_alpha"
+        )
+        val streakCardModifier = if (streakMilestone != null) {
+            Modifier
+                .fillMaxWidth()
+                .border(
+                    BorderStroke(1.25.dp, TapasyaGold.copy(alpha = breathingGoldAlpha)),
+                    RoundedCornerShape(28.dp)
+                )
+                .testTag("charya_streak_hero_card")
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .testTag("charya_streak_hero_card")
+        }
+
         LumaBentoCard(
+            modifier = streakCardModifier,
             accentHighlight = true,
             cornerRadius = 28.dp,
             contentPadding = PaddingValues(20.dp)
@@ -197,8 +251,8 @@ fun CharyaScreen(
                 LumaArcGauge(
                     progressFraction = progressPct / 100f,
                     scoreText = "$progressPct%",
-                    caption = "Today",
-                    accentColor = vc.accent,
+                    caption = if (activeDailyStreak > 0) "${activeDailyStreak}d streak" else "Today",
+                    accentColor = if (streakMilestone != null) TapasyaGold else vc.accent,
                     size = 146.dp
                 )
 
@@ -206,10 +260,48 @@ fun CharyaScreen(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PillBadge(
-                        text = if (todayHabits.isNotEmpty() && completedToday == todayHabits.size) "Complete" else "Active",
-                        accentColor = if (todayHabits.isNotEmpty() && completedToday == todayHabits.size) vc.green else vc.accent
-                    )
+                    if (streakMilestone != null) {
+                        Surface(
+                            onClick = {
+                                platformHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                haptics.milestone()
+                                showMilestoneBanner = !showMilestoneBanner
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = PureOledBlack,
+                            border = BorderStroke(1.dp, TapasyaGold.copy(alpha = breathingGoldAlpha)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("charya_streak_milestone_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = TapasyaGold,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = streakMilestone.badgeLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = TapasyaGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        PillBadge(
+                            text = if (todayHabits.isNotEmpty() && completedToday == todayHabits.size) "Complete" else "Active",
+                            accentColor = if (todayHabits.isNotEmpty() && completedToday == todayHabits.size) vc.green else vc.accent
+                        )
+                    }
                     Text(
                         text = "$completedToday of ${todayHabits.size} rituals",
                         style = MaterialTheme.typography.titleLarge,
@@ -222,6 +314,30 @@ fun CharyaScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted
                     )
+                }
+            }
+
+            if (streakMilestone != null) {
+                AnimatedVisibility(
+                    visible = showMilestoneBanner,
+                    enter = fadeIn(tween(180)) + expandVertically(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
+                    exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
+                ) {
+                    Column {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        CharyaStreakMilestoneBanner(
+                            milestone = streakMilestone,
+                            onDismiss = {
+                                haptics.tap()
+                                showMilestoneBanner = false
+                            }
+                        )
+                    }
                 }
             }
 

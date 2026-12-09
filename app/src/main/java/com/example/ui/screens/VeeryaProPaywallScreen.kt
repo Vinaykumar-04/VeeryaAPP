@@ -157,7 +157,6 @@ fun VeeryaProPaywallScreen(
     onRefreshCloudStatus: () -> Unit,
     onRestorePurchases: () -> Unit,
     onShowMessage: (String) -> Unit,
-    onEnableDeveloperPreview: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -167,7 +166,6 @@ fun VeeryaProPaywallScreen(
 
     val directEnabled = VeeryaDirectCheckoutManager.isEnabled
     val playBillingEnabled = BuildConfig.PLAY_BILLING_ENABLED
-    val devPreviewAllowed = BuildConfig.ALLOW_DEV_PRO_PREVIEW
     var selectedPlan by remember { mutableStateOf(VeeryaProPlanId.ANNUAL) }
     var selectedChannel by remember(directEnabled, playBillingEnabled, billingCatalog.hasLivePlayProducts) {
         mutableStateOf(
@@ -772,30 +770,6 @@ fun VeeryaProPaywallScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFD4D4DC)
                         )
-                        if (devPreviewAllowed) {
-                            Surface(
-                                onClick = {
-                                    haptics.milestone()
-                                    onEnableDeveloperPreview()
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                color = CrimsonAccent.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, CrimsonAccent),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 44.dp)
-                                    .testTag("paywall_enable_preview_button")
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
-                                    Text(
-                                        text = "Enable Developer Pro Preview",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 

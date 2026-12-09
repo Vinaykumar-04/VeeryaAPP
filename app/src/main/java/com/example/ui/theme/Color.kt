@@ -7,17 +7,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.AppCustomization
 
-// Crisp Pure Black OLED & Veerya Liquid Glass Palette
+// Crisp Pure Black OLED & High-Contrast Veerya Liquid Glass Palette
 val ObsidianBackground = Color(0xFF000000)
-val ObsidianSurface = Color(0xBF121218)
-val ObsidianSurface2 = Color(0xCC181820)
-val ObsidianSurface3 = Color(0xFF1F1F28)
+val ObsidianSurface = Color(0xFF0C0C11)
+val ObsidianSurface2 = Color(0xFF15151C)
+val ObsidianSurface3 = Color(0xFF20202A)
 val ObsidianForeground = Color(0xFFFFFFFF)
-val ObsidianMuted = Color(0xA6FFFFFF) // Crisp 65% opacity secondary hierarchy
-val ObsidianBorder = Color(0x28FFFFFF)
-val CrimsonAccent = Color(0xFFE81C25)
-val CrimsonAccentBright = Color(0xFFFF3B44)
-val CrimsonSoft = Color(0x24E81C25)
+val ObsidianMuted = Color(0xC2EAEAF2) // High-contrast ~76% luminous silver-white (>8:1 on OLED cards)
+val ObsidianBorder = Color(0x36FFFFFF)
+val CrimsonAccent = Color(0xFFEF233C)
+val CrimsonAccentBright = Color(0xFFFF4258)
+val CrimsonSoft = Color(0x2EEF233C)
+val PureOledBlack = Color(0xFF000000)
+val TapasyaGold = Color(0xFFD4AF37)
+val TapasyaCrimson = Color(0xFFD11A2A)
 
 val LightBackground = Color(0xFFF3F4F8)
 val PaperLightBackground = Color(0xFFFAF9F6)
@@ -30,14 +33,14 @@ val LightBorder = Color(0x1C000000)
 val CrimsonAccentLight = Color(0xFFD41820)
 val CrimsonSoftLight = Color(0x1AD41820)
 
-val SemanticRed = Color(0xFFEF4444)
-val SemanticAmber = Color(0xFFF59E0B)
-val SemanticBlue = Color(0xFF3B82F6)
-val SemanticPurple = Color(0xFFA855F7)
-val SemanticGreen = Color(0xFF22C55E)
-val SemanticOrange = Color(0xFFF97316)
-val SemanticIndigo = Color(0xFF818CF8)
-val SemanticCyan = Color(0xFF22D3EE)
+val SemanticRed = Color(0xFFFF5A5F)
+val SemanticAmber = Color(0xFFFBBF24)
+val SemanticBlue = Color(0xFF60A5FA)
+val SemanticPurple = Color(0xFFC084FC)
+val SemanticGreen = Color(0xFF34D399)
+val SemanticOrange = Color(0xFFFB923C)
+val SemanticIndigo = Color(0xFFA5B4FC)
+val SemanticCyan = Color(0xFF38BDF8)
 val SemanticRose = Color(0xFFFB7185)
 
 @Immutable
@@ -153,38 +156,38 @@ fun resolveVeeryaColors(
 
     return if (darkTheme) {
         val baseTop = when (customization.glassStyle) {
-            AppCustomization.GLASS_MINIMAL -> 0.46f
-            AppCustomization.GLASS_CRYSTAL -> 0.22f
-            else -> 0.30f
+            AppCustomization.GLASS_MINIMAL -> 0.88f
+            AppCustomization.GLASS_CRYSTAL -> 0.72f
+            else -> 0.80f
         }
         val baseBottom = when (customization.glassStyle) {
-            AppCustomization.GLASS_MINIMAL -> 0.60f
-            AppCustomization.GLASS_CRYSTAL -> 0.14f
-            else -> 0.20f
+            AppCustomization.GLASS_MINIMAL -> 0.94f
+            AppCustomization.GLASS_CRYSTAL -> 0.80f
+            else -> 0.88f
         }
-        val topAlpha = (baseTop + glassFrost * 0.56f).coerceIn(0.16f, 0.92f)
-        val bottomAlpha = (baseBottom + glassFrost * 0.62f).coerceIn(0.10f, 0.94f)
+        val topAlpha = (baseTop + glassFrost * 0.16f).coerceIn(0.68f, 0.98f)
+        val bottomAlpha = (baseBottom + glassFrost * 0.12f).coerceIn(0.76f, 0.98f)
         VeeryaColors(
             isDark = true,
             zenMode = zen,
             background = ObsidianBackground,
-            surfaceGlass = if (zen) Color(0xFF0A0A0D) else Color(0xFF0E0E14).copy(alpha = topAlpha),
-            surfaceElevated = if (zen) Color(0xFF121216) else Color(0xFF14141D).copy(alpha = (topAlpha + 0.16f).coerceAtMost(0.90f)),
-            surfaceField = if (zen) Color(0xFF141418) else Color(0xFF171722).copy(alpha = (0.68f + glassFrost * 0.24f).coerceAtMost(0.94f)),
+            surfaceGlass = if (zen) Color(0xFF0C0C10) else Color(0xFF101016).copy(alpha = topAlpha),
+            surfaceElevated = if (zen) Color(0xFF16161E) else Color(0xFF181822).copy(alpha = (topAlpha + 0.08f).coerceAtMost(0.97f)),
+            surfaceField = if (zen) Color(0xFF1B1B24) else Color(0xFF1E1E28).copy(alpha = (0.90f + glassFrost * 0.08f).coerceAtMost(0.98f)),
             foreground = ObsidianForeground,
             muted = ObsidianMuted,
-            border = if (zen) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.14f + 0.16f * glassRefraction),
+            border = if (zen) Color.White.copy(alpha = 0.17f) else Color.White.copy(alpha = 0.17f + 0.14f * glassRefraction),
             accent = accentColor,
-            accentSoft = accentColor.copy(alpha = if (zen) 0.12f else 0.16f),
+            accentSoft = accentColor.copy(alpha = if (zen) 0.16f else 0.20f),
             onAccent = onAccentColor,
-            auraPrimary = if (zen) Color.Transparent else accentColor.copy(alpha = 0.22f * glassIntensity),
-            auraSecondary = if (zen) Color.Transparent else Color(0xFF93C5FD).copy(alpha = 0.10f * glassIntensity),
-            tabBarBackground = if (zen) Color(0xFF0B0B0E) else Color(0xFF0A0A10).copy(alpha = (0.50f + glassFrost * 0.38f).coerceAtMost(0.92f)),
-            glassTop = if (zen) Color(0xFF0A0A0D) else Color(0xFF181A26).copy(alpha = topAlpha),
-            glassBottom = if (zen) Color(0xFF0A0A0D) else Color(0xFF06060A).copy(alpha = bottomAlpha),
-            glassSpecular = if (zen) Color.Transparent else Color.White.copy(alpha = 0.34f + 0.36f * glassRefraction),
-            glassRimStart = if (zen) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.42f + 0.34f * glassRefraction),
-            glassRimEnd = if (zen) Color.White.copy(alpha = 0.11f) else accentColor.copy(alpha = 0.24f + 0.40f * glassDispersion),
+            auraPrimary = if (zen) Color.Transparent else accentColor.copy(alpha = 0.15f * glassIntensity),
+            auraSecondary = if (zen) Color.Transparent else Color(0xFF93C5FD).copy(alpha = 0.08f * glassIntensity),
+            tabBarBackground = if (zen) Color(0xFF0C0C10) else Color(0xFF0D0D13).copy(alpha = (0.82f + glassFrost * 0.14f).coerceAtMost(0.96f)),
+            glassTop = if (zen) Color(0xFF0E0E13) else Color(0xFF15161F).copy(alpha = topAlpha),
+            glassBottom = if (zen) Color(0xFF09090D) else Color(0xFF09090E).copy(alpha = bottomAlpha),
+            glassSpecular = if (zen) Color.Transparent else Color.White.copy(alpha = 0.24f + 0.24f * glassRefraction),
+            glassRimStart = if (zen) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.36f + 0.28f * glassRefraction),
+            glassRimEnd = if (zen) Color.White.copy(alpha = 0.16f) else accentColor.copy(alpha = 0.28f + 0.34f * glassDispersion),
             glassIntensity = glassIntensity,
             glassRefraction = glassRefraction,
             glassDepth = glassDepth,
@@ -201,9 +204,9 @@ fun resolveVeeryaColors(
             soundsEnabled = customization.soundsEnabled,
             accentKey = customization.accentKey,
             customAccentHex = customization.customAccentHex,
-            dangerBg = Color(0x1AEF4444),
-            dangerBorder = Color(0x40EF4444),
-            dangerText = Color(0xFFFCA5A5)
+            dangerBg = Color(0x26FF5A5F),
+            dangerBorder = Color(0x66FF5A5F),
+            dangerText = Color(0xFFFFB4B8)
         )
     } else {
         val isPaper = customization.themePresetKey == AppCustomization.PRESET_MONOCHROME_PAPER

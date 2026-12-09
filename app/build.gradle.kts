@@ -14,7 +14,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         // Distribution channel switch: pass -Pdistribution=playStore for Google Play builds
         // or omit / pass -Pdistribution=direct for Indus Appstore, Samsung Galaxy Store & direct APK.
@@ -42,8 +42,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            buildConfigField("boolean", "ALLOW_DEV_PRO_PREVIEW", "false")
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -51,7 +51,6 @@ android {
             signingConfig = signingConfigs.getByName("debugConfig")
         }
         debug {
-            buildConfigField("boolean", "ALLOW_DEV_PRO_PREVIEW", "true")
             signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
@@ -91,7 +90,7 @@ dependencies {
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.google.play.billing.ktx)
-    implementation(libs.google.play.services.ads)
+    // implementation(libs.google.play.services.ads) // Disabled for ad-free v1.0.0 launch; re-enable in v1.1
     implementation(libs.googleid)
     implementation(libs.kotlinx.serialization.json)
     implementation(platform(libs.firebase.bom))

@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -8,8 +10,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,6 +99,7 @@ import com.example.ui.components.AppUpdateBannerCard
 import com.example.ui.components.ChecklistCard
 import com.example.ui.components.CollapsingWelcomeHero
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.HomeTimeWindowBadge
 import com.example.ui.components.HomeUtilityTopBar
 import com.example.ui.components.InteractiveWeekCalendarPager
 import com.example.ui.components.IosHairlineDivider
@@ -104,6 +112,8 @@ import com.example.ui.components.LumaSmoothAreaChart
 import com.example.ui.components.LumaWeekDayItem
 import com.example.ui.components.PillBadge
 import com.example.ui.components.SectionHeading
+import com.example.ui.components.TapasyaModeEasterEggCard
+import com.example.ui.components.TimeWindowEasterEggPill
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.ClaudeSerifFontFamily
 import com.example.ui.theme.VeeryaTheme
@@ -172,10 +182,13 @@ fun HomeScreen(
     onOpenAacharya: () -> Unit = {},
     appUpdateInfo: AppUpdateInfo? = null,
     onDownloadUpdate: () -> Unit = {},
-    onDismissUpdate: () -> Unit = {}
+    onDismissUpdate: () -> Unit = {},
+    tapasyaUnlocked: Boolean = false,
+    onUnlockTapasyaMode: () -> Boolean = { false }
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val todayCal = remember { DateUtils.todayCalendar() }
     val todayKey = remember { DateUtils.localDateKey(todayCal) }
@@ -185,14 +198,41 @@ fun HomeScreen(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    var currentMinute by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MINUTE)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                val now = Calendar.getInstance()
+                currentHour = now.get(Calendar.HOUR_OF_DAY)
+                currentMinute = now.get(Calendar.MINUTE)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val timeWindowBadge = remember(currentHour, currentMinute) {
+        HomeTimeWindowBadge.forTimeOfDay(currentHour, currentMinute)
+    }
+    var timeWindowTooltipExpanded by remember { mutableStateOf(false) }
+
+    val tapasyaTapTimestamps = remember { mutableStateListOf<Long>() }
+    var tapasyaCardVisible by remember { mutableStateOf(false) }
+    var tapasyaXpNewlyAwarded by remember { mutableStateOf(false) }
+
+    val handleGeometricEmblemTap: () -> Unit = {
+        val nowMs = SystemClock.elapsedRealtime()
+        tapasyaTapTimestamps.removeAll { nowMs - it > 2500L }
+        tapasyaTapTimestamps.add(nowMs)
+        if (tapasyaTapTimestamps.size >= 7) {
+            tapasyaTapTimestamps.clear()
+            platformHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            haptics.milestone()
+            tapasyaXpNewlyAwarded = onUnlockTapasyaMode()
+            tapasyaCardVisible = true
+        } else {
+            haptics.tap()
+        }
     }
 
     val greetingTwoLine = remember(currentHour) {
@@ -453,11 +493,28 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "home_hero_stage_spacer") {
-                    Spacer(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height((heroHeightDp - 12.dp).coerceAtLeast(240.dp))
-                    )
+                    ) {
+                        if (timeWindowBadge != null) {
+                            TimeWindowEasterEggPill(
+                                badge = timeWindowBadge,
+                                expanded = timeWindowTooltipExpanded,
+                                onToggle = {
+                                    haptics.tap()
+                                    timeWindowTooltipExpanded = !timeWindowTooltipExpanded
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(horizontal = 6.dp, vertical = 40.dp)
+                                    .graphicsLayer {
+                                        alpha = (1f - collapseProgress * 1.45f).coerceIn(0f, 1f)
+                                    }
+                            )
+                        }
+                    }
                 }
 
                 if (appUpdateInfo?.isOptionalUpdateAvailable == true) {
@@ -1157,7 +1214,7 @@ fun HomeScreen(
                 }
             }
 
-            // 3. PINNED TOP UTILITY BAR (GPU-accelerated title & hero-to-corner avatar morph)
+            // 3. PINNED TOP UTILITY BAR (GPU-accelerated title, geometric V emblem & avatar morph)
             HomeUtilityTopBar(
                 compactTitle = workspaceTitle,
                 collapseProgressProvider = { collapseProgress },
@@ -1167,8 +1224,38 @@ fun HomeScreen(
                 onOpenExplore = onOpenExplore,
                 onOpenAacharya = onOpenAacharya,
                 onOpenProfile = onOpenProfile,
+                tapasyaTapCount = tapasyaTapTimestamps.size,
+                tapasyaUnlocked = tapasyaUnlocked,
+                onTapGeometricEmblem = handleGeometricEmblemTap,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
+
+            // 4. TAPASYA MODE EASTER EGG OVERLAY CARD (7 rapid taps on geometric V emblem)
+            AnimatedVisibility(
+                visible = tapasyaCardVisible,
+                enter = fadeIn(tween(220)) + slideInVertically(
+                    initialOffsetY = { -it / 2 },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ),
+                exit = fadeOut(tween(160)) + slideOutVertically(
+                    targetOffsetY = { -it / 2 },
+                    animationSpec = tween(180)
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 64.dp, start = 16.dp, end = 16.dp)
+            ) {
+                TapasyaModeEasterEggCard(
+                    xpNewlyAwarded = tapasyaXpNewlyAwarded,
+                    onDismiss = {
+                        haptics.tap()
+                        tapasyaCardVisible = false
+                    }
+                )
+            }
         }
     }
 }

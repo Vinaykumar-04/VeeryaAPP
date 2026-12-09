@@ -137,6 +137,9 @@ fun HomeUtilityTopBar(
     onOpenExplore: () -> Unit,
     onOpenAacharya: () -> Unit,
     onOpenProfile: () -> Unit,
+    tapasyaTapCount: Int = 0,
+    tapasyaUnlocked: Boolean = false,
+    onTapGeometricEmblem: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -167,7 +170,7 @@ fun HomeUtilityTopBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             val showCompactAacharyaIcon = maxWidth < 380.dp
             Row(
@@ -175,24 +178,36 @@ fun HomeUtilityTopBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = compactTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = vc.foreground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 8.dp)
-                        .graphicsLayer {
-                            val p = collapseProgressProvider().coerceIn(0f, 1f)
-                            val titleAlpha = ((p - 0.52f) / 0.44f).coerceIn(0f, 1f)
-                            alpha = titleAlpha
-                            translationY = (1f - titleAlpha) * 14f
-                        }
-                        .testTag("home_compact_inline_title")
-                )
+                        .padding(end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    GeometricVeeryaEmblem(
+                        tapProgress = tapasyaTapCount,
+                        tapasyaUnlocked = tapasyaUnlocked,
+                        onTap = onTapGeometricEmblem
+                    )
+                    Text(
+                        text = compactTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = vc.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer {
+                                val p = collapseProgressProvider().coerceIn(0f, 1f)
+                                val titleAlpha = ((p - 0.52f) / 0.44f).coerceIn(0f, 1f)
+                                alpha = titleAlpha
+                                translationY = (1f - titleAlpha) * 14f
+                            }
+                            .testTag("home_compact_inline_title")
+                    )
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

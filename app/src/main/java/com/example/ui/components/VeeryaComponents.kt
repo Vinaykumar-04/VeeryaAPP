@@ -1,13 +1,20 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,12 +49,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -85,6 +97,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.ClaudeSerifFontFamily
+import com.example.ui.theme.PureOledBlack
+import com.example.ui.theme.TapasyaCrimson
+import com.example.ui.theme.TapasyaGold
 import com.example.ui.theme.VeeryaTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -208,13 +223,13 @@ fun GlossyGlassOpticalOverlay(
             )
         }
 
-        // 1. ZERO-FROST GLOSSY MIRROR SHEEN (crisp liquid-crystal diagonal specular reflection)
-        val sheenHeight = (h * (0.28f + 0.18f * refraction)).coerceIn(20.dp.toPx(), 84.dp.toPx())
+        // 1. ZERO-FROST GLOSSY MIRROR SHEEN (crisp liquid-crystal diagonal specular reflection without washing out text)
+        val sheenHeight = (h * (0.26f + 0.16f * refraction)).coerceIn(20.dp.toPx(), 78.dp.toPx())
         drawRect(
             brush = Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.00f to Color.White.copy(alpha = (if (vc.isDark) 0.22f else 0.62f) * refraction),
-                    0.26f to Color.White.copy(alpha = (if (vc.isDark) 0.09f else 0.28f) * refraction),
+                    0.00f to Color.White.copy(alpha = (if (vc.isDark) 0.13f else 0.62f) * refraction),
+                    0.26f to Color.White.copy(alpha = (if (vc.isDark) 0.05f else 0.28f) * refraction),
                     0.56f to Color.Transparent,
                     1.00f to Color.Transparent
                 ),
@@ -228,8 +243,8 @@ fun GlossyGlassOpticalOverlay(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (if (vc.isDark) 0.16f else 0.45f) * refraction),
-                    vc.dispersionCool.copy(alpha = (if (vc.isDark) 0.10f else 0.12f) * dispersion),
+                    Color.White.copy(alpha = (if (vc.isDark) 0.10f else 0.45f) * refraction),
+                    vc.dispersionCool.copy(alpha = (if (vc.isDark) 0.07f else 0.12f) * dispersion),
                     Color.Transparent
                 ),
                 center = Offset(w * 0.14f, h * 0.06f),
@@ -242,7 +257,7 @@ fun GlossyGlassOpticalOverlay(
             brush = Brush.radialGradient(
                 colors = listOf(
                     (if (accentHighlight) vc.accent else vc.dispersionWarm)
-                        .copy(alpha = (if (vc.isDark) 0.15f else 0.10f) * (refraction * 0.6f + dispersion)),
+                        .copy(alpha = (if (vc.isDark) 0.11f else 0.10f) * (refraction * 0.6f + dispersion)),
                     Color.Transparent
                 ),
                 center = Offset(w * 0.88f, h * 0.94f),
@@ -1840,5 +1855,488 @@ fun EditorialSectionHeader(
         }
     }
 }
+
+enum class HomeTimeWindowBadge(
+    val pillLabel: String,
+    val tooltipTitle: String,
+    val tooltipMessage: String,
+    val isGoldAccent: Boolean
+) {
+    BRAHMA_MUHURTA(
+        pillLabel = "Brahma Muhurta • Peak Clarity",
+        tooltipTitle = "BRAHMA MUHURTA INTEL",
+        tooltipMessage = "Up before the roosters and the algorithms. v1.1 Intel: Aacharya is waking up soon to build your morning macro plan before your first sip of water.",
+        isGoldAccent = true
+    ),
+    LATE_WATCH(
+        pillLabel = "Late Watch • Recovery Alert",
+        tooltipTitle = "LATE WATCH RECOVERY ALERT",
+        tooltipMessage = "Nothing disciplined happens after midnight except regrettable screen time. Go sleep—v1.1 Aacharya will judge your HRV tomorrow.",
+        isGoldAccent = false
+    );
+
+    companion object {
+        fun forTimeOfDay(hourOfDay: Int, minute: Int): HomeTimeWindowBadge? {
+            val minuteOfDay = (hourOfDay * 60) + minute
+            return when (minuteOfDay) {
+                in (4 * 60)..(5 * 60 + 30) -> BRAHMA_MUHURTA
+                in 0..(3 * 60 + 30) -> LATE_WATCH
+                else -> null
+            }
+        }
+    }
+}
+
+enum class CharyaStreakMilestone(
+    val requiredDays: Int,
+    val badgeLabel: String,
+    val headerLabel: String,
+    val message: String
+) {
+    DAYS_7(
+        requiredDays = 7,
+        badgeLabel = "7d • Streak Aura",
+        headerLabel = "7-DAY MILESTONE • v1.1 LAB INTEL",
+        message = "7 Days Straight. Your excuses officially filed for leave. v1.1 Hint: One-tap Indian meal combos are cooking in the lab."
+    ),
+    DAYS_21(
+        requiredDays = 21,
+        badgeLabel = "21d • Forged Loop",
+        headerLabel = "21-DAY MILESTONE • v1.1 ENGINE INTEL",
+        message = "21 Days. Habit loop forged. v1.1 Hint: Soon you'll just type '2 rotis and paneer' and let the engine do the math."
+    ),
+    DAYS_108(
+        requiredDays = 108,
+        badgeLabel = "108 • Siddhi Streak",
+        headerLabel = "108 • SIDDHI STREAK • v1.1 TRANSMISSION",
+        message = "108 • Siddhi Achieved. Absolute menace to laziness. v1.1 Hint: Aacharya AI is unlocking full tactical voice & macro command next."
+    );
+
+    companion object {
+        fun fromStreakDays(streakDays: Int): CharyaStreakMilestone? = when {
+            streakDays >= 108 -> DAYS_108
+            streakDays >= 21 -> DAYS_21
+            streakDays >= 7 -> DAYS_7
+            else -> null
+        }
+    }
+}
+
+/**
+ * Top geometric "V" emblem trigger for Tapasya Mode (7 taps within 2.5 seconds).
+ * Enforces a 48dp accessible touch target and crisp OLED obsidian + gold/crimson geometry.
+ */
+@Composable
+fun GeometricVeeryaEmblem(
+    tapProgress: Int,
+    tapasyaUnlocked: Boolean,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "geometric_v_emblem_scale"
+    )
+    val chargeFraction = (tapProgress.coerceIn(0, 7) / 7f)
+    val rimColor = when {
+        tapasyaUnlocked -> TapasyaGold
+        tapProgress >= 4 -> TapasyaGold.copy(alpha = 0.45f + chargeFraction * 0.55f)
+        tapProgress > 0 -> TapasyaCrimson.copy(alpha = 0.45f + chargeFraction * 0.45f)
+        else -> TapasyaCrimson.copy(alpha = 0.48f)
+    }
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onTap
+            )
+            .testTag("home_veerya_v_emblem"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(CircleShape)
+                .background(PureOledBlack)
+                .border(
+                    BorderStroke(
+                        width = if (tapasyaUnlocked || tapProgress >= 4) 1.25.dp else 1.dp,
+                        color = rimColor
+                    ),
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(20.dp)) {
+                val w = size.width
+                val h = size.height
+                val leftStroke = Path().apply {
+                    moveTo(w * 0.16f, h * 0.20f)
+                    lineTo(w * 0.50f, h * 0.84f)
+                }
+                val rightStroke = Path().apply {
+                    moveTo(w * 0.50f, h * 0.84f)
+                    lineTo(w * 0.84f, h * 0.20f)
+                }
+                drawPath(
+                    path = leftStroke,
+                    color = TapasyaCrimson,
+                    style = Stroke(
+                        width = 2.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+                drawPath(
+                    path = rightStroke,
+                    color = if (tapasyaUnlocked || tapProgress >= 5) TapasyaGold else Color.White,
+                    style = Stroke(
+                        width = 2.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Dismissible pure-OLED (#000000) gold-bordered Tapasya Mode Easter egg card revealed
+ * after 7 rapid taps on the top geometric V emblem.
+ */
+@Composable
+fun TapasyaModeEasterEggCard(
+    xpNewlyAwarded: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val breathing = rememberInfiniteTransition(label = "tapasya_gold_breath")
+    val borderAlpha by breathing.animateFloat(
+        initialValue = 0.52f,
+        targetValue = 0.96f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tapasya_gold_alpha"
+    )
+    val cardShape = RoundedCornerShape(22.dp)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("tapasya_mode_card"),
+        shape = cardShape,
+        color = PureOledBlack,
+        border = BorderStroke(
+            width = 1.25.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    TapasyaGold.copy(alpha = borderAlpha),
+                    TapasyaCrimson.copy(alpha = 0.65f),
+                    TapasyaGold.copy(alpha = borderAlpha * 0.85f)
+                )
+            )
+        ),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = TapasyaGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "TAPASYA MODE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        ),
+                        color = TapasyaGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = TapasyaGold.copy(alpha = 0.16f),
+                        border = BorderStroke(0.75.dp, TapasyaGold.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = if (xpNewlyAwarded) "+50 WARRIOR XP" else "XP CLAIMED",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = TapasyaGold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("tapasya_card_dismiss_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Dismiss Tapasya Mode card",
+                        tint = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "Tapasya Mode Unlocked. You tapped a logo 7 times instead of doing 7 pull-ups—respect the thumb cardio.",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 20.sp
+                ),
+                color = Color.White
+            )
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = TapasyaCrimson.copy(alpha = 0.10f),
+                border = BorderStroke(0.85.dp, TapasyaCrimson.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(TapasyaGold)
+                    )
+                    Text(
+                        text = "Transmission from v1.1: Put the kitchen scale away soon—your camera is learning to read nutrition labels and katoris.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            lineHeight = 18.sp
+                        ),
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Interactive Brahma Muhurta (#D4AF37 gold) or Late Watch (#D11A2A crimson) sub-header pill
+ * with a compact pure-OLED tooltip revealed on tap.
+ */
+@Composable
+fun TimeWindowEasterEggPill(
+    badge: HomeTimeWindowBadge,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (badge.isGoldAccent) TapasyaGold else TapasyaCrimson
+    val icon = if (badge.isGoldAccent) Icons.Filled.WbTwilight else Icons.Filled.NightsStay
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            onClick = onToggle,
+            shape = RoundedCornerShape(999.dp),
+            color = PureOledBlack.copy(alpha = 0.90f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.72f)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("home_time_window_pill")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = badge.pillLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.2.sp
+                    ),
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(180)) + expandVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
+        ) {
+            Surface(
+                onClick = onToggle,
+                shape = RoundedCornerShape(16.dp),
+                color = PureOledBlack,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_time_window_tooltip")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = badge.tooltipTitle,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp
+                        ),
+                        color = accent
+                    )
+                    Text(
+                        text = badge.tooltipMessage,
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                        color = Color.White.copy(alpha = 0.92f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Interactive pure-OLED (#000000) gold-bordered Easter egg banner for Charya 7 / 21 / 108-day
+ * streak milestones with witty copy + v1.1 hints.
+ */
+@Composable
+fun CharyaStreakMilestoneBanner(
+    milestone: CharyaStreakMilestone,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("charya_milestone_banner"),
+        shape = RoundedCornerShape(18.dp),
+        color = PureOledBlack,
+        border = BorderStroke(1.dp, TapasyaGold.copy(alpha = 0.80f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (milestone == CharyaStreakMilestone.DAYS_108) TapasyaGold else TapasyaCrimson)
+                    )
+                    Text(
+                        text = milestone.headerLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp
+                        ),
+                        color = TapasyaGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = milestone.message,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        lineHeight = 18.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.92f)
+                )
+            }
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("charya_milestone_banner_dismiss")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Dismiss streak milestone banner",
+                    tint = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
 
 

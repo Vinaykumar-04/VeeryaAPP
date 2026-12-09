@@ -100,6 +100,7 @@ data class VeeryaUiState(
     val completedTasks: List<String> = emptyList(),
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
+    val tapasyaUnlocked: Boolean = false,
     val todoRemindersEnabled: Boolean = true,
     val habits: List<Habit> = emptyList(),
     val workouts: List<WorkoutLog> = emptyList(),
@@ -180,6 +181,7 @@ class VeeryaViewModel(
     private var activeUserId: String = currentUserId
     private var observedCloudUid: String? = null
     private var optimisticTrialGuardUntilMs: Long = 0L
+    private var vipProEmails: Set<String> = emptySet()
 
     private val _uiState = MutableStateFlow(
         VeeryaUiState(
@@ -236,6 +238,7 @@ class VeeryaViewModel(
                     if (uidChanged || observedCloudUid != authUser.uid || profileObserverJob?.isActive != true) {
                         startCloudObservers(authUser.uid)
                     }
+                    reconcileVipFounderEntitlement()
                 } else {
                     _uiState.update { state ->
                         state.copy(
@@ -333,6 +336,7 @@ class VeeryaViewModel(
                     completedTasks = saved.completedTasks,
                     todoTasks = saved.todoTasks,
                     todoXp = saved.todoXp,
+                    tapasyaUnlocked = saved.tapasyaUnlocked,
                     todoRemindersEnabled = saved.todoRemindersEnabled,
                     workouts = saved.workouts,
                     wellnessLogs = mergedWellnessLogs,
@@ -393,7 +397,9 @@ class VeeryaViewModel(
                         )
                     }
                 }.onFailure { err ->
-                    Log.w(TAG, "Profile sync warning: ${err.message}")
+                    if (BuildConfig.DEBUG) {
+                        Log.w(TAG, "Profile sync warning: ${err.message}")
+                    }
                 }
 
                 // Start realtime Firestore observations (Two-Tier Flow error unwrapping)
@@ -423,7 +429,9 @@ class VeeryaViewModel(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    Log.w(TAG, "Error observing user profile", firestoreError ?: error)
+                    if (BuildConfig.DEBUG) {
+                        Log.w(TAG, "Error observing user profile", firestoreError ?: error)
+                    }
                 }
                 .collect { profile ->
                     if (profile != null) {
@@ -482,7 +490,9 @@ class VeeryaViewModel(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    Log.w(TAG, "Error observing daily steps", firestoreError ?: error)
+                    if (BuildConfig.DEBUG) {
+                        Log.w(TAG, "Error observing daily steps", firestoreError ?: error)
+                    }
                 }
                 .collect { record ->
                     if (record != null) {
@@ -621,11 +631,76 @@ class VeeryaViewModel(
     private suspend fun checkForAppUpdate() {
         val update = AppUpdateChecker.checkForUpdate()
         val trialUrl = AppUpdateChecker.getRazorpayTrialUrl()
+        vipProEmails = AppUpdateChecker.getVipProEmails()
         _uiState.update { state ->
             state.copy(
                 appUpdateInfo = update ?: state.appUpdateInfo,
                 razorpayTrial7dUrl = trialUrl
             )
+        }
+        reconcileVipFounderEntitlement()
+    }
+
+    private fun isCurrentUserVipFounder(): Boolean {
+        if (vipProEmails.isEmpty()) return false
+        val currentUser = FirebaseAuth.getInstance().currentUser ?: return false
+        if (!currentUser.isEmailVerified) return false
+        val verifiedEmail = currentUser.email?.trim()?.lowercase(java.util.Locale.US).orEmpty()
+        return verifiedEmail.isNotBlank() && verifiedEmail in vipProEmails
+    }
+
+    private fun reconcileVipFounderEntitlement() {
+        val vipEligible = isCurrentUserVipFounder()
+        if (vipEligible) {
+            _uiState.update { state ->
+                val currentPro = state.proState
+                if (
+                    currentPro.proActive &&
+                    currentPro.effectivePlan == ProEntitlementState.TIER_FOUNDER_LIFETIME
+                ) {
+                    return@update state
+                }
+                state.copy(
+                    proState = currentPro.copy(
+                        proActive = true,
+                        proPlan = ProEntitlementState.TIER_FOUNDER_LIFETIME,
+                        proTier = ProEntitlementState.TIER_FOUNDER_LIFETIME,
+                        proProductId = ProEntitlementState.TIER_FOUNDER_LIFETIME,
+                        proExpiresAtEpochMs = null
+                    ),
+                    paywallVisible = false,
+                    smartLimitSheetVisible = false
+                )
+            }
+        } else {
+            _uiState.update { state ->
+                val currentPro = state.proState
+                if (currentPro.effectivePlan != ProEntitlementState.TIER_FOUNDER_LIFETIME) {
+                    return@update state
+                }
+                val profile = state.userProfile
+                val fallbackPro = if (profile != null) {
+                    mergeCloudProEntitlement(
+                        local = currentPro.copy(
+                            proActive = false,
+                            proPlan = ProEntitlementState.TIER_FREE,
+                            proTier = ProEntitlementState.TIER_FREE,
+                            proProductId = "",
+                            proExpiresAtEpochMs = null
+                        ),
+                        profile = profile
+                    )
+                } else {
+                    currentPro.copy(
+                        proActive = false,
+                        proPlan = ProEntitlementState.TIER_FREE,
+                        proTier = ProEntitlementState.TIER_FREE,
+                        proProductId = "",
+                        proExpiresAtEpochMs = null
+                    )
+                }
+                state.copy(proState = fallbackPro)
+            }
         }
     }
 
@@ -645,6 +720,16 @@ class VeeryaViewModel(
         profile: UserProfile
     ): ProEntitlementState {
         val mergedTrialUsed = local.trialUsed || profile.trialUsed
+        if (isCurrentUserVipFounder()) {
+            return local.copy(
+                proActive = true,
+                trialUsed = mergedTrialUsed,
+                proPlan = ProEntitlementState.TIER_FOUNDER_LIFETIME,
+                proTier = ProEntitlementState.TIER_FOUNDER_LIFETIME,
+                proProductId = ProEntitlementState.TIER_FOUNDER_LIFETIME,
+                proExpiresAtEpochMs = null
+            )
+        }
         val cloudExpiresMs = profile.proExpiresAt?.toDate()?.time
         val cloudPlan = ProfileConstraints.sanitizeProTier(profile.effectiveProPlan)
         if (profile.isEntitlementActiveNow()) {
@@ -665,8 +750,9 @@ class VeeryaViewModel(
         ) {
             return local.copy(trialUsed = true)
         }
-        // If local state was only a trial and it has now expired, clear proActive cleanly.
+        // If local state was only a trial (now expired) or stale founder override, clear proActive cleanly.
         val localStillActive = local.isProActiveNow() &&
+            local.effectivePlan != ProEntitlementState.TIER_FOUNDER_LIFETIME &&
             !(local.effectivePlan == ProEntitlementState.TIER_TRIAL_7D && !profile.isEntitlementActiveNow())
         return local.copy(
             proActive = localStillActive,
@@ -796,7 +882,9 @@ class VeeryaViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "startRazorpayTrialCheckout failed", e)
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "startRazorpayTrialCheckout failed", e)
+                }
                 val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
                     ?: "Couldn't open the ₹10 Razorpay trial checkout right now. Please try again."
                 _uiState.update { it.copy(trialErrorMessage = msg, statusBanner = msg) }
@@ -957,7 +1045,9 @@ class VeeryaViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "activateSevenDayTrial failed", e)
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "activateSevenDayTrial failed", e)
+                }
                 val msg = e.localizedMessage?.takeIf { it.isNotBlank() }
                     ?: "Couldn't activate your 7-day trial right now. Check your connection and try again."
                 _uiState.update {
@@ -1117,30 +1207,6 @@ class VeeryaViewModel(
         }
     }
 
-    fun setDeveloperProPreview(enabled: Boolean) {
-        val effectiveEnabled = BuildConfig.ALLOW_DEV_PRO_PREVIEW && enabled
-        if (!BuildConfig.ALLOW_DEV_PRO_PREVIEW) {
-            _uiState.update { state ->
-                state.copy(proState = state.proState.copy(developerProPreview = false))
-            }
-            persistCurrent()
-            return
-        }
-        _uiState.update { state ->
-            state.copy(
-                proState = state.proState.copy(developerProPreview = effectiveEnabled),
-                paywallVisible = if (effectiveEnabled) false else state.paywallVisible,
-                smartLimitSheetVisible = if (effectiveEnabled) false else state.smartLimitSheetVisible,
-                statusBanner = if (effectiveEnabled) {
-                    "Developer Pro Preview enabled — all Veerya Pro features unlocked."
-                } else {
-                    "Developer Pro Preview off — viewing Free tier experience."
-                }
-            )
-        }
-        persistCurrent()
-    }
-
     fun watchRewardedAdForBonusUses(activity: Activity) {
         rewardedAdManager.showRewardedAd(
             activity = activity,
@@ -1240,6 +1306,7 @@ class VeeryaViewModel(
             completedTasks = state.completedTasks,
             todoTasks = state.todoTasks,
             todoXp = state.todoXp,
+            tapasyaUnlocked = state.tapasyaUnlocked,
             todoRemindersEnabled = state.todoRemindersEnabled,
             workouts = state.workouts,
             wellnessLogs = state.wellnessLogs,
@@ -1990,7 +2057,9 @@ class VeeryaViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Using deterministic weekly split fallback: ${e.message}")
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "Using deterministic weekly split fallback: ${e.message}")
+                }
                 _uiState.update {
                     it.copy(
                         isGeneratingSplitPlan = false,
@@ -2110,7 +2179,9 @@ class VeeryaViewModel(
                 )
                 _uiState.update { it.copy(aiWorkoutState = AiWorkoutState.Success(plan)) }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Workout generation timed out after fallback attempt", e)
+                if (BuildConfig.DEBUG) {
+                    Log.e(TAG, "Workout generation timed out after fallback attempt", e)
+                }
                 _uiState.update {
                     it.copy(
                         aiWorkoutState = AiWorkoutState.Error(
@@ -2121,7 +2192,9 @@ class VeeryaViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Workout generation failed", e)
+                if (BuildConfig.DEBUG) {
+                    Log.e(TAG, "Workout generation failed", e)
+                }
                 _uiState.update {
                     it.copy(
                         aiWorkoutState = AiWorkoutState.Error(
@@ -2190,7 +2263,9 @@ class VeeryaViewModel(
                 )
                 _uiState.update { it.copy(aiFoodState = AiFoodState.Success(estimate)) }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "AI food calculation timed out after fallback attempt", e)
+                if (BuildConfig.DEBUG) {
+                    Log.e(TAG, "AI food calculation timed out after fallback attempt", e)
+                }
                 _uiState.update {
                     it.copy(
                         aiFoodState = AiFoodState.Error(
@@ -2201,7 +2276,9 @@ class VeeryaViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "AI food calculation failed", e)
+                if (BuildConfig.DEBUG) {
+                    Log.e(TAG, "AI food calculation failed", e)
+                }
                 _uiState.update {
                     it.copy(
                         aiFoodState = AiFoodState.Error(
@@ -2659,6 +2736,7 @@ class VeeryaViewModel(
             completedTasks = state.completedTasks,
             todoTasks = state.todoTasks,
             todoXp = state.todoXp,
+            tapasyaUnlocked = state.tapasyaUnlocked,
             todoRemindersEnabled = state.todoRemindersEnabled,
             workouts = state.workouts,
             wellnessLogs = state.wellnessLogs,
@@ -2709,6 +2787,7 @@ class VeeryaViewModel(
                         completedTasks = imported.completedTasks,
                         todoTasks = imported.todoTasks,
                         todoXp = imported.todoXp,
+                        tapasyaUnlocked = it.tapasyaUnlocked || imported.tapasyaUnlocked,
                         todoRemindersEnabled = imported.todoRemindersEnabled,
                         workouts = imported.workouts,
                         wellnessLogs = imported.wellnessLogs,
@@ -2740,6 +2819,28 @@ class VeeryaViewModel(
 
     fun clearStatus() {
         _uiState.update { it.copy(statusBanner = null) }
+    }
+
+    /**
+     * Awards a one-time +50 Warrior XP Tapasya Mode Easter egg bonus when the user taps
+     * the top geometric V emblem 7 times within 2.5 seconds. Returns true if the bonus
+     * was freshly awarded on this trigger, or false if already claimed previously.
+     */
+    fun unlockTapasyaMode(): Boolean {
+        val current = _uiState.value
+        if (current.tapasyaUnlocked) {
+            return false
+        }
+        val bonusXp = WarriorRewardRank.XP_TAPASYA_BONUS
+        val nextXp = current.todoXp + bonusXp
+        _uiState.update {
+            it.copy(
+                todoXp = nextXp,
+                tapasyaUnlocked = true
+            )
+        }
+        persistCurrent()
+        return true
     }
 
     fun dismissCelebration() {

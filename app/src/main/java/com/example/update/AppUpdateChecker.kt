@@ -35,6 +35,7 @@ object AppUpdateChecker {
     const val KEY_MIN_SUPPORTED_VERSION_CODE = "min_supported_version_code"
     const val KEY_LATEST_APK_DOWNLOAD_URL = "latest_apk_download_url"
     const val KEY_RAZORPAY_TRIAL_7D_URL = "razorpay_trial_7d_url"
+    const val KEY_VIP_PRO_EMAILS = "vip_pro_emails"
     const val DEFAULT_RAZORPAY_TRIAL_7D_URL = "https://rzp.io/rzp/SbCrhj1"
 
     suspend fun checkForUpdate(): AppUpdateInfo? {
@@ -50,14 +51,17 @@ object AppUpdateChecker {
                     KEY_LATEST_VERSION_CODE to BuildConfig.VERSION_CODE.toLong(),
                     KEY_MIN_SUPPORTED_VERSION_CODE to 1L,
                     KEY_LATEST_APK_DOWNLOAD_URL to "",
-                    KEY_RAZORPAY_TRIAL_7D_URL to DEFAULT_RAZORPAY_TRIAL_7D_URL
+                    KEY_RAZORPAY_TRIAL_7D_URL to DEFAULT_RAZORPAY_TRIAL_7D_URL,
+                    KEY_VIP_PRO_EMAILS to ""
                 )
             ).await()
 
             runCatching { remoteConfig.fetchAndActivate().await() }
                 .onFailure { err ->
                     if (err is CancellationException) throw err
-                    Log.w(TAG, "Remote Config fetch warning (using cached/default): ${err.message}")
+                    if (BuildConfig.DEBUG) {
+                        Log.w(TAG, "Remote Config fetch warning (using cached/default): ${err.message}")
+                    }
                 }
 
             val latestCode = remoteConfig.getLong(KEY_LATEST_VERSION_CODE).toInt()
@@ -78,7 +82,9 @@ object AppUpdateChecker {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Skipping Remote Config update check: ${e.message}")
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "Skipping Remote Config update check: ${e.message}")
+            }
             null
         }
     }
@@ -102,6 +108,17 @@ object AppUpdateChecker {
         }
     }
 
+    fun getVipProEmails(): Set<String> {
+        val raw = runCatching {
+            Firebase.remoteConfig.getString(KEY_VIP_PRO_EMAILS)
+        }.getOrDefault("")
+        if (raw.isBlank()) return emptySet()
+        return raw.split(",", ";", "\n")
+            .map { it.trim().lowercase(java.util.Locale.US) }
+            .filter { it.isNotBlank() && it.contains("@") }
+            .toSet()
+    }
+
     fun openDownloadUrl(context: Context, rawUrl: String): Boolean {
         val cleanUrl = rawUrl.trim()
         if (!isSafeHttpsUrl(cleanUrl)) return false
@@ -112,7 +129,9 @@ object AppUpdateChecker {
             context.startActivity(intent)
             true
         }.getOrElse { err ->
-            Log.w(TAG, "Unable to open APK download URL: ${err.message}")
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "Unable to open APK download URL: ${err.message}")
+            }
             false
         }
     }

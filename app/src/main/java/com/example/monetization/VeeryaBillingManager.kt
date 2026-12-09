@@ -138,7 +138,9 @@ class VeeryaBillingManager(
                 )
                 .build()
         } catch (e: Exception) {
-            Log.w(TAG, "BillingClient unavailable on this device: ${e.message}")
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "BillingClient unavailable on this device: ${e.message}")
+            }
             null
         }
     } else {
@@ -170,7 +172,9 @@ class VeeryaBillingManager(
                         _catalogState.update { it.copy(isConnected = true, isLoading = false) }
                         queryCatalogAndActivePurchases()
                     } else {
-                        Log.w(TAG, "Billing setup unavailable: ${billingResult.responseCode} ${billingResult.debugMessage}")
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "Billing setup unavailable: ${billingResult.responseCode} ${billingResult.debugMessage}")
+                        }
                         _catalogState.update {
                             it.copy(
                                 isConnected = false,
@@ -186,7 +190,9 @@ class VeeryaBillingManager(
                 }
             })
         } catch (e: Exception) {
-            Log.w(TAG, "Billing connection error: ${e.message}")
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "Billing connection error: ${e.message}")
+            }
             _catalogState.update { it.copy(isConnected = false, isLoading = false) }
         }
     }
@@ -411,7 +417,7 @@ class VeeryaBillingManager(
                         if (userInitiatedRestore) "Veerya Pro (${matchedPlan.title}) restored."
                         else "Welcome to Veerya Pro (${matchedPlan.title})!"
                     )
-                } else {
+                } else if (BuildConfig.DEBUG) {
                     Log.w(TAG, "Acknowledge failed: ${ackResult.debugMessage}")
                 }
             }

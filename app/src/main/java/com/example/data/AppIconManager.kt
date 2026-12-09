@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.util.Log
+import com.example.BuildConfig
 
 private const val ICON_TAG = "AppIconManager"
 
@@ -162,7 +163,9 @@ object AppIconManager {
                 }
             true
         } catch (e: Exception) {
-            Log.w(ICON_TAG, "Failed to switch app icon background to ${selected.key}: ${e.message}")
+            if (BuildConfig.DEBUG) {
+                Log.w(ICON_TAG, "Failed to switch app icon background to ${selected.key}: ${e.message}")
+            }
             false
         }
     }

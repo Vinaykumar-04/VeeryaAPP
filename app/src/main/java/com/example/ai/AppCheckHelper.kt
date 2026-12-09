@@ -56,15 +56,19 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
-                    Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-                } else {
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
+                    }
+                } else if (BuildConfig.DEBUG) {
                     Log.e(TAG, "recaptcha_site_key resource string is blank.")
                 }
-            } else {
+            } else if (BuildConfig.DEBUG) {
                 Log.e(TAG, "recaptcha_site_key string resource not found in package.")
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to initialize Firebase App Check", e)
+        if (BuildConfig.DEBUG) {
+            Log.e(TAG, "Failed to initialize Firebase App Check", e)
+        }
     }
 }

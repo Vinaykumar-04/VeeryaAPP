@@ -465,25 +465,28 @@ data class AppCustomization(
 data class ProEntitlementState(
     val proActive: Boolean = false,
     val trialUsed: Boolean = false,
-    val proPlan: String = "",
+    val proPlan: String = TIER_FREE,
     val proTier: String = TIER_FREE,
     val proProductId: String = "",
     val proExpiresAtEpochMs: Long? = null,
-    val developerProPreview: Boolean = false,
     val postOnboardingPaywallShown: Boolean = false,
     val smartUsageDate: String = DateUtils.localDateKey(),
     val smartUsesCount: Int = 0,
     val rewardedBonusUses: Int = 0
 ) {
     val effectivePlan: String
-        get() = proPlan.ifBlank { proTier }
-
-    val isDeveloperPreviewAllowed: Boolean
-        get() = com.example.BuildConfig.ALLOW_DEV_PRO_PREVIEW && developerProPreview
+        get() = proPlan.ifBlank { proTier }.ifBlank { TIER_FREE }
 
     fun isProActiveNow(nowMs: Long = System.currentTimeMillis()): Boolean {
         if (!proActive) return false
-        if (effectivePlan == TIER_LIFETIME || proTier == TIER_LIFETIME) return true
+        if (
+            effectivePlan == TIER_LIFETIME ||
+            proTier == TIER_LIFETIME ||
+            effectivePlan == TIER_FOUNDER_LIFETIME ||
+            proTier == TIER_FOUNDER_LIFETIME
+        ) {
+            return true
+        }
         val expires = proExpiresAtEpochMs ?: return effectivePlan != TIER_TRIAL_7D
         return expires > nowMs
     }
@@ -501,7 +504,7 @@ data class ProEntitlementState(
     }
 
     val isProEffective: Boolean
-        get() = isProActiveNow() || isDeveloperPreviewAllowed
+        get() = isProActiveNow()
 
     fun remainingSmartUsesFor(todayDateKey: String): Int {
         if (isProEffective) return Int.MAX_VALUE
@@ -516,6 +519,7 @@ data class ProEntitlementState(
     }
 
     fun displayTierLabel(): String = when {
+        isProActiveNow() && effectivePlan == TIER_FOUNDER_LIFETIME -> "FOUNDER · LIFETIME"
         isTrialActiveNow() -> {
             val days = trialDaysRemaining()
             "PRO TRIAL · ${days}D LEFT"
@@ -523,7 +527,6 @@ data class ProEntitlementState(
         isProActiveNow() && effectivePlan == TIER_LIFETIME -> "PRO · LIFETIME"
         isProActiveNow() && effectivePlan == TIER_ANNUAL -> "PRO · ANNUAL"
         isProActiveNow() && effectivePlan == TIER_MONTHLY -> "PRO · MONTHLY"
-        isDeveloperPreviewAllowed -> "PRO · PREVIEW"
         else -> "FREE PLAN"
     }
 
@@ -533,8 +536,16 @@ data class ProEntitlementState(
         const val TIER_MONTHLY = "monthly"
         const val TIER_ANNUAL = "annual"
         const val TIER_LIFETIME = "lifetime"
+        const val TIER_FOUNDER_LIFETIME = "founder_lifetime"
         const val FREE_DAILY_SMART_LIMIT = 3
-        val ALLOWED_TIERS = listOf(TIER_FREE, TIER_TRIAL_7D, TIER_MONTHLY, TIER_ANNUAL, TIER_LIFETIME)
+        val ALLOWED_TIERS = listOf(
+            TIER_FREE,
+            TIER_TRIAL_7D,
+            TIER_MONTHLY,
+            TIER_ANNUAL,
+            TIER_LIFETIME,
+            TIER_FOUNDER_LIFETIME
+        )
     }
 }
 
@@ -552,6 +563,7 @@ object WarriorRewardRank {
     const val XP_PER_TASK = 25
     const val XP_CLEAR_ALL_BONUS = 50
     const val XP_VAGAL_PULSE_CHECK = 15
+    const val XP_TAPASYA_BONUS = 50
 
     fun rankForXp(xp: Int): String = when {
         xp >= 1000 -> "Veera"
@@ -582,6 +594,7 @@ data class PersistedWorkspace(
     val completedTasks: List<String> = emptyList(),
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
+    val tapasyaUnlocked: Boolean = false,
     val todoRemindersEnabled: Boolean = true,
     val workouts: List<WorkoutLog> = emptyList(),
     val customExercises: List<CustomExerciseItem> = emptyList(),
@@ -606,6 +619,7 @@ data class BackupPayload(
     val completedTasks: List<String> = emptyList(),
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
+    val tapasyaUnlocked: Boolean = false,
     val todoRemindersEnabled: Boolean? = null,
     val workouts: List<WorkoutLog> = emptyList(),
     val customExercises: List<CustomExerciseItem> = emptyList(),

@@ -74,6 +74,7 @@ import com.example.ui.components.AmbientBackground
 import com.example.ui.components.ExploreHubSheet
 import com.example.ui.components.ForceUpdateBlockingDialog
 import com.example.ui.components.GlossyGlassOpticalOverlay
+import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.SmartLimitRewardSheet
 import com.example.ui.components.TargetCelebrationOverlay
 import com.example.ui.haptics.LocalVeeryaHaptics
@@ -351,7 +352,9 @@ fun VeeryaApp(
                                 !uiState.updateBannerDismissed && it.isOptionalUpdateAvailable
                             },
                             onDownloadUpdate = { viewModel.openAppUpdateDownload(context) },
-                            onDismissUpdate = viewModel::dismissUpdateBanner
+                            onDismissUpdate = viewModel::dismissUpdateBanner,
+                            tapasyaUnlocked = uiState.tapasyaUnlocked,
+                            onUnlockTapasyaMode = viewModel::unlockTapasyaMode
                         )
                     }
                 } else {
@@ -504,7 +507,6 @@ fun VeeryaApp(
                                     dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
                                     onOpenPaywall = viewModel::openPaywall,
                                     onRestorePurchases = viewModel::restoreProPurchases,
-                                    onToggleDeveloperProPreview = viewModel::setDeveloperProPreview,
                                     onOpenSmartLimitSheet = { viewModel.openSmartLimitSheet("Daily Smart Quota") },
                                     onOpenHealthConnect = { selectTab(LumaDockTab.Wellness) },
                                     appUpdateInfo = uiState.appUpdateInfo,
@@ -564,7 +566,6 @@ fun VeeryaApp(
                 onRefreshCloudStatus = { viewModel.refreshCloudEntitlement(silentIfFree = false) },
                 onRestorePurchases = viewModel::restoreProPurchases,
                 onShowMessage = viewModel::showStatus,
-                onEnableDeveloperPreview = { viewModel.setDeveloperProPreview(true) },
                 onDismiss = viewModel::dismissPaywall
             )
         }
@@ -575,11 +576,10 @@ fun VeeryaApp(
         SmartLimitRewardSheet(
             sourceLabel = uiState.smartLimitSourceLabel ?: "Smart Coach",
             rewardedAdState = uiState.rewardedAdState,
+            adsEnabled = VeeryaRewardedAdManager.ADS_ENABLED,
             onWatchVideo = {
-                if (hostActivity != null) {
+                if (VeeryaRewardedAdManager.ADS_ENABLED && hostActivity != null) {
                     viewModel.watchRewardedAdForBonusUses(hostActivity)
-                } else {
-                    viewModel.showStatus("Unable to play video from this context.")
                 }
             },
             onUpgradePro = {

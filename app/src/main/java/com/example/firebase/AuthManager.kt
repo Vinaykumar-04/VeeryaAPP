@@ -9,6 +9,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.example.BuildConfig
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -27,6 +28,16 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "Auth"
+
+private fun authLogW(message: String, throwable: Throwable? = null) {
+    if (!BuildConfig.DEBUG) return
+    if (throwable != null) Log.w(AUTH_TAG, message, throwable) else Log.w(AUTH_TAG, message)
+}
+
+private fun authLogE(message: String, throwable: Throwable? = null) {
+    if (!BuildConfig.DEBUG) return
+    if (throwable != null) Log.e(AUTH_TAG, message, throwable) else Log.e(AUTH_TAG, message)
+}
 
 data class PendingAccountSetup(
     val displayName: String,
@@ -160,10 +171,10 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type returned by Google Sign-In.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            authLogW("Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Google Sign-In failed", e)
+            authLogE("Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
         }
     }
@@ -181,7 +192,7 @@ fun signOutWithGoogle(
                 onBeforeSignOut()
                 credentialManager.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
-                Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
+                authLogW("Failed to clear credential state: ${e.message}")
             } finally {
                 FirebaseAuth.getInstance().signOut()
                 onSignOutComplete()
@@ -225,14 +236,14 @@ fun sendPhoneVerificationCode(
                     FirebaseAuth.getInstance().signInWithCredential(credential).await()
                     onAutoVerified()
                 } catch (e: Exception) {
-                    Log.e(AUTH_TAG, "Phone auto-verification sign-in failed", e)
+                    authLogE("Phone auto-verification sign-in failed", e)
                     onAuthError(mapPhoneAuthError(e))
                 }
             }
         }
 
         override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
-            Log.e(AUTH_TAG, "Phone verification failed", e)
+            authLogE("Phone verification failed", e)
             onAuthError(mapPhoneAuthError(e))
         }
 
@@ -255,7 +266,7 @@ fun sendPhoneVerificationCode(
         }
         com.google.firebase.auth.PhoneAuthProvider.verifyPhoneNumber(builder.build())
     } catch (e: Exception) {
-        Log.e(AUTH_TAG, "Failed to initiate phone verification", e)
+        authLogE("Failed to initiate phone verification", e)
         onAuthError(mapPhoneAuthError(e))
     }
 }
@@ -281,7 +292,7 @@ fun verifyPhoneOtpCode(
             FirebaseAuth.getInstance().signInWithCredential(credential).await()
             onAuthSuccess()
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "OTP verification failed", e)
+            authLogE("OTP verification failed", e)
             onAuthError(mapPhoneAuthError(e))
         }
     }
@@ -348,7 +359,7 @@ fun signInWithEmailPassword(
             FirebaseAuth.getInstance().signInWithEmailAndPassword(email, password).await()
             onAuthSuccess()
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Email sign-in failed", e)
+            authLogE("Email sign-in failed", e)
             onAuthError(mapEmailOrGuestAuthError(e))
         }
     }
@@ -385,7 +396,7 @@ fun createAccountWithEmailPassword(
             }
             onAuthSuccess()
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Email account creation failed", e)
+            authLogE("Email account creation failed", e)
             onAuthError(mapEmailOrGuestAuthError(e))
         }
     }
@@ -407,7 +418,7 @@ fun sendPasswordReset(
             FirebaseAuth.getInstance().sendPasswordResetEmail(email).await()
             onSuccess("Password reset email sent to $email.")
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Password reset failed", e)
+            authLogE("Password reset failed", e)
             onError(mapEmailOrGuestAuthError(e))
         }
     }
@@ -438,7 +449,7 @@ fun signInAsGuest(
                         isAnonymous = true
                     )
                 }.onFailure { err ->
-                    Log.w(AUTH_TAG, "Guest profile bootstrap warning: ${err.message}")
+                    authLogW("Guest profile bootstrap warning: ${err.message}")
                 }
                 onAuthSuccess()
             } else {
@@ -446,7 +457,7 @@ fun signInAsGuest(
                 onLocalGuestFallback("Continuing in offline guest mode. You can link an account anytime in Settings.")
             }
         } catch (e: Exception) {
-            Log.w(AUTH_TAG, "Firebase anonymous guest sign-in failed, entering local offline guest mode: ${e.message}")
+            authLogW("Firebase anonymous guest sign-in failed, entering local offline guest mode: ${e.message}")
             GuestSessionStore.setLocalGuest(context, true)
             val reason = mapEmailOrGuestAuthError(e)
             onLocalGuestFallback("Entered offline guest mode ($reason)")
@@ -495,7 +506,7 @@ fun linkGuestWithGoogle(
                     GuestSessionStore.setLocalGuest(context, false)
                     onSuccess()
                 } catch (collision: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
-                    Log.w(AUTH_TAG, "Google account already exists during guest link", collision)
+                    authLogW("Google account already exists during guest link", collision)
                     onCollision(
                         "This Google account is already registered with Veerya Charya. Sign into that existing account instead?"
                     ) {
@@ -516,7 +527,7 @@ fun linkGuestWithGoogle(
         } catch (e: GetCredentialCancellationException) {
             onCancelled()
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Guest Google linking failed", e)
+            authLogE("Guest Google linking failed", e)
             onError(e.localizedMessage ?: "Couldn't link Google account. Please try again.")
         }
     }
@@ -550,7 +561,7 @@ fun linkGuestWithEmailPassword(
             }
             onSuccess()
         } catch (collision: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
-            Log.w(AUTH_TAG, "Email account already exists during guest link", collision)
+            authLogW("Email account already exists during guest link", collision)
             onCollision(
                 "An account for $email already exists. Sign into your existing account instead?"
             ) {
@@ -564,7 +575,7 @@ fun linkGuestWithEmailPassword(
                 }
             }
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Guest Email linking failed", e)
+            authLogE("Guest Email linking failed", e)
             onError(mapEmailOrGuestAuthError(e))
         }
     }
@@ -594,7 +605,7 @@ fun linkGuestWithPhoneOtp(
             }
             onSuccess()
         } catch (collision: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
-            Log.w(AUTH_TAG, "Phone account already exists during guest link", collision)
+            authLogW("Phone account already exists during guest link", collision)
             onCollision(
                 "This phone number is already linked to an existing Veerya account. Sign into that account instead?"
             ) {
@@ -608,7 +619,7 @@ fun linkGuestWithPhoneOtp(
                 }
             }
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Guest Phone linking failed", e)
+            authLogE("Guest Phone linking failed", e)
             onError(mapPhoneAuthError(e))
         }
     }

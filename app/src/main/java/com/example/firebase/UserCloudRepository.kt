@@ -46,7 +46,7 @@ data class UserProfile(
     val theme: String = "dark",
     val proActive: Boolean = false,
     val trialUsed: Boolean = false,
-    val proPlan: String = "",
+    val proPlan: String = "free",
     val proTier: String = "free",
     val proProductId: String = "",
     val trialPaymentId: String = "",
@@ -59,11 +59,18 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val effectiveProPlan: String
-        get() = proPlan.ifBlank { proTier }
+        get() = proPlan.ifBlank { proTier }.ifBlank { "free" }
 
     fun isEntitlementActiveNow(nowMs: Long = System.currentTimeMillis()): Boolean {
         if (!proActive) return false
-        if (effectiveProPlan == "lifetime" || proTier == "lifetime") return true
+        if (
+            effectiveProPlan == "lifetime" ||
+            proTier == "lifetime" ||
+            effectiveProPlan == "founder_lifetime" ||
+            proTier == "founder_lifetime"
+        ) {
+            return true
+        }
         val expiresAt = proExpiresAt ?: return effectiveProPlan != "trial_7d"
         return expiresAt.toDate().time > nowMs
     }
@@ -97,7 +104,7 @@ object ProfileConstraints {
     val ALLOWED_GOALS = listOf("Discipline", "Cut", "Bulk", "Fat Loss", "Maintenance")
     val ALLOWED_THEMES = listOf("dark", "light")
     val ALLOWED_STEP_SOURCES = listOf("sensor", "manual")
-    val ALLOWED_PRO_TIERS = listOf("free", "trial_7d", "monthly", "annual", "lifetime")
+    val ALLOWED_PRO_TIERS = listOf("free", "trial_7d", "monthly", "annual", "lifetime", "founder_lifetime")
     const val MIN_STEP_TARGET = 1000
     const val MAX_STEP_TARGET = 100000
     const val MAX_DAILY_STEPS = 300000

@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TouchApp
@@ -437,7 +436,6 @@ internal fun ProAndRewardsSubmenuContent(
     dailySmartAllowanceToday: Int,
     onOpenPaywall: (String?) -> Unit,
     onRestorePurchases: () -> Unit,
-    onToggleDeveloperProPreview: (Boolean) -> Unit,
     onOpenSmartLimitSheet: () -> Unit
 ) {
     val vc = VeeryaTheme.colors
@@ -498,9 +496,11 @@ internal fun ProAndRewardsSubmenuContent(
                                     "Pro Trial • $trialDaysLeft $dayLabel left · Upgrade anytime for ₹499/yr"
                                 }
                                 isPaidOrTrialActive ->
-                                    "Active Veerya Pro entitlement · Synced to your account"
-                                proState.isDeveloperPreviewAllowed ->
-                                    "Active via Developer Pro Preview (Debug Build Only)"
+                                    if (proState.effectivePlan == ProEntitlementState.TIER_FOUNDER_LIFETIME) {
+                                        "Founder Lifetime entitlement · Synced to your verified email"
+                                    } else {
+                                        "Active Veerya Pro entitlement · Synced to your account"
+                                    }
                                 proState.trialUsed ->
                                     "Unlock Veerya Pro (₹499/yr) for unlimited coaching, Watch sync & PR Wall"
                                 else ->
@@ -585,33 +585,6 @@ internal fun ProAndRewardsSubmenuContent(
                             )
                             context.startActivity(intent)
                         }
-                    }
-                )
-            }
-
-            if (BuildConfig.ALLOW_DEV_PRO_PREVIEW) {
-                IosHairlineDivider(insetStart = 66.dp)
-                IosListRow(
-                    title = "Developer Pro Preview",
-                    subtitle = "Debug-only testing toggle (Free vs. Pro)",
-                    leadingIcon = Icons.Filled.Science,
-                    leadingTint = vc.amber,
-                    trailingContent = {
-                        Switch(
-                            checked = proState.isDeveloperPreviewAllowed,
-                            onCheckedChange = { enabled ->
-                                haptics.select()
-                                onToggleDeveloperProPreview(enabled)
-                            },
-                            modifier = Modifier.testTag("settings_developer_pro_preview_switch"),
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = vc.onAccent,
-                                checkedTrackColor = vc.accent,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = vc.surfaceField,
-                                uncheckedBorderColor = Color.Transparent
-                            )
-                        )
                     }
                 )
             }

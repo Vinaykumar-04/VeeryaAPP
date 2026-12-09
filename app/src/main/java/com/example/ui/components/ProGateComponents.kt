@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.monetization.RewardedAdUiState
+import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.VeeryaTheme
@@ -273,7 +274,8 @@ fun SmartLimitRewardSheet(
     rewardedAdState: RewardedAdUiState,
     onWatchVideo: () -> Unit,
     onUpgradePro: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    adsEnabled: Boolean = VeeryaRewardedAdManager.ADS_ENABLED
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -325,62 +327,64 @@ fun SmartLimitRewardSheet(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val isLoadingAd = rewardedAdState is RewardedAdUiState.Loading
-        val videoSubtext = when (rewardedAdState) {
-            is RewardedAdUiState.Ready -> "Short opt-in video · Instantly adds +2 uses today"
-            is RewardedAdUiState.Loading -> "Preparing short video..."
-            is RewardedAdUiState.Unavailable -> rewardedAdState.reason
-            RewardedAdUiState.Idle -> "Opt-in video · Earn +2 smart uses today"
-        }
-
-        LumaBentoCard(contentPadding = PaddingValues(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayCircleFilled,
-                    contentDescription = null,
-                    tint = vc.amber,
-                    modifier = Modifier.size(22.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Need a few more uses today?",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = vc.foreground,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = videoSubtext,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = vc.muted
-                    )
-                }
-                if (isLoadingAd) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = vc.amber
-                    )
-                }
-            }
+        if (adsEnabled) {
             Spacer(modifier = Modifier.height(12.dp))
-            IosSecondaryButton(
-                text = if (isLoadingAd) "Loading Video..." else "Watch Short Video (+2 Uses)",
-                icon = Icons.Filled.PlayCircleFilled,
-                enabled = !isLoadingAd,
-                onClick = {
-                    haptics.tap()
-                    onWatchVideo()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("smart_limit_watch_video_button")
-            )
+
+            val isLoadingAd = rewardedAdState is RewardedAdUiState.Loading
+            val videoSubtext = when (rewardedAdState) {
+                is RewardedAdUiState.Ready -> "Short opt-in video · Instantly adds +2 uses today"
+                is RewardedAdUiState.Loading -> "Preparing short video..."
+                is RewardedAdUiState.Unavailable -> rewardedAdState.reason
+                RewardedAdUiState.Idle -> "Opt-in video · Earn +2 smart uses today"
+            }
+
+            LumaBentoCard(contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayCircleFilled,
+                        contentDescription = null,
+                        tint = vc.amber,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Need a few more uses today?",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = vc.foreground,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = videoSubtext,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.muted
+                        )
+                    }
+                    if (isLoadingAd) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = vc.amber
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                IosSecondaryButton(
+                    text = if (isLoadingAd) "Loading Video..." else "Watch Short Video (+2 Uses)",
+                    icon = Icons.Filled.PlayCircleFilled,
+                    enabled = !isLoadingAd,
+                    onClick = {
+                        haptics.tap()
+                        onWatchVideo()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_limit_watch_video_button")
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))

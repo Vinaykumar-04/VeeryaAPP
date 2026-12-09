@@ -37,9 +37,17 @@ fun VeeryaCharyaTheme(
                 onSurface = extendedColors.foreground,
                 surfaceVariant = ObsidianSurface2,
                 onSurfaceVariant = extendedColors.muted,
+                surfaceContainerLowest = PureOledBlack,
+                surfaceContainerLow = ObsidianSurface,
+                surfaceContainer = ObsidianSurface2,
+                surfaceContainerHigh = ObsidianSurface3,
+                surfaceContainerHighest = ObsidianSurface3,
                 outline = extendedColors.border,
+                outlineVariant = extendedColors.border.copy(alpha = 0.60f),
                 error = SemanticRed,
-                onError = Color.White
+                onError = Color.Black,
+                errorContainer = extendedColors.dangerBg,
+                onErrorContainer = extendedColors.dangerText
             )
         } else {
             lightColorScheme(

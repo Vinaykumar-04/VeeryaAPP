@@ -106,7 +106,6 @@ fun SettingsScreen(
     dailySmartAllowanceToday: Int = 3,
     onOpenPaywall: (String?) -> Unit = {},
     onRestorePurchases: () -> Unit = {},
-    onToggleDeveloperProPreview: (Boolean) -> Unit = {},
     onOpenSmartLimitSheet: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
     appUpdateInfo: AppUpdateInfo? = null,
@@ -498,7 +497,6 @@ fun SettingsScreen(
                         dailySmartAllowanceToday = dailySmartAllowanceToday,
                         onOpenPaywall = onOpenPaywall,
                         onRestorePurchases = onRestorePurchases,
-                        onToggleDeveloperProPreview = onToggleDeveloperProPreview,
                         onOpenSmartLimitSheet = onOpenSmartLimitSheet
                     )
 

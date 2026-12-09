@@ -67,6 +67,7 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             completedTasks = workspace.completedTasks,
             todoTasks = workspace.todoTasks,
             todoXp = workspace.todoXp,
+            tapasyaUnlocked = workspace.tapasyaUnlocked,
             todoRemindersEnabled = workspace.todoRemindersEnabled,
             workouts = workspace.workouts,
             customExercises = workspace.customExercises,
@@ -109,6 +110,7 @@ class VeeryaRepository(context: Context, userId: String? = null) {
                     completedTasks = payload.completedTasks,
                     todoTasks = payload.todoTasks,
                     todoXp = payload.todoXp,
+                    tapasyaUnlocked = payload.tapasyaUnlocked,
                     todoRemindersEnabled = payload.todoRemindersEnabled ?: true,
                     workouts = payload.workouts,
                     customExercises = payload.customExercises,
@@ -270,11 +272,23 @@ class VeeryaRepository(context: Context, userId: String? = null) {
 
         val rawPro = workspace.proState
         val isSameDayQuota = rawPro.smartUsageDate == today
+        val rawPlan = rawPro.effectivePlan
+        val sanitizedPlan = if (
+            rawPlan in ProEntitlementState.ALLOWED_TIERS &&
+            rawPlan != ProEntitlementState.TIER_FOUNDER_LIFETIME
+        ) {
+            rawPlan
+        } else {
+            ProEntitlementState.TIER_FREE
+        }
+        val activeFromDisk = rawPro.isProActiveNow() && sanitizedPlan != ProEntitlementState.TIER_FREE
         val normalizedPro = ProEntitlementState(
-            proActive = rawPro.proActive,
-            proTier = if (rawPro.proTier in ProEntitlementState.ALLOWED_TIERS) rawPro.proTier else ProEntitlementState.TIER_FREE,
-            proProductId = rawPro.proProductId.take(80),
-            developerProPreview = if (com.example.BuildConfig.ALLOW_DEV_PRO_PREVIEW) rawPro.developerProPreview else false,
+            proActive = activeFromDisk,
+            trialUsed = rawPro.trialUsed,
+            proPlan = if (activeFromDisk) sanitizedPlan else ProEntitlementState.TIER_FREE,
+            proTier = if (activeFromDisk) sanitizedPlan else ProEntitlementState.TIER_FREE,
+            proProductId = if (activeFromDisk) rawPro.proProductId.take(80) else "",
+            proExpiresAtEpochMs = if (activeFromDisk) rawPro.proExpiresAtEpochMs else null,
             postOnboardingPaywallShown = rawPro.postOnboardingPaywallShown,
             smartUsageDate = today,
             smartUsesCount = if (isSameDayQuota) rawPro.smartUsesCount.coerceAtLeast(0) else 0,
