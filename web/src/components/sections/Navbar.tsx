@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, X } from "lucide-react";
-import { LINKS } from "@/lib/assets";
+import { LINKS, withBasePath } from "@/lib/assets";
 
 const DRAWER_LINKS = [
   { label: "HOME", href: "/" },
@@ -38,9 +38,14 @@ export function Navbar() {
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link
             href="/"
-            className="font-display text-2xl uppercase tracking-tight text-white transition-colors hover:text-crimson-bright"
+            className="flex items-center gap-2.5 font-display text-2xl uppercase tracking-tight text-white transition-colors hover:text-crimson-bright"
           >
-            VEERYA CHARYA
+            <img
+              src={withBasePath("/assets/logo.png")}
+              alt="Veerya Charya logo"
+              className="h-9 w-9 rounded-md object-contain"
+            />
+            <span>VEERYA CHARYA</span>
           </Link>
 
           <button

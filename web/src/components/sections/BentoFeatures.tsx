@@ -2,8 +2,44 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { HeroPhoneScene } from "@/components/three/HeroPhoneScene";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { withBasePath } from "@/lib/assets";
+import { cn } from "@/lib/utils";
+
+const SLIDES = [
+  {
+    id: "home",
+    title: "HOME",
+    subtitle: "DAILY TIMELINE & ORDERS",
+    image: withBasePath("/assets/home.png"),
+    badge: "V1.0",
+  },
+  {
+    id: "charya",
+    title: "CHARYA",
+    subtitle: "HABITS & STREAK GAUGE",
+    image: withBasePath("/assets/charya.png"),
+  },
+  {
+    id: "train",
+    title: "TRAIN",
+    subtitle: "STRENGTH & BODYWEIGHT",
+    image: withBasePath("/assets/train.jpg"),
+  },
+  {
+    id: "fuel",
+    title: "FUEL",
+    subtitle: "KATCH-MCARDLE MACROS",
+    image: withBasePath("/assets/fuel.jpg"),
+  },
+  {
+    id: "wellness",
+    title: "WELLNESS",
+    subtitle: "SLEEP, WATER & MOOD",
+    image: withBasePath("/assets/wellness.jpg"),
+  },
+];
 
 const MODULES = [
   {
@@ -33,9 +69,15 @@ const MODULES = [
 ];
 
 export function BentoFeatures() {
+  const [index, setIndex] = React.useState(0);
+  const active = SLIDES[index];
+
+  const prev = () => setIndex((i) => (i - 1 + SLIDES.length) % SLIDES.length);
+  const next = () => setIndex((i) => (i + 1) % SLIDES.length);
+
   return (
     <section id="modules" className="border-t border-white/10 bg-black">
-      {/* Act 2: 4-Quadrant Editorial Poster with 3D Interactive Centerpiece */}
+      {/* Act 2: 4-Quadrant Editorial Poster with Interactive Screenshot Slideshow */}
       <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
           {/* Left Quadrant */}
@@ -59,9 +101,92 @@ export function BentoFeatures() {
             </div>
           </div>
 
-          {/* Centerpiece: Interactive 3D Phone */}
-          <div className="lg:col-span-4">
-            <HeroPhoneScene />
+          {/* Centerpiece: Interactive Screenshot Slideshow (Title cleanly below) */}
+          <div className="flex flex-col items-center lg:col-span-4">
+            <div className="relative flex w-full max-w-[270px] items-center justify-center">
+              <button
+                type="button"
+                onClick={prev}
+                aria-label="Previous module"
+                className="absolute -left-12 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black text-white/80 transition-colors hover:border-crimson-bright hover:text-crimson-bright sm:flex cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <div className="w-full overflow-hidden rounded-2xl border border-white/15 bg-black">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.img
+                    key={active.image}
+                    src={active.image}
+                    alt={`${active.title} screen in Veerya Charya Android app`}
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.22 }}
+                    className="aspect-[9/19.5] w-full object-cover object-top"
+                  />
+                </AnimatePresence>
+              </div>
+
+              <button
+                type="button"
+                onClick={next}
+                aria-label="Next module"
+                className="absolute -right-12 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black text-white/80 transition-colors hover:border-crimson-bright hover:text-crimson-bright sm:flex cursor-pointer"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Module Title & Subtitle cleanly below the screenshot */}
+            <div className="mt-5 text-center">
+              <h3 className="font-display text-4xl uppercase leading-none tracking-tight text-crimson-bright">
+                {active.title}
+              </h3>
+              <p className="mt-1.5 text-[11px] font-medium uppercase tracking-widest text-white/65">
+                {active.subtitle}
+              </p>
+            </div>
+
+            {/* Thumbnail Strip */}
+            <div
+              className="mt-5 flex items-end justify-center gap-2"
+              role="tablist"
+              aria-label="Module selector"
+            >
+              {SLIDES.map((slide, idx) => {
+                const isActive = idx === index;
+                return (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setIndex(idx)}
+                    className={cn(
+                      "relative overflow-hidden rounded-lg border transition-all duration-200 cursor-pointer",
+                      isActive
+                        ? "h-14 w-10 border-crimson-bright"
+                        : "h-11 w-9 border-white/20 opacity-60 hover:opacity-100"
+                    )}
+                  >
+                    <img
+                      src={slide.image}
+                      alt={slide.title}
+                      className="h-full w-full object-cover object-top"
+                    />
+                    {isActive ? (
+                      <span className="absolute inset-0 bg-crimson-bright/25" />
+                    ) : null}
+                    {slide.badge ? (
+                      <span className="absolute left-0.5 top-0.5 rounded bg-crimson-bright px-1 text-[7px] font-bold uppercase text-black">
+                        {slide.badge}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Right Quadrant */}
