@@ -61,7 +61,7 @@ export function BentoFeatures() {
             className="h-full"
             description="Schedule daily, weekly-target, or custom-day rituals. Track live completion percentages with an interactive streak gauge and your Daily Orders checklist."
             background={
-              <div className="absolute right-6 top-6 hidden w-56 rounded-xl border border-white/10 bg-black/70 p-3 sm:block">
+              <div className="absolute right-6 top-16 hidden w-56 rounded-xl border border-white/10 bg-black/70 p-3 sm:block">
                 <div className="flex items-center justify-between text-[11px] text-white/60">
                   <span>Daily Completion</span>
                   <span className="font-mono text-crimson-bright tabular-nums">86%</span>
