@@ -14,7 +14,7 @@ export default function TermsPage() {
       </h1>
       <p className="mt-3 text-sm text-white/60">
         Effective Date: December 2026 &middot; Operated by{" "}
-        <strong className="text-white">[Legal Business Name]</strong>
+        <strong className="text-white">Vinay Kumar V</strong>
       </p>
 
       <div className="mt-10 space-y-8 text-sm leading-relaxed text-white/75">
@@ -25,8 +25,8 @@ export default function TermsPage() {
           <p>
             By downloading or using <strong>Veerya Charya</strong> or browsing
             this website, you agree to these Terms &amp; Conditions. Veerya
-            Charya is operated by <strong>[Legal Business Name]</strong>,
-            located at <strong>[Full Business Address]</strong>.
+            Charya is operated by <strong className="text-white">Vinay Kumar V</strong>,
+            located at <strong className="text-white">[Full Business Address]</strong>.
           </p>
         </section>
 
@@ -80,7 +80,7 @@ export default function TermsPage() {
           </h2>
           <p>
             To the fullest extent permitted by Indian law,{" "}
-            <strong>[Legal Business Name]</strong> is not liable for indirect,
+            <strong className="text-white">Vinay Kumar V</strong> is not liable for indirect,
             incidental, or consequential damages arising from your use of the
             app or website.
           </p>

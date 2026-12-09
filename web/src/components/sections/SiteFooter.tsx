@@ -12,7 +12,7 @@ export function SiteFooter() {
             <p className="font-serif text-base font-semibold text-white">
               Veerya Charya
             </p>
-            <p>Legal Entity: [Legal Business Name]</p>
+            <p>Legal Entity: Vinay Kumar V</p>
             <p>Address: [Full Business Address]</p>
             <p>
               Support:{" "}
@@ -21,8 +21,7 @@ export function SiteFooter() {
                 className="text-white/80 underline underline-offset-2 hover:text-white"
               >
                 vinayvadla2580@gmail.com
-              </a>{" "}
-              &middot; [Support Phone Number]
+              </a>
             </p>
           </div>
 
@@ -43,7 +42,7 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link href="/contact" className="hover:text-white transition-colors">
-                  Contact &amp; Grievance Officer
+                  Contact Us
                 </Link>
               </li>
               <li>
@@ -96,7 +95,7 @@ export function SiteFooter() {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-white/45 sm:flex-row">
           <span>
-            &copy; 2026 [Legal Business Name] &middot; Veerya Charya
+            &copy; 2026 Vinay Kumar V &middot; Veerya Charya
             (com.aistudio.veeryacharya.kvnrqt)
           </span>
           <span>Available exclusively on Indus Appstore &amp; GitHub</span>

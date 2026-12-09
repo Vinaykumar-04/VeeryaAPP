@@ -19,7 +19,7 @@ export default function PrivacyPolicyPage() {
         <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs text-white/85">
           com.aistudio.veeryacharya.kvnrqt
         </code>
-        ) &middot; Legal Entity: <strong className="text-white">[Legal Business Name]</strong>
+        ) &middot; Legal Entity: <strong className="text-white">Vinay Kumar V</strong>
       </p>
 
       <div className="mt-10 space-y-8 text-sm leading-relaxed text-white/75">
@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
             1. Who We Are
           </h2>
           <p>
-            This Privacy Policy explains how <strong>[Legal Business Name]</strong>{" "}
+            This Privacy Policy explains how <strong className="text-white">Vinay Kumar V</strong>{" "}
             (&ldquo;we&rdquo;, &ldquo;us&rdquo;, &ldquo;our&rdquo;), located at{" "}
             <strong>[Full Business Address]</strong>, collects, uses, stores,
             and protects your personal data when you use the{" "}
@@ -151,44 +151,16 @@ export default function PrivacyPolicyPage() {
                 className="text-white underline underline-offset-2"
               >
                 vinayvadla2580@gmail.com
-              </a>{" "}
-              or contact our Grievance Officer below. Verified requests are
-              processed within <strong>7 business days</strong>.
+              </a>
+              . Verified requests are processed within{" "}
+              <strong>7 business days</strong>.
             </p>
           </div>
         </section>
 
         <section className="space-y-3">
           <h2 className="font-serif text-xl font-semibold text-white">
-            7. Grievance Officer (IT Rules &amp; DPDP Act)
-          </h2>
-          <div className="rounded-2xl border border-white/12 bg-surface p-5 space-y-1">
-            <p>
-              <strong className="text-white">Name:</strong> [Grievance Officer
-              Name]
-            </p>
-            <p>
-              <strong className="text-white">Designation:</strong> [Grievance
-              Officer Designation]
-            </p>
-            <p>
-              <strong className="text-white">Email:</strong> [Grievance Officer
-              Email]
-            </p>
-            <p>
-              <strong className="text-white">Phone:</strong> [Grievance Officer
-              Phone]
-            </p>
-            <p>
-              <strong className="text-white">Address:</strong> [Full Business
-              Address]
-            </p>
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="font-serif text-xl font-semibold text-white">
-            8. Contact
+            7. Contact
           </h2>
           <p>
             Support Email:{" "}
@@ -198,7 +170,7 @@ export default function PrivacyPolicyPage() {
             >
               vinayvadla2580@gmail.com
             </a>{" "}
-            &middot; Support Phone: [Support Phone Number] &middot;{" "}
+            &middot;{" "}
             <Link href="/contact" className="text-white underline underline-offset-2">
               Contact Page
             </Link>

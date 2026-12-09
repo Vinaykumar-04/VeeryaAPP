@@ -40,15 +40,14 @@ export default function ContactPage() {
   return (
     <main className="mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-20">
       <h1 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
-        Contact &amp; Grievance Officer
+        Contact Us
       </h1>
       <p className="mt-3 text-base text-white/70">
-        Reach our support team or Grievance Officer for account, billing, or
-        data-privacy requests.
+        Reach our support team for account, billing, or data-privacy requests.
       </p>
 
       <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2">
-        {/* Direct Contact & Grievance Officer */}
+        {/* Direct Contact */}
         <div className="space-y-6">
           <div className="rounded-2xl border border-white/12 bg-surface p-6 space-y-2 text-sm text-white/75">
             <h2 className="font-serif text-xl font-semibold text-white">
@@ -56,7 +55,7 @@ export default function ContactPage() {
             </h2>
             <p>
               <strong className="text-white">Legal Business Name:</strong>{" "}
-              [Legal Business Name]
+              Vinay Kumar V
             </p>
             <p>
               <strong className="text-white">Address:</strong> [Full Business
@@ -70,36 +69,6 @@ export default function ContactPage() {
               >
                 vinayvadla2580@gmail.com
               </a>
-            </p>
-            <p>
-              <strong className="text-white">Phone:</strong> [Support Phone
-              Number]
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/12 bg-surface p-6 space-y-2 text-sm text-white/75">
-            <h2 className="font-serif text-xl font-semibold text-white">
-              Grievance Officer
-            </h2>
-            <p className="text-xs text-white/55">
-              Designated under the Information Technology Act, 2000 &amp; DPDP
-              Act, 2023.
-            </p>
-            <p>
-              <strong className="text-white">Name:</strong> [Grievance Officer
-              Name]
-            </p>
-            <p>
-              <strong className="text-white">Designation:</strong> [Grievance
-              Officer Designation]
-            </p>
-            <p>
-              <strong className="text-white">Email:</strong> [Grievance Officer
-              Email]
-            </p>
-            <p>
-              <strong className="text-white">Phone:</strong> [Grievance Officer
-              Phone]
             </p>
           </div>
         </div>
@@ -184,7 +153,7 @@ export default function ContactPage() {
               htmlFor="contact-consent"
               className="text-xs leading-relaxed text-white/70 cursor-pointer"
             >
-              I consent to [Legal Business Name] using my name, email, and
+              I consent to Vinay Kumar V using my name, email, and
               message solely to reply to my inquiry, as described in the{" "}
               <Link
                 href="/privacy"

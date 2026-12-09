@@ -20,7 +20,7 @@ export default function AboutPage() {
           com.aistudio.veeryacharya.kvnrqt
         </code>
         ) is an Android personal discipline and fitness companion built by{" "}
-        <strong>[Legal Business Name]</strong>.
+        <strong className="text-white">Vinay Kumar V</strong>.
       </p>
 
       <div className="mt-10 space-y-8 text-sm leading-relaxed text-white/75">
@@ -63,8 +63,8 @@ export default function AboutPage() {
             Business Details
           </h2>
           <p>
-            <strong className="text-white">Legal Business Name:</strong> [Legal
-            Business Name]
+            <strong className="text-white">Legal Business Name:</strong> Vinay
+            Kumar V
           </p>
           <p>
             <strong className="text-white">Registered Address:</strong> [Full
@@ -77,12 +77,11 @@ export default function AboutPage() {
               className="text-white underline underline-offset-2"
             >
               vinayvadla2580@gmail.com
-            </a>{" "}
-            &middot; [Support Phone Number]
+            </a>
           </p>
           <p className="pt-2">
             <Link href="/contact" className="text-white underline underline-offset-2">
-              Contact us or reach our Grievance Officer &rarr;
+              Contact us &rarr;
             </Link>
           </p>
         </section>

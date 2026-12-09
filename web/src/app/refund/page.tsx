@@ -15,7 +15,7 @@ export default function RefundPolicyPage() {
       </h1>
       <p className="mt-3 text-sm text-white/60">
         Effective Date: December 2026 &middot; Legal Entity:{" "}
-        <strong className="text-white">[Legal Business Name]</strong>
+        <strong className="text-white">Vinay Kumar V</strong>
       </p>
 
       <div className="mt-10 space-y-8 text-sm leading-relaxed text-white/75">
@@ -72,8 +72,8 @@ export default function RefundPolicyPage() {
             >
               vinayvadla2580@gmail.com
             </a>{" "}
-            or call <strong>[Support Phone Number]</strong> with your account
-            email/phone and Razorpay payment ID, or reach out via our{" "}
+            with your account email/phone and Razorpay payment ID, or reach out
+            via our{" "}
             <Link href="/contact" className="text-white underline underline-offset-2">
               Contact Page
             </Link>
