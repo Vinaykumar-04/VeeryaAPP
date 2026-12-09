@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Newsreader, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Navbar } from "@/components/sections/Navbar";
+import { SiteFooter } from "@/components/sections/SiteFooter";
+import { CookieBanner } from "@/components/compliance/CookieBanner";
 import "./globals.css";
 
 const newsreader = Newsreader({
@@ -26,7 +29,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Veerya Charya — Habit, Streak, Train, Fuel & Wellness for Android",
   description:
-    "An Obsidian Liquid Glass companion for Android combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Available on Indus Appstore & GitHub.",
+    "An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Available on Indus Appstore & GitHub.",
 };
 
 export const viewport: Viewport = {
@@ -45,8 +48,11 @@ export default function RootLayout({
       lang="en"
       className={`${newsreader.variable} ${jakarta.variable} ${jetbrainsMono.variable} dark`}
     >
-      <body className="min-h-screen bg-black font-sans text-white antialiased">
-        {children}
+      <body className="flex min-h-screen flex-col bg-black font-sans text-white antialiased">
+        <Navbar />
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
+        <CookieBanner />
       </body>
     </html>
   );

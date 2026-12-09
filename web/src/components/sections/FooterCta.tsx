@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export function FooterCta() {
   return (
-    <footer className="border-t border-white/10 bg-black">
+    <section className="border-t border-white/10 bg-black">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
         <div className="mx-auto max-w-3xl rounded-3xl border border-white/12 bg-surface px-6 py-12 text-center sm:px-12">
           <h2 className="font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
@@ -32,29 +32,7 @@ export function FooterCta() {
             </a>
           </div>
         </div>
-
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-8 text-xs text-white/50 sm:flex-row">
-          <span>
-            &copy; 2026 Veerya Charya &middot; com.aistudio.veeryacharya.kvnrqt
-          </span>
-          <div className="flex flex-wrap items-center gap-6">
-            <a href={LINKS.privacy} className="transition-colors hover:text-white">
-              Privacy Policy
-            </a>
-            <a
-              href={LINKS.githubRepo}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="transition-colors hover:text-white"
-            >
-              GitHub
-            </a>
-            <a href={LINKS.supportEmail} className="transition-colors hover:text-white">
-              Support
-            </a>
-          </div>
-        </div>
       </div>
-    </footer>
+    </section>
   );
 }
