@@ -5,7 +5,17 @@
 .DS_Store
 /build
 /app/build
+/app/release
 /captures
 .externalNativeBuild
 .cxx
 *-debug.log
+
+# Secrets, Firebase config, keystores & release binaries
+app/google-services.json
+*.jks
+*.keystore
+*.aab
+.env
+.env.*
+!functions/.env.example

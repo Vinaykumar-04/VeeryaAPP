@@ -21,14 +21,22 @@ android {
         val distributionChannel = (project.findProperty("distribution") as? String ?: "direct").trim()
         val isPlayStoreDistribution = distributionChannel.equals("playStore", ignoreCase = true)
 
+        val localProps = java.util.Properties().apply {
+            val f = rootProject.file("local.properties")
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        fun localProp(key: String): String =
+            (localProps.getProperty(key) ?: "").trim().replace("\"", "\\\"")
+
         buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"${if (isPlayStoreDistribution) "playStore" else "direct"}\"")
         buildConfigField("boolean", "DIRECT_CHECKOUT_ENABLED", (!isPlayStoreDistribution).toString())
         buildConfigField("boolean", "PLAY_BILLING_ENABLED", isPlayStoreDistribution.toString())
-        buildConfigField("String", "DIRECT_UPI_ID", "\"\"")
+        buildConfigField("String", "DIRECT_UPI_ID", "\"${localProp("DIRECT_UPI_ID")}\"")
         buildConfigField("String", "DIRECT_MERCHANT_NAME", "\"Veerya Charya\"")
-        buildConfigField("String", "RAZORPAY_MONTHLY_URL", "\"https://rzp.io/rzp/fkmOtGYc\"")
-        buildConfigField("String", "RAZORPAY_ANNUAL_URL", "\"https://rzp.io/rzp/LHOBXBWY\"")
-        buildConfigField("String", "RAZORPAY_LIFETIME_URL", "\"https://rzp.io/rzp/8I3nFjCs\"")
+        buildConfigField("String", "RAZORPAY_MONTHLY_URL", "\"${localProp("RAZORPAY_MONTHLY_URL")}\"")
+        buildConfigField("String", "RAZORPAY_ANNUAL_URL", "\"${localProp("RAZORPAY_ANNUAL_URL")}\"")
+        buildConfigField("String", "RAZORPAY_LIFETIME_URL", "\"${localProp("RAZORPAY_LIFETIME_URL")}\"")
+        buildConfigField("String", "RAZORPAY_TRIAL_7D_URL", "\"${localProp("RAZORPAY_TRIAL_7D_URL")}\"")
     }
 
     signingConfigs {

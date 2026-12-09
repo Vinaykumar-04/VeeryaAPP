@@ -36,7 +36,8 @@ object AppUpdateChecker {
     const val KEY_LATEST_APK_DOWNLOAD_URL = "latest_apk_download_url"
     const val KEY_RAZORPAY_TRIAL_7D_URL = "razorpay_trial_7d_url"
     const val KEY_VIP_PRO_EMAILS = "vip_pro_emails"
-    const val DEFAULT_RAZORPAY_TRIAL_7D_URL = "https://rzp.io/rzp/SbCrhj1"
+    val DEFAULT_RAZORPAY_TRIAL_7D_URL: String
+        get() = BuildConfig.RAZORPAY_TRIAL_7D_URL
 
     suspend fun checkForUpdate(): AppUpdateInfo? {
         return try {
