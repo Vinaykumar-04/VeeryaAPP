@@ -56,6 +56,7 @@
 -keep class com.google.firebase.appcheck.** { *; }
 -keep class com.google.firebase.ai.** { *; }
 -dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.internal.recaptchabase.**
 
 # AndroidX Health Connect & Jetpack Credentials
 -keep class androidx.health.connect.** { *; }

@@ -46,6 +46,8 @@ class VeeryaPriorityWidgetProvider : AppWidgetProvider() {
                         VeeryaWidgetStore.incrementWaterFromWidget(appCtx, deltaLiters = 0.25)
                         val uid = VeeryaWidgetStore.readActiveUserId(appCtx)
                         VeeryaRepository(appCtx, uid).applyBackgroundQuickLog(waterDeltaLiters = 0.25)
+                    } catch (_: Exception) {
+                        // Prevent background receiver coroutine crashes
                     } finally {
                         pending.finish()
                     }
@@ -58,6 +60,8 @@ class VeeryaPriorityWidgetProvider : AppWidgetProvider() {
                         VeeryaWidgetStore.incrementStepsFromWidget(appCtx, delta = 500)
                         val uid = VeeryaWidgetStore.readActiveUserId(appCtx)
                         VeeryaRepository(appCtx, uid).applyBackgroundQuickLog(stepsDelta = 500)
+                    } catch (_: Exception) {
+                        // Prevent background receiver coroutine crashes
                     } finally {
                         pending.finish()
                     }

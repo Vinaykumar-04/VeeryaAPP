@@ -29,6 +29,8 @@ class VeeryaAlertReceiver : BroadcastReceiver() {
                         val activeUid = VeeryaWidgetStore.readActiveUserId(appCtx)
                         VeeryaRepository(appCtx, activeUid).applyBackgroundQuickLog(waterDeltaLiters = 0.25)
                         NotificationManagerCompat.from(appCtx).cancel(notifId)
+                    } catch (_: Exception) {
+                        // Prevent background receiver coroutine crashes
                     } finally {
                         pendingResult.finish()
                     }
@@ -47,6 +49,8 @@ class VeeryaAlertReceiver : BroadcastReceiver() {
                         val activeUid = VeeryaWidgetStore.readActiveUserId(appCtx)
                         VeeryaRepository(appCtx, activeUid).applyBackgroundQuickLog(stepsDelta = 500)
                         NotificationManagerCompat.from(appCtx).cancel(notifId)
+                    } catch (_: Exception) {
+                        // Prevent background receiver coroutine crashes
                     } finally {
                         pendingResult.finish()
                     }

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -369,7 +368,6 @@ fun CollapsingWelcomeHero(
     val primaryHeroColor = if (hasHeroPhoto) Color.White else vc.foreground
     val greetingColor = if (hasHeroPhoto) Color.White.copy(alpha = 0.78f) else vc.foreground.copy(alpha = 0.58f)
     val mottoColor = if (hasHeroPhoto) Color.White.copy(alpha = 0.82f) else vc.foreground.copy(alpha = 0.65f)
-    val hintColor = if (hasHeroPhoto) Color.White.copy(alpha = 0.72f) else vc.muted
 
     Box(
         modifier = modifier

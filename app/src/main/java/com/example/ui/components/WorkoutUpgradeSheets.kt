@@ -742,7 +742,7 @@ fun BodyMetricsQuestionsSheet(
             icon = Icons.Filled.MonitorWeight,
             enabled = allValid,
             onClick = {
-                if (allValid && parsedAge != null && parsedHeight != null && parsedKg != null) {
+                if (allValid) {
                     haptics.success()
                     onSaveBodyMetrics(
                         selectedGender,

@@ -51,6 +51,8 @@ class VeeryaStepsWidgetProvider : AppWidgetProvider() {
                     VeeryaWidgetStore.incrementStepsFromWidget(appCtx, delta = 500)
                     val uid = VeeryaWidgetStore.readActiveUserId(appCtx)
                     VeeryaRepository(appCtx, uid).applyBackgroundQuickLog(stepsDelta = 500)
+                } catch (_: Exception) {
+                    // Prevent background receiver coroutine crashes
                 } finally {
                     pending.finish()
                 }

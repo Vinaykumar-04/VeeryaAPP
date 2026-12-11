@@ -50,6 +50,8 @@ class VeeryaHydrationWidgetProvider : AppWidgetProvider() {
                     VeeryaWidgetStore.incrementWaterFromWidget(appCtx, deltaLiters = 0.25)
                     val uid = VeeryaWidgetStore.readActiveUserId(appCtx)
                     VeeryaRepository(appCtx, uid).applyBackgroundQuickLog(waterDeltaLiters = 0.25)
+                } catch (_: Exception) {
+                    // Prevent background receiver coroutine crashes
                 } finally {
                     pending.finish()
                 }

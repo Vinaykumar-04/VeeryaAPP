@@ -28,9 +28,11 @@ class VeeryaChecklistWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_COMPLETE_CHECKLIST_TASK) {
-            val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
-            if (taskId.isNotBlank()) {
-                VeeryaWidgetStore.completeChecklistTaskFromWidget(context, taskId)
+            val taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty().trim()
+            if (taskId.isNotBlank() && taskId.length <= 128) {
+                runCatching {
+                    VeeryaWidgetStore.completeChecklistTaskFromWidget(context.applicationContext, taskId)
+                }
             }
         }
     }
