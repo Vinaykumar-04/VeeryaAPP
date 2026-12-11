@@ -325,6 +325,7 @@ data class AppCustomization(
     val autoSyncWatchVitals: Boolean = true,
     val hiddenHomeCards: List<String> = emptyList(),
     val profilePhotoPath: String = "",
+    val firstLoginWelcomeCompleted: Boolean = false,
     val everyThreeHourAlertsEnabled: Boolean = true,
     val rhythmIntervalHours: Int = 3, // 0 = Off, 3 = Every 3h, 4 = Every 4h
     val quietHoursStartHour: Int = 8, // Active rhythm window start (24h, default 08:00)

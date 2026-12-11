@@ -424,20 +424,27 @@ fun HomeScreen(
         builder
     }
 
-    // Selected date events list
+    // Selected date events list (daily timeline)
     val selectedDateEvents = remember(selectedDateKey, workouts, foodLogs, habits, wellnessLogs, stepLog, todayKey, customization.bodyWeightKg) {
         buildList {
-            workouts.filter { it.date == selectedDateKey }.forEach { w ->
-                val wBurn = TrainingIntelligence.effectiveCaloriesForLog(w, customization.bodyWeightKg)
-                val baseMeta = when {
-                    w.sets > 0 && w.reps > 0 -> "${w.sets}×${w.reps}" + if (w.weight > 0) " · ${w.weight.toInt()}" else ""
-                    w.durationMinutes > 0 -> "${w.durationMinutes}m"
-                    else -> w.activityCategory
+            val dayWorkouts = workouts.filter { it.date == selectedDateKey }
+            if (dayWorkouts.isNotEmpty()) {
+                val totalSets = dayWorkouts.sumOf { it.sets.coerceAtLeast(0) }
+                val totalMinutes = dayWorkouts.sumOf { it.durationMinutes.coerceAtLeast(0) }
+                val totalBurn = dayWorkouts.sumOf {
+                    TrainingIntelligence.effectiveCaloriesForLog(it, customization.bodyWeightKg)
+                }
+                val sessionMeta = when {
+                    totalSets > 0 && totalBurn > 0 -> "$totalSets sets · $totalBurn kcal"
+                    totalMinutes > 0 && totalBurn > 0 -> "${totalMinutes}m · $totalBurn kcal"
+                    totalSets > 0 -> "$totalSets sets"
+                    totalMinutes > 0 -> "${totalMinutes}m"
+                    else -> "Completed"
                 }
                 add(
                     DayEventItem(
-                        title = w.exercise,
-                        meta = "$baseMeta · ${wBurn} kcal",
+                        title = "Workout Session",
+                        meta = sessionMeta,
                         icon = Icons.Filled.FitnessCenter,
                         tint = vc.orange,
                         module = ModuleName.Train

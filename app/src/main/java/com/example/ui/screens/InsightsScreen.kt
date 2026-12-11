@@ -167,9 +167,15 @@ fun InsightsScreen(
 
     val activities = remember(habits, workouts, wellnessLogs, goals, stepLog, todayKey, vc) {
         buildList {
-            workouts.forEach { w ->
-                val weightPart = if (w.weight > 0.0) " · ${if (w.weight % 1.0 == 0.0) w.weight.toInt() else w.weight} kg" else ""
-                add(ActivityEntry(w.date, "Train", "${w.exercise} (${w.sets}×${w.reps}$weightPart)", Icons.Filled.FitnessCenter, vc.orange))
+            workouts.groupBy { it.date }.forEach { (date, dayLogs) ->
+                val daySets = dayLogs.sumOf { it.sets.coerceAtLeast(0) }
+                val dayMinutes = dayLogs.sumOf { it.durationMinutes.coerceAtLeast(0) }
+                val detail = when {
+                    daySets > 0 -> "Workout Session ($daySets sets)"
+                    dayMinutes > 0 -> "Workout Session (${dayMinutes}m)"
+                    else -> "Workout Session"
+                }
+                add(ActivityEntry(date, "Train", detail, Icons.Filled.FitnessCenter, vc.orange))
             }
             wellnessLogs.forEach { l ->
                 val litersStr = String.format(Locale.US, "%.1fL", l.effectiveWaterLiters)

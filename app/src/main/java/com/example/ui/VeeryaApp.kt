@@ -103,6 +103,7 @@ import com.example.ui.components.TargetCelebrationOverlay
 import com.example.ui.components.rememberActiveDateKey
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.screens.CharyaScreen
+import com.example.ui.screens.FirstLoginWelcomeScreen
 import com.example.ui.screens.GrowScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InsightsScreen
@@ -206,6 +207,37 @@ fun VeeryaApp(
             viewModel.navigateTo(pendingDeepLinkModule)
             onConsumeDeepLink()
         }
+    }
+
+    if (uiState.showFirstLoginWelcome) {
+        FirstLoginWelcomeScreen(
+            initialDisplayName = uiState.userProfile?.displayName.orEmpty(),
+            initialGender = uiState.customization.gender,
+            initialAgeYears = uiState.customization.ageYears,
+            initialHeightCm = uiState.customization.heightCm,
+            initialWeightKg = uiState.customization.bodyWeightKg,
+            initialWeightUnit = uiState.customization.weightUnit,
+            initialPrimaryGoal = uiState.userProfile?.primaryGoal.orEmpty(),
+            initialStepTarget = uiState.stepLog.target,
+            initialWaterTargetLiters = uiState.customization.dailyWaterTargetLiters,
+            profilePhotoPath = uiState.customization.profilePhotoPath,
+            onSelectProfilePhoto = viewModel::setProfilePhotoFromUri,
+            onClearProfilePhoto = viewModel::removeProfilePhoto,
+            onComplete = { displayName, gender, ageYears, heightCm, weightKg, weightUnit, primaryGoal, dailyStepTarget, dailyWaterTargetLiters ->
+                viewModel.completeFirstLoginWelcome(
+                    displayName = displayName,
+                    gender = gender,
+                    ageYears = ageYears,
+                    heightCm = heightCm,
+                    weightKg = weightKg,
+                    weightUnit = weightUnit,
+                    primaryGoal = primaryGoal,
+                    dailyStepTarget = dailyStepTarget,
+                    dailyWaterTargetLiters = dailyWaterTargetLiters
+                )
+            }
+        )
+        return
     }
 
     if (uiState.showTutorialOverlay) {

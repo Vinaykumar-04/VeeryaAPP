@@ -121,6 +121,7 @@ data class VeeryaUiState(
     val aiFoodState: AiFoodState = AiFoodState.Idle,
     val userProfile: UserProfile? = null,
     val userPhoneNumber: String? = null,
+    val showFirstLoginWelcome: Boolean = false,
     val showTutorialOverlay: Boolean = false,
     val statusBanner: String? = null,
     val isLoaded: Boolean = false,
@@ -340,6 +341,11 @@ class VeeryaViewModel(
                 AppIconManager.setAppIconBackground(appContext, loadedIconBackground)
             }
 
+            val needsFirstLoginWelcome = !saved.customization.firstLoginWelcomeCompleted &&
+                !saved.customization.hasBodyMetrics &&
+                saved.workouts.isEmpty() &&
+                saved.foodLogs.isEmpty()
+
             _uiState.update {
                 it.copy(
                     theme = saved.theme,
@@ -364,6 +370,7 @@ class VeeryaViewModel(
                     proState = saved.proState,
                     aacharyaWaitlist = saved.aacharyaWaitlist,
                     aacharyaWaitlistAtEpochMs = saved.aacharyaWaitlistAtEpochMs,
+                    showFirstLoginWelcome = needsFirstLoginWelcome,
                     isLoaded = true
                 )
             }
@@ -395,10 +402,13 @@ class VeeryaViewModel(
                 profileResult.onSuccess { profile ->
                     _uiState.update { state ->
                         val mergedPro = mergeCloudProEntitlement(state.proState, profile)
+                        val shouldShowWelcome = !profile.tutorialCompleted && !state.customization.firstLoginWelcomeCompleted
+                        val shouldKeepWelcome = state.showFirstLoginWelcome && !profile.tutorialCompleted
                         state.copy(
                             userProfile = profile,
                             theme = if (profile.theme in ProfileConstraints.ALLOWED_THEMES) profile.theme else state.theme,
-                            showTutorialOverlay = !profile.tutorialCompleted,
+                            showFirstLoginWelcome = shouldShowWelcome || shouldKeepWelcome,
+                            showTutorialOverlay = false,
                             proState = mergedPro,
                             aacharyaWaitlist = state.aacharyaWaitlist || profile.aacharyaWaitlist,
                             aacharyaWaitlistAtEpochMs = state.aacharyaWaitlistAtEpochMs
@@ -641,6 +651,130 @@ class VeeryaViewModel(
                 )
             }
         }
+    }
+
+    fun completeFirstLoginWelcome(
+        displayName: String,
+        gender: String,
+        ageYears: Int?,
+        heightCm: Double?,
+        weightKg: Double?,
+        weightUnit: String,
+        primaryGoal: String,
+        dailyStepTarget: Int,
+        dailyWaterTargetLiters: Double
+    ) {
+        val currentState = _uiState.value
+        val safeName = ProfileConstraints.sanitizeDisplayName(
+            displayName.ifBlank { currentState.userProfile?.displayName ?: "Warrior" }
+        )
+        val safeGoal = ProfileConstraints.sanitizeGoal(primaryGoal)
+        val safeGender = if (gender in AppCustomization.ALLOWED_GENDERS) gender else ""
+        val safeAge = ageYears?.takeIf { it in 13..100 } ?: 0
+        val safeHeight = heightCm
+            ?.takeIf { it.isFinite() && it in 100.0..250.0 }
+            ?.let { kotlin.math.round(it * 10.0) / 10.0 }
+            ?: 0.0
+        val safeWeight = weightKg
+            ?.takeIf { it.isFinite() && it in WorkoutConstraints.MIN_BODY_WEIGHT_KG..WorkoutConstraints.MAX_BODY_WEIGHT_KG }
+            ?.let { kotlin.math.round(it * 10.0) / 10.0 }
+            ?: currentState.customization.bodyWeightKg
+        val safeWeightUnit = if (weightUnit == "lbs") "lbs" else "kg"
+        val safeStepTarget = dailyStepTarget.coerceIn(
+            ProfileConstraints.MIN_STEP_TARGET,
+            ProfileConstraints.MAX_STEP_TARGET
+        )
+        val safeWaterTarget = (kotlin.math.round(dailyWaterTargetLiters.coerceIn(1.5, 6.0) * 10.0) / 10.0)
+
+        val calibratedNutritionGoal = computeCalibratedNutritionGoal(
+            goal = safeGoal,
+            gender = safeGender,
+            ageYears = safeAge,
+            heightCm = safeHeight,
+            weightKg = safeWeight
+        )
+
+        _uiState.update { state ->
+            val baseProfile = state.userProfile ?: UserProfile(id = activeUserId, uid = activeUserId)
+            val updatedCustomization = state.customization.copy(
+                gender = safeGender,
+                ageYears = safeAge,
+                heightCm = safeHeight,
+                bodyWeightKg = safeWeight,
+                weightUnit = safeWeightUnit,
+                dailyWaterTargetLiters = safeWaterTarget,
+                firstLoginWelcomeCompleted = true
+            ).sanitized()
+            state.copy(
+                userProfile = baseProfile.copy(
+                    displayName = safeName,
+                    primaryGoal = safeGoal,
+                    dailyStepTarget = safeStepTarget.toLong(),
+                    tutorialCompleted = true
+                ),
+                customization = updatedCustomization,
+                stepLog = state.stepLog.copy(target = safeStepTarget),
+                nutritionGoal = calibratedNutritionGoal ?: state.nutritionGoal,
+                showFirstLoginWelcome = false,
+                showTutorialOverlay = false,
+                statusBanner = "Welcome, $safeName!"
+            )
+        }
+        persistCurrent()
+        syncWidgetsAndAlerts()
+
+        if (FirebaseAuth.getInstance().currentUser != null) {
+            viewModelScope.launch {
+                cloudRepository.updateProfileFields(
+                    userId = activeUserId,
+                    displayName = safeName,
+                    primaryGoal = safeGoal,
+                    dailyStepTarget = safeStepTarget,
+                    tutorialCompleted = true
+                )
+            }
+        }
+    }
+
+    private fun computeCalibratedNutritionGoal(
+        goal: String,
+        gender: String,
+        ageYears: Int,
+        heightCm: Double,
+        weightKg: Double
+    ): NutritionGoal? {
+        if (ageYears !in 13..100 || heightCm !in 100.0..250.0) {
+            return presetNutritionGoalFor(goal)
+        }
+        val genderOffset = when (gender) {
+            "Male" -> 5.0
+            "Female" -> -161.0
+            else -> -78.0
+        }
+        val bmr = 10.0 * weightKg + 6.25 * heightCm - 5.0 * ageYears + genderOffset
+        val tdee = bmr * 1.45
+        val targetCalories = when (goal) {
+            "Cut" -> (tdee - 350.0)
+            "Fat Loss" -> (tdee - 450.0)
+            "Bulk" -> (tdee + 300.0)
+            else -> tdee
+        }.roundToInt().coerceIn(1300, 4200)
+        val proteinFactor = when (goal) {
+            "Cut", "Fat Loss" -> 2.1
+            "Bulk" -> 1.9
+            else -> 1.8
+        }
+        val targetProtein = (weightKg * proteinFactor).roundToInt().coerceIn(75, 260)
+        val targetFats = ((targetCalories * 0.27) / 9.0).roundToInt().coerceIn(40, 140)
+        val remainingCalories = (targetCalories - (targetProtein * 4) - (targetFats * 9)).coerceAtLeast(160)
+        val targetCarbs = (remainingCalories / 4.0).roundToInt()
+        return NutritionGoal(
+            plan = goal,
+            targetCalories = targetCalories,
+            targetProtein = targetProtein,
+            targetCarbs = targetCarbs,
+            targetFats = targetFats
+        )
     }
 
     private suspend fun checkForAppUpdate() {
