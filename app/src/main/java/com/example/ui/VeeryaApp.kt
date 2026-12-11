@@ -144,6 +144,7 @@ fun VeeryaApp(
     var showExploreSheet by remember { mutableStateOf(false) }
     var showAacharyaSheet by remember { mutableStateOf(false) }
     var lastOriginLabel by remember { mutableStateOf("Profile") }
+    var hideBottomDock by remember { mutableStateOf(false) }
 
     val showUndoDeleteSnackbar: (String, () -> Unit) -> Unit = { message, onUndo ->
         coroutineScope.launch {
@@ -301,6 +302,9 @@ fun VeeryaApp(
 
     val scrollState = rememberScrollState()
     LaunchedEffect(uiState.activePage, showProfileHub) {
+        if (uiState.activePage != ModuleName.Train || showProfileHub) {
+            hideBottomDock = false
+        }
         scrollState.scrollTo(0)
     }
 
@@ -400,7 +404,7 @@ fun VeeryaApp(
                             .statusBarsPadding()
                             .imePadding()
                             .padding(horizontal = 16.dp)
-                            .padding(top = 12.dp, bottom = 120.dp)
+                            .padding(top = 12.dp, bottom = if (hideBottomDock) 28.dp else 120.dp)
                             .navigationBarsPadding()
                     ) {
                         if (targetKey == "PROFILE_HUB") {
@@ -472,7 +476,11 @@ fun VeeryaApp(
                                     isPro = uiState.isProEffective,
                                     remainingSmartUsesToday = uiState.remainingSmartUsesToday,
                                     dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
-                                    onOpenPaywall = viewModel::openPaywall
+                                    onOpenPaywall = viewModel::openPaywall,
+                                    onHideBottomBarChanged = { hideBottomDock = it },
+                                    onResetScroll = {
+                                        coroutineScope.launch { scrollState.scrollTo(0) }
+                                    }
                                 )
                                 ModuleName.Nutrition -> NutritionScreen(
                                     foodLogs = uiState.foodLogs,
@@ -630,11 +638,13 @@ fun VeeryaApp(
             )
         }
 
-        LumaFloatingPillDock(
-            activeTab = activeTab,
-            onSelectTab = selectTab,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        if (!hideBottomDock) {
+            LumaFloatingPillDock(
+                activeTab = activeTab,
+                onSelectTab = selectTab,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
 
         TargetCelebrationOverlay(
             event = uiState.activeCelebration,

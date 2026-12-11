@@ -34,6 +34,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +104,7 @@ fun TryAndLogExerciseSheet(
     }
 
     var isPlaying by remember { mutableStateOf(true) }
+    var tempoMultiplier by remember { mutableFloatStateOf(1f) }
     var setsCount by remember(activeTitle) {
         mutableIntStateOf(
             autoSets.coerceIn(
@@ -219,61 +221,32 @@ fun TryAndLogExerciseSheet(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
-        // Live Motion Demo + Muscle Silhouette side-by-side
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1.6f)
-                    .height(150.dp)
-            ) {
-                val resolvedSpec = remember(session.guide, selectedVariation) {
-                    ExerciseAnimationSpecs.specFor(session.guide, selectedVariation)
-                }
-                ExerciseMotionCanvas(
-                    spec = resolvedSpec,
-                    isPlaying = isPlaying,
-                    showPhaseBadge = true,
-                    showEquipmentBadge = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(150.dp)
-                )
-                IconButton(
-                    onClick = {
-                        haptics.tap()
-                        isPlaying = !isPlaying
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .minimumInteractiveComponentSize()
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(vc.background.copy(alpha = 0.78f))
-                        .border(BorderStroke(1.dp, vc.border), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause animation" else "Play animation",
-                        tint = vc.foreground,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            MuscleSilhouetteDiagram(
-                primaryMuscles = activePrimary,
-                secondaryMuscles = activeSecondary,
-                showViewLabel = true,
-                modifier = Modifier
-                    .weight(0.9f)
-                    .height(150.dp)
-            )
+        // Interactive 2D Anatomical Form Stage + Playback Controls
+        val resolvedSpec = remember(session.guide, selectedVariation) {
+            ExerciseAnimationSpecs.specFor(session.guide, selectedVariation)
         }
+        Exercise2DAnimation(
+            spec = resolvedSpec,
+            exerciseName = activeTitle,
+            isCustom = session.customTitle != null,
+            isPlaying = isPlaying,
+            tempoMultiplier = tempoMultiplier,
+            compact = false,
+            showPhaseBadge = true,
+            showMuscleBadge = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(186.dp)
+                .testTag("try_sheet_2d_animation")
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Exercise2DPlaybackControls(
+            isPlaying = isPlaying,
+            tempoMultiplier = tempoMultiplier,
+            onTogglePlay = { isPlaying = !isPlaying },
+            onSelectTempo = { tempoMultiplier = it },
+            testTagPrefix = "try_anim"
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
         Text(

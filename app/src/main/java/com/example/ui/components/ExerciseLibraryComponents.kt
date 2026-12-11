@@ -41,17 +41,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.CustomExerciseItem
 import com.example.data.ExerciseAnimationSpec
 import com.example.data.ExerciseAnimationSpecs
@@ -62,9 +67,11 @@ import com.example.data.MuscleGroup
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
 import com.example.data.WorkoutCatalog
+import com.example.data.WorkoutConstraints
 import com.example.data.WorkoutExerciseGuide
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
+import java.util.Locale
 import java.util.UUID
 
 data class HowToDoTarget(
@@ -360,6 +367,8 @@ private data class LibraryListEntry(
     val disciplines: Set<String>,
     val isAdvanced: Boolean,
     val isCustom: Boolean,
+    val animationSpec: ExerciseAnimationSpec,
+    val metValue: Double,
     val guide: WorkoutExerciseGuide,
     val variation: ExerciseVariation,
     val customItem: CustomExerciseItem? = null
@@ -370,6 +379,7 @@ fun ExerciseLibraryTabContent(
     customExercises: List<CustomExerciseItem>,
     todayLoggedExerciseKeys: Set<String>,
     isPro: Boolean,
+    onBack: (() -> Unit)? = null,
     onOpenHowToDo: (HowToDoTarget) -> Unit,
     onQuickMarkDone: (WorkoutExerciseGuide, ExerciseVariation) -> Unit,
     onAddCustomExercise: (CustomExerciseItem) -> Unit,
@@ -378,6 +388,7 @@ fun ExerciseLibraryTabContent(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedDiscipline by remember { mutableStateOf("All") }
@@ -422,6 +433,8 @@ fun ExerciseLibraryTabContent(
                     disciplines = disciplines,
                     isAdvanced = variation.difficulty.equals("Advanced", ignoreCase = true),
                     isCustom = false,
+                    animationSpec = spec,
+                    metValue = ExerciseAnimationSpecs.metFor(spec, variation.fullName, isCustom = false),
                     guide = guide,
                     variation = variation
                 )
@@ -430,6 +443,7 @@ fun ExerciseLibraryTabContent(
         val customItems = customExercises.mapNotNull { item ->
             val guide = ExerciseAnimationSpecs.customToGuide(item)
             val variation = guide.variations.firstOrNull() ?: return@mapNotNull null
+            val customSpec = ExerciseAnimationSpecs.specForCustom(item)
             val discTag = when (item.discipline) {
                 TrainingDiscipline.STRENGTH -> "Strength"
                 TrainingDiscipline.CALISTHENICS -> "Calisthenics"
@@ -445,6 +459,8 @@ fun ExerciseLibraryTabContent(
                 disciplines = setOf("Custom", discTag),
                 isAdvanced = false,
                 isCustom = true,
+                animationSpec = customSpec,
+                metValue = ExerciseAnimationSpecs.metFor(customSpec, item.name, isCustom = true),
                 guide = guide,
                 variation = variation,
                 customItem = item
@@ -481,6 +497,16 @@ fun ExerciseLibraryTabContent(
             .testTag("exercise_library_tab_content"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (onBack != null) {
+            IosLargeTitleHeader(
+                title = "Exercise Library",
+                backLabel = "Train",
+                onBack = {
+                    haptics.tap()
+                    onBack()
+                }
+            )
+        }
         // Compact Search Bar + Pro-Only "+ Custom Exercise" CTA
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -639,153 +665,210 @@ fun ExerciseLibraryTabContent(
         } else {
             LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
                 filteredEntries.forEachIndexed { index, entry ->
-                    val locked = entry.isAdvanced && !isPro
-                    val isDoneToday = TrainingIntelligence.normalizeExerciseKey(entry.title) in todayLoggedExerciseKeys
+                    key(entry.id) {
+                        val locked = entry.isAdvanced && !isPro
+                        val isDoneToday = TrainingIntelligence.normalizeExerciseKey(entry.title) in todayLoggedExerciseKeys
+                        val tickMotion = rememberTactileTickMotion(
+                            checked = isDoneToday,
+                            dimmedAlpha = 0.68f,
+                            label = "library_tick_${entry.id}"
+                        )
+                        val metText = "${String.format(Locale.US, "%.1f", entry.metValue)} MET"
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                haptics.select()
-                                if (locked) {
-                                    onOpenPaywall("Advanced Exercise Library")
-                                } else {
-                                    onOpenHowToDo(
-                                        HowToDoTarget(
-                                            guide = entry.guide,
-                                            initialVariation = entry.variation,
-                                            customExercise = entry.customItem
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = tickMotion.rowScale
+                                    scaleY = tickMotion.rowScale
+                                }
+                                .clickable {
+                                    haptics.select()
+                                    if (locked) {
+                                        onOpenPaywall("Advanced Exercise Library")
+                                    } else {
+                                        onOpenHowToDo(
+                                            HowToDoTarget(
+                                                guide = entry.guide,
+                                                initialVariation = entry.variation,
+                                                customExercise = entry.customItem
+                                            )
                                         )
-                                    )
+                                    }
                                 }
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .testTag("library_item_${entry.id}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = entry.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (locked) vc.muted else vc.foreground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (locked) {
-                                    ProBadgeChip(text = "PRO")
-                                } else if (entry.isCustom) {
-                                    PillBadge(text = "CUSTOM", accentColor = vc.cyan)
-                                }
-                            }
-                            Text(
-                                text = "${entry.equipmentLabel} · ${entry.primaryMuscleLabel} · ${entry.difficulty}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = vc.muted.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("library_item_${entry.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // 48x48dp Compact Live 2D Anatomical Preview Thumbnail
+                            Exercise2DAnimation(
+                                spec = entry.animationSpec,
+                                exerciseName = entry.title,
+                                isCustom = entry.isCustom,
+                                isPlaying = !locked,
+                                tempoMultiplier = 1f,
+                                compact = true,
+                                showPhaseBadge = false,
+                                showMuscleBadge = false,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("library_thumb_${entry.id}")
                             )
-                        }
 
-                        if (entry.customItem != null) {
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    onDeleteCustomExercise(entry.customItem.id)
-                                },
-                                modifier = Modifier.minimumInteractiveComponentSize()
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .graphicsLayer { alpha = tickMotion.contentAlpha },
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = "Delete ${entry.title}",
-                                    tint = vc.muted,
-                                    modifier = Modifier.size(18.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = entry.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (locked) vc.muted else vc.foreground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (locked) {
+                                        ProBadgeChip(text = "PRO")
+                                    } else if (entry.isCustom) {
+                                        PillBadge(text = "CUSTOM", accentColor = vc.cyan)
+                                    }
+                                }
+                                Text(
+                                    text = "${entry.primaryMuscleLabel} · ${entry.equipmentLabel}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = vc.muted.copy(alpha = 0.82f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-
-                        // Subtle "How to do" pill (48dp touch target)
-                        Surface(
-                            onClick = {
-                                haptics.select()
-                                if (locked) {
-                                    onOpenPaywall("Advanced Exercise Library")
-                                } else {
-                                    onOpenHowToDo(
-                                        HowToDoTarget(
-                                            guide = entry.guide,
-                                            initialVariation = entry.variation,
-                                            customExercise = entry.customItem
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(AnatomicalCrimson.copy(alpha = 0.14f))
+                                            .border(BorderStroke(1.dp, AnatomicalCrimson.copy(alpha = 0.45f)), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = metText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFFF4D58)
                                         )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(AnatomicalCardSurface)
+                                            .border(BorderStroke(1.dp, AnatomicalCardBorder), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "Max ${WorkoutConstraints.MAX_SETS_PER_EXERCISE} sets",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFD4D4D8)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (entry.customItem != null) {
+                                IconButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        onDeleteCustomExercise(entry.customItem.id)
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Delete ${entry.title}",
+                                        tint = vc.muted,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            color = vc.surfaceField,
-                            border = BorderStroke(1.dp, vc.border),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("library_howto_${entry.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (locked) Icons.Filled.Lock else Icons.Filled.Info,
-                                    contentDescription = "How to do ${entry.title}",
-                                    tint = if (locked) vc.amber else vc.muted,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (locked) "Pro" else "How",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (locked) vc.amber else vc.foreground
-                                )
                             }
-                        }
 
-                        // Quick Done circle (48dp touch target)
-                        Surface(
-                            onClick = {
-                                if (locked) {
-                                    haptics.tap()
-                                    onOpenPaywall("Advanced Exercise Library")
-                                } else if (!isDoneToday) {
-                                    haptics.success()
-                                    onQuickMarkDone(entry.guide, entry.variation)
-                                } else {
-                                    haptics.tap()
+                            // Quick Done circle with Tactile Tick Animation (48dp touch target)
+                            if (locked) {
+                                Surface(
+                                    onClick = {
+                                        haptics.tap()
+                                        onOpenPaywall("Advanced Exercise Library")
+                                    },
+                                    shape = CircleShape,
+                                    color = vc.accentSoft,
+                                    border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(38.dp)
+                                        .testTag("library_done_${entry.id}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Lock,
+                                            contentDescription = "Unlock ${entry.title}",
+                                            tint = vc.amber,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 }
-                            },
-                            shape = CircleShape,
-                            color = if (isDoneToday) vc.green else vc.accentSoft,
-                            border = BorderStroke(1.dp, if (isDoneToday) vc.green else vc.accent.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(38.dp)
-                                .testTag("library_done_${entry.id}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (locked) Icons.Filled.Lock else Icons.Filled.Check,
+                            } else {
+                                TactileTickBadge(
+                                    checked = isDoneToday,
+                                    motion = tickMotion,
+                                    checkedContainerColor = vc.green,
+                                    uncheckedContainerColor = vc.accentSoft,
+                                    checkedBorderColor = vc.green,
+                                    uncheckedBorderColor = vc.accent.copy(alpha = 0.45f),
+                                    checkedIconTint = vc.onAccent,
+                                    showCheckWhenUnchecked = true,
+                                    uncheckedIconTint = vc.accent,
+                                    badgeSize = 36.dp,
+                                    haloContainerSize = 46.dp,
+                                    iconSize = 17.dp,
+                                    borderWidth = 1.dp,
                                     contentDescription = if (isDoneToday) "${entry.title} logged" else "Log ${entry.title}",
-                                    tint = if (isDoneToday) vc.onAccent else if (locked) vc.amber else vc.accent,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            if (!isDoneToday) {
+                                                triggerTactileTickHaptic(
+                                                    haptics = haptics,
+                                                    platformHaptics = platformHaptics,
+                                                    nowChecked = true
+                                                )
+                                                onQuickMarkDone(entry.guide, entry.variation)
+                                            } else {
+                                                triggerTactileTickHaptic(
+                                                    haptics = haptics,
+                                                    platformHaptics = platformHaptics,
+                                                    nowChecked = false
+                                                )
+                                            }
+                                        }
+                                        .testTag("library_done_${entry.id}")
                                 )
                             }
                         }
-                    }
 
-                    if (index < filteredEntries.lastIndex) {
-                        IosHairlineDivider(insetStart = 16.dp)
+                        if (index < filteredEntries.lastIndex) {
+                            IosHairlineDivider(insetStart = 72.dp)
+                        }
                     }
                 }
             }

@@ -14,6 +14,22 @@ enum class ExerciseEquipmentType(val label: String) {
     STEP_BOX("Step Box")
 }
 
+enum class MovementArchetype(val id: String, val label: String) {
+    HORIZONTAL_PRESS("horizontal_press", "Horizontal Press"),
+    INCLINE_PRESS("incline_press", "Incline Press"),
+    VERTICAL_PRESS("vertical_press", "Vertical Press"),
+    SQUAT("squat", "Squat"),
+    HINGE("hinge", "Hip Hinge"),
+    VERTICAL_PULL("vertical_pull", "Vertical Pull"),
+    HORIZONTAL_ROW("horizontal_row", "Horizontal Row"),
+    ARM_CURL("arm_curl", "Arm Curl"),
+    TRICEP_EXTENSION("tricep_extension", "Tricep Extension"),
+    LATERAL_RAISE("lateral_raise", "Lateral Raise"),
+    CORE_FLEXION("core_flexion", "Core Flexion"),
+    CARDIO_STRIDE("cardio_stride", "Cardio Stride"),
+    CUSTOM_MUSCLE_PULSE("custom_muscle_pulse", "Target Muscle Focus")
+}
+
 enum class LimbTrajectory {
     BENCH_PRESS,
     INCLINE_BENCH_PRESS,
@@ -1018,6 +1034,123 @@ object ExerciseAnimationSpecs {
             "glute" in norm -> MuscleGroup.GLUTES
             "calf" in norm || "calves" in norm -> MuscleGroup.CALVES
             else -> MuscleGroup.CHEST
+        }
+    }
+
+    /**
+     * Resolves every catalog exercise, variation, cardio activity, or custom user exercise
+     * to its dedicated 2D anatomical movement archetype.
+     */
+    fun archetypeFor(
+        spec: ExerciseAnimationSpec,
+        isCustom: Boolean = false,
+        exerciseName: String = ""
+    ): MovementArchetype {
+        val norm = exerciseName.trim().lowercase()
+        val isCardioName = listOf(
+            "sprint", "run", "jog", "cardio", "hiit", "burpee", "jump",
+            "cycle", "bike", "swim", "rope", "stride", "stair", "treadmill"
+        ).any { it in norm }
+        if (isCardioName) return MovementArchetype.CARDIO_STRIDE
+
+        if (isCustom) {
+            return when {
+                "incline" in norm && ("press" in norm || "bench" in norm) -> MovementArchetype.INCLINE_PRESS
+                "bench" in norm || "push-up" in norm || "pushup" in norm || "fly" in norm -> MovementArchetype.HORIZONTAL_PRESS
+                "overhead" in norm || "shoulder press" in norm || "military" in norm || "pike" in norm -> MovementArchetype.VERTICAL_PRESS
+                "squat" in norm || "lunge" in norm || "step" in norm -> MovementArchetype.SQUAT
+                "deadlift" in norm || "rdl" in norm || "hinge" in norm || "thrust" in norm -> MovementArchetype.HINGE
+                "pull-up" in norm || "pullup" in norm || "chin" in norm || "pulldown" in norm -> MovementArchetype.VERTICAL_PULL
+                "row" in norm || "face pull" in norm -> MovementArchetype.HORIZONTAL_ROW
+                "curl" in norm && "leg" !in norm && "nordic" !in norm -> MovementArchetype.ARM_CURL
+                "tricep" in norm || "pushdown" in norm || "skull" in norm || "dip" in norm -> MovementArchetype.TRICEP_EXTENSION
+                "lateral" in norm -> MovementArchetype.LATERAL_RAISE
+                "crunch" in norm || "plank" in norm || "leg raise" in norm || "ab" in norm -> MovementArchetype.CORE_FLEXION
+                else -> MovementArchetype.CUSTOM_MUSCLE_PULSE
+            }
+        }
+
+        return when (spec.limbTrajectory) {
+            LimbTrajectory.BENCH_PRESS,
+            LimbTrajectory.FLOOR_PRESS,
+            LimbTrajectory.CABLE_FLY,
+            LimbTrajectory.PUSH_UP -> MovementArchetype.HORIZONTAL_PRESS
+
+            LimbTrajectory.INCLINE_BENCH_PRESS -> MovementArchetype.INCLINE_PRESS
+
+            LimbTrajectory.OVERHEAD_PRESS,
+            LimbTrajectory.PIKE_PRESS,
+            LimbTrajectory.LANDMINE_PRESS -> MovementArchetype.VERTICAL_PRESS
+
+            LimbTrajectory.SQUAT,
+            LimbTrajectory.GOBLET_SQUAT,
+            LimbTrajectory.SPLIT_LUNGE,
+            LimbTrajectory.STEP_UP,
+            LimbTrajectory.CALF_RAISE -> MovementArchetype.SQUAT
+
+            LimbTrajectory.DEADLIFT,
+            LimbTrajectory.HIP_THRUST,
+            LimbTrajectory.NORDIC_CURL,
+            LimbTrajectory.LYING_LEG_CURL -> MovementArchetype.HINGE
+
+            LimbTrajectory.PULL_UP,
+            LimbTrajectory.LAT_PULLDOWN,
+            LimbTrajectory.STRAIGHT_ARM_PULLDOWN -> MovementArchetype.VERTICAL_PULL
+
+            LimbTrajectory.BENT_OVER_ROW,
+            LimbTrajectory.SINGLE_ARM_DB_ROW,
+            LimbTrajectory.SEATED_CABLE_ROW,
+            LimbTrajectory.CHEST_SUPPORTED_ROW,
+            LimbTrajectory.INVERTED_ROW,
+            LimbTrajectory.REAR_DELT_FLY,
+            LimbTrajectory.FACE_PULL -> MovementArchetype.HORIZONTAL_ROW
+
+            LimbTrajectory.STANDING_CURL,
+            LimbTrajectory.INCLINE_CURL -> MovementArchetype.ARM_CURL
+
+            LimbTrajectory.ROPE_PUSHDOWN,
+            LimbTrajectory.OVERHEAD_TRICEP_EXT,
+            LimbTrajectory.SKULL_CRUSHER,
+            LimbTrajectory.BODYWEIGHT_TRICEP_EXT,
+            LimbTrajectory.PARALLEL_DIP,
+            LimbTrajectory.BENCH_DIP -> MovementArchetype.TRICEP_EXTENSION
+
+            LimbTrajectory.LATERAL_RAISE -> MovementArchetype.LATERAL_RAISE
+
+            LimbTrajectory.PLANK_HOLD,
+            LimbTrajectory.HOLLOW_HOLD,
+            LimbTrajectory.L_SIT_HOLD,
+            LimbTrajectory.SIDE_PLANK,
+            LimbTrajectory.HANGING_LEG_RAISE,
+            LimbTrajectory.DRAGON_FLAG,
+            LimbTrajectory.CABLE_CRUNCH,
+            LimbTrajectory.AB_WHEEL_ROLLOUT -> MovementArchetype.CORE_FLEXION
+        }
+    }
+
+    /**
+     * Accurate exercise-level MET burn multiplier for Exercise Library badges and Detail telemetry.
+     */
+    fun metFor(
+        spec: ExerciseAnimationSpec,
+        exerciseName: String = "",
+        isCustom: Boolean = false
+    ): Double {
+        val archetype = archetypeFor(spec, isCustom = isCustom, exerciseName = exerciseName)
+        return when (archetype) {
+            MovementArchetype.CARDIO_STRIDE -> 8.5
+            MovementArchetype.SQUAT -> if (spec.limbTrajectory == LimbTrajectory.CALF_RAISE) 4.2 else 6.0
+            MovementArchetype.HINGE -> if (spec.limbTrajectory == LimbTrajectory.DEADLIFT) 6.2 else 5.5
+            MovementArchetype.VERTICAL_PULL -> if (spec.limbTrajectory == LimbTrajectory.PULL_UP) 6.0 else 5.0
+            MovementArchetype.HORIZONTAL_PRESS -> if (spec.limbTrajectory == LimbTrajectory.CABLE_FLY) 4.5 else 5.5
+            MovementArchetype.INCLINE_PRESS -> 5.5
+            MovementArchetype.VERTICAL_PRESS -> 5.5
+            MovementArchetype.HORIZONTAL_ROW -> if (spec.limbTrajectory == LimbTrajectory.BENT_OVER_ROW) 5.8 else 5.0
+            MovementArchetype.TRICEP_EXTENSION -> if (spec.limbTrajectory == LimbTrajectory.PARALLEL_DIP) 5.8 else 4.2
+            MovementArchetype.ARM_CURL -> 4.2
+            MovementArchetype.LATERAL_RAISE -> 4.0
+            MovementArchetype.CORE_FLEXION -> 4.8
+            MovementArchetype.CUSTOM_MUSCLE_PULSE -> 6.0
         }
     }
 }

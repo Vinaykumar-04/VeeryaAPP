@@ -45,6 +45,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,9 +83,8 @@ import com.example.data.WorkoutLog
 import com.example.ui.components.ActiveTrySession
 import com.example.ui.components.BodyWeightEditorSheet
 import com.example.ui.components.CustomWorkoutActivitySheet
+import com.example.ui.components.ExerciseDetailScreen
 import com.example.ui.components.ExerciseLibraryTabContent
-import com.example.ui.components.ExerciseMotionCanvas
-import com.example.ui.components.HowToDoExerciseSheet
 import com.example.ui.components.HowToDoTarget
 import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.IosHairlineDivider
@@ -153,7 +153,9 @@ fun TrainScreen(
     isPro: Boolean = false,
     remainingSmartUsesToday: Int = 3,
     dailySmartAllowanceToday: Int = 3,
-    onOpenPaywall: (String?) -> Unit = {}
+    onOpenPaywall: (String?) -> Unit = {},
+    onHideBottomBarChanged: (Boolean) -> Unit = {},
+    onResetScroll: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -243,7 +245,24 @@ fun TrainScreen(
     var activeTrySession by remember { mutableStateOf<ActiveTrySession?>(null) }
     var howToDoTarget by remember { mutableStateOf<HowToDoTarget?>(null) }
 
-    BackHandler(enabled = showWorkoutHistory) {
+    val hideBottomBar = selectedTrainTab == 1 || howToDoTarget != null || showWorkoutHistory || showOnboardingWizard
+    LaunchedEffect(hideBottomBar) {
+        onHideBottomBarChanged(hideBottomBar)
+    }
+    LaunchedEffect(selectedTrainTab, howToDoTarget, showWorkoutHistory) {
+        onResetScroll()
+    }
+    DisposableEffect(Unit) {
+        onDispose { onHideBottomBarChanged(false) }
+    }
+
+    BackHandler(enabled = howToDoTarget != null) {
+        howToDoTarget = null
+    }
+    BackHandler(enabled = selectedTrainTab == 1 && howToDoTarget == null) {
+        selectedTrainTab = 0
+    }
+    BackHandler(enabled = showWorkoutHistory && howToDoTarget == null) {
         showWorkoutHistory = false
     }
 
@@ -309,7 +328,30 @@ fun TrainScreen(
 
     val isGenerating = aiWorkoutState is AiWorkoutState.Loading
 
-    if (showWorkoutHistory) {
+    if (howToDoTarget != null) {
+        val detailTarget = howToDoTarget!!
+        ExerciseDetailScreen(
+            target = detailTarget,
+            bodyWeightKg = bodyWeightKg,
+            isPro = isPro,
+            backLabel = if (selectedTrainTab == 1) "Library" else "Train",
+            onBack = { howToDoTarget = null },
+            onOpenPaywall = onOpenPaywall,
+            onSwapSplitExercise = onSwapSplitExercise,
+            onStartAndLog = { guide, variation, chosenSets ->
+                howToDoTarget = null
+                activeTrySession = ActiveTrySession(
+                    guide = guide,
+                    initialVariation = variation,
+                    initialSets = chosenSets.coerceIn(
+                        WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                        WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                    ),
+                    discipline = activeDiscipline
+                )
+            }
+        )
+    } else if (showWorkoutHistory) {
         WorkoutHistoryDrillDownContent(
             sessions = workoutSessions,
             weightUnit = weightUnit,
@@ -329,6 +371,31 @@ fun TrainScreen(
                 )
             },
             onDeleteWorkout = onDeleteWorkout
+        )
+    } else if (selectedTrainTab == 1) {
+        ExerciseLibraryTabContent(
+            customExercises = customExercises,
+            todayLoggedExerciseKeys = todayLoggedExerciseKeys,
+            isPro = isPro,
+            onBack = { selectedTrainTab = 0 },
+            onOpenHowToDo = { target -> howToDoTarget = target },
+            onQuickMarkDone = { guide, variation ->
+                val key = TrainingIntelligence.normalizeExerciseKey(variation.fullName)
+                val prior = recordIndex[key]
+                val beatPr = onAddWorkout(
+                    variation.fullName,
+                    prior?.lastSets ?: guide.defaultSets,
+                    prior?.lastReps ?: guide.defaultReps,
+                    prior?.lastWeightKg ?: guide.defaultWeightKg,
+                    activeDiscipline,
+                    prior?.lastHoldSeconds?.takeIf { it > 0 } ?: variation.defaultHoldSeconds,
+                    false
+                )
+                if (beatPr) haptics.milestone() else haptics.success()
+            },
+            onAddCustomExercise = onAddCustomExercise,
+            onDeleteCustomExercise = onDeleteCustomExercise,
+            onOpenPaywall = onOpenPaywall
         )
     } else {
     Column(
@@ -421,31 +488,6 @@ fun TrainScreen(
             testTagPrefix = "train_top_tab"
         )
 
-        if (selectedTrainTab == 1) {
-            ExerciseLibraryTabContent(
-                customExercises = customExercises,
-                todayLoggedExerciseKeys = todayLoggedExerciseKeys,
-                isPro = isPro,
-                onOpenHowToDo = { target -> howToDoTarget = target },
-                onQuickMarkDone = { guide, variation ->
-                    val key = TrainingIntelligence.normalizeExerciseKey(variation.fullName)
-                    val prior = recordIndex[key]
-                    val beatPr = onAddWorkout(
-                        variation.fullName,
-                        prior?.lastSets ?: guide.defaultSets,
-                        prior?.lastReps ?: guide.defaultReps,
-                        prior?.lastWeightKg ?: guide.defaultWeightKg,
-                        activeDiscipline,
-                        prior?.lastHoldSeconds?.takeIf { it > 0 } ?: variation.defaultHoldSeconds,
-                        false
-                    )
-                    if (beatPr) haptics.milestone() else haptics.success()
-                },
-                onAddCustomExercise = onAddCustomExercise,
-                onDeleteCustomExercise = onDeleteCustomExercise,
-                onOpenPaywall = onOpenPaywall
-            )
-        } else {
         // QUICK ACTION BAR: "+ Add Custom Workout" & Editable Body Weight chip
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1282,27 +1324,7 @@ fun TrainScreen(
                 onClick = { showWorkoutHistory = true }
             )
         }
-        }
     }
-    }
-
-    // HOW TO DO MODAL SHEET (Live Equipment Animation + 3 Cues + 1 Mistake + Variation Swaps)
-    howToDoTarget?.let { target ->
-        HowToDoExerciseSheet(
-            target = target,
-            isPro = isPro,
-            onDismiss = { howToDoTarget = null },
-            onOpenPaywall = onOpenPaywall,
-            onSwapSplitExercise = onSwapSplitExercise,
-            onStartAndLog = { guide, variation ->
-                howToDoTarget = null
-                activeTrySession = ActiveTrySession(
-                    guide = guide,
-                    initialVariation = variation,
-                    discipline = activeDiscipline
-                )
-            }
-        )
     }
 
     // GUIDED TRY & LOG SHEET WITH PR AUTO-FILL
