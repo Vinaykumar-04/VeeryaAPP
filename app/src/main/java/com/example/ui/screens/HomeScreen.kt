@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -94,6 +95,7 @@ import com.example.data.NutritionGoal
 import com.example.data.StepLog
 import com.example.data.TodoTask
 import com.example.data.TrainingIntelligence
+import com.example.data.TrainingProfile
 import com.example.data.WellnessLog
 import com.example.data.WorkoutLog
 import com.example.firebase.UserProfile
@@ -101,9 +103,15 @@ import com.example.ui.components.AppUpdateBannerCard
 import com.example.ui.components.ChecklistCard
 import com.example.ui.components.CollapsingWelcomeHero
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.HomeCharyaMiniHeatmapCard
+import com.example.ui.components.HomeDailyRingsCard
+import com.example.ui.components.HomeDatePillsRow
+import com.example.ui.components.HomeHydrationReadinessStrip
 import com.example.ui.components.HomeTimeWindowBadge
 import com.example.ui.components.HomeUtilityTopBar
+import com.example.ui.components.HomeWorkoutSpotlightCard
 import com.example.ui.components.InteractiveWeekCalendarPager
+import com.example.ui.components.buildTodayFirstDatePills
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconTile
 import com.example.ui.components.LinearAccentProgress
@@ -189,7 +197,10 @@ fun HomeScreen(
     onDownloadUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
     tapasyaUnlocked: Boolean = false,
-    onUnlockTapasyaMode: () -> Boolean = { false }
+    onUnlockTapasyaMode: () -> Boolean = { false },
+    trainingProfile: TrainingProfile = TrainingProfile(),
+    onToggleHabit: (String) -> Unit = {},
+    onLogWaterPour: (Double) -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -205,6 +216,7 @@ fun HomeScreen(
     val todayDayJs = remember(dayEpoch) { DateUtils.dayOfWeekJs(todayCal) }
 
     var selectedDateKey by remember { mutableStateOf(todayKey) }
+    var calendarExpanded by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -290,7 +302,50 @@ fun HomeScreen(
     val fatsTarget = nutritionGoal?.targetFats ?: 65
 
     val latestWellness = wellnessLogs.firstOrNull()
+    val todayWellness = remember(wellnessLogs, todayKey) {
+        wellnessLogs.firstOrNull { it.date == todayKey }
+    }
     val completedGoals = goals.count { it.completed }
+
+    // Derived live Command Deck metrics
+    val activeDateKeys = remember(habits, workouts, foodLogs, wellnessLogs, stepLog) {
+        buildSet {
+            habits.forEach { addAll(it.completions) }
+            workouts.forEach { add(it.date) }
+            foodLogs.forEach { add(it.date) }
+            wellnessLogs.forEach { add(it.date) }
+            if (stepLog.steps > 0) add(stepLog.date)
+        }
+    }
+    val datePills = remember(todayCal, todayKey, activeDateKeys) {
+        buildTodayFirstDatePills(
+            todayCal = todayCal,
+            todayKey = todayKey,
+            activeDateKeys = activeDateKeys,
+            count = 14
+        )
+    }
+    val todayWorkoutSets = remember(workouts, todayKey) {
+        workouts.filter { it.date == todayKey }.sumOf { it.sets.coerceAtLeast(1) }
+    }
+    val plannedDailySets = remember(trainingProfile) {
+        val split = trainingProfile.weeklySplit
+        if (split.isEmpty()) 12
+        else {
+            val day = split[trainingProfile.lastCompletedSplitDay % split.size]
+            day.exercises.sumOf { it.sets }.coerceAtLeast(6)
+        }
+    }
+    val trainRingProgress = (todayWorkoutSets.toFloat() / plannedDailySets.toFloat()).coerceIn(0f, 1f)
+    val charyaRingProgress = if (todayHabits.isNotEmpty()) {
+        (habitsDoneToday.toFloat() / todayHabits.size.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val fuelRingProgress = (todaysCalories.toFloat() / calorieTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val charyaTopStreakDays = remember(habits, todayCal) {
+        habits.filter { !it.schedule.isWeekly }.maxOfOrNull { DomainLogic.getDailyStreak(it, todayCal) } ?: 0
+    }
+    val currentWaterLiters = todayWellness?.effectiveWaterLiters ?: 0.0
+    val waterTargetLiters = todayWellness?.effectiveWaterTargetLiters ?: 3.0
 
     // 7-day smooth trend points
     val (trendValues, trendLabels) = remember(habits, workouts, foodLogs, wellnessLogs, stepLog, todayCal) {
@@ -470,8 +525,8 @@ fun HomeScreen(
     val listState = rememberLazyListState()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Fixed-height editorial hero canvas (~62% of viewport) — NEVER resized mid-scroll to guarantee zero jitter.
-        val heroHeightDp = (maxHeight * 0.62f).coerceIn(310.dp, 540.dp)
+        // Compact fixed-height hero header (~25% of viewport) so Today-first Date Pills and Daily Rings sit immediately above the fold.
+        val heroHeightDp = (maxHeight * 0.25f).coerceIn(176.dp, 214.dp)
         val heroHeightPx = remember(heroHeightDp, density) {
             with(density) { heroHeightDp.toPx() }.coerceAtLeast(1f)
         }
@@ -499,7 +554,7 @@ fun HomeScreen(
                 scrollOffsetPxProvider = { heroScrollOffsetPx },
                 collapseProgressProvider = { collapseProgress },
                 profilePhotoPath = profilePhotoPath,
-                topInsetDp = 60.dp,
+                topInsetDp = 56.dp,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
@@ -521,7 +576,7 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height((heroHeightDp - 12.dp).coerceAtLeast(240.dp))
+                            .height((heroHeightDp - 10.dp).coerceAtLeast(156.dp))
                     ) {
                         if (timeWindowBadge != null) {
                             TimeWindowEasterEggPill(
@@ -533,7 +588,7 @@ fun HomeScreen(
                                 },
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
-                                    .padding(horizontal = 6.dp, vertical = 40.dp)
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
                                     .graphicsLayer {
                                         alpha = (1f - collapseProgress * 1.45f).coerceIn(0f, 1f)
                                     }
@@ -552,136 +607,225 @@ fun HomeScreen(
                     }
                 }
 
+                // 0. TODAY-FIRST DATE PILLS STRIP (Today is ALWAYS index 0 on the left)
+                item(key = "home_date_pills") {
+                    HomeDatePillsRow(
+                        items = datePills,
+                        selectedDateKey = selectedDateKey,
+                        onSelectDate = { selectedDateKey = it }
+                    )
+                }
+
+                // 1. SELECTED DAY QUICK ADD (with minimized Calendar toggle button)
                 item(key = "home_calendar_and_events") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        InteractiveWeekCalendarPager(
-                selectedDateKey = selectedDateKey,
-                todayKey = todayKey,
-                monthLabelForWeekOffset = monthLabelForWeekOffset,
-                daysForWeekOffset = daysForWeekOffset,
-                onSelectDate = { selectedDateKey = it }
-            )
-
-            LumaBentoCard(
-                cornerRadius = 22.dp,
-                contentPadding = PaddingValues(14.dp),
-                modifier = Modifier.testTag("home_calendar_events_card")
-            ) {
-                AnimatedContent(
-                    targetState = selectedDateKey,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "calendar_day_events"
-                ) { _ ->
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        EditorialSectionHeader(
-                            title = selectedDateLabel,
-                            kicker = "DAILY TIMELINE",
-                            accentColor = vc.accent,
-                            trailingContent = {
-                                PillBadge(
-                                    text = "${selectedDateEvents.size}",
-                                    accentColor = if (selectedDateEvents.isNotEmpty()) vc.accent else vc.muted
-                                )
-                            }
-                        )
-
-                        if (selectedDateEvents.isEmpty()) {
-                            Text(
-                                text = "Nothing logged",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = vc.muted
-                            )
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                selectedDateEvents.take(5).forEach { ev ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(vc.surfaceElevated)
-                                            .clickable {
-                                                haptics.tap()
-                                                onNavigate(ev.module)
+                        LumaBentoCard(
+                            cornerRadius = 22.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            modifier = Modifier.testTag("home_calendar_events_card")
+                        ) {
+                            AnimatedContent(
+                                targetState = selectedDateKey,
+                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                label = "calendar_day_events"
+                            ) { _ ->
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    EditorialSectionHeader(
+                                        title = selectedDateLabel,
+                                        kicker = "QUICK ADD",
+                                        accentColor = vc.accent,
+                                        trailingContent = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Surface(
+                                                    onClick = {
+                                                        haptics.tap()
+                                                        calendarExpanded = !calendarExpanded
+                                                    },
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = if (calendarExpanded) vc.accentSoft else vc.surfaceElevated,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (calendarExpanded) vc.accent.copy(alpha = 0.55f) else vc.border
+                                                    ),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 34.dp)
+                                                        .testTag("home_calendar_toggle_button")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.DateRange,
+                                                            contentDescription = "Calendar",
+                                                            tint = if (calendarExpanded) vc.accent else vc.muted,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Text(
+                                                            text = "${selectedDateEvents.size}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (calendarExpanded) vc.accent else vc.foreground,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    }
+                                                }
                                             }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        }
+                                    )
+
+                                    // Compact one-tap quick-add pills right up front
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        IosIconTile(
-                                            icon = ev.icon,
-                                            backgroundColor = ev.tint,
-                                            size = 30.dp,
-                                            iconSize = 15.dp
+                                        CalendarQuickChip(
+                                            label = "Train",
+                                            icon = Icons.Filled.FitnessCenter,
+                                            onClick = {
+                                                haptics.tap()
+                                                onNavigate(ModuleName.Train)
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("calendar_quick_train")
                                         )
-                                        Text(
-                                            text = ev.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = vc.foreground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                                        CalendarQuickChip(
+                                            label = "Meal",
+                                            icon = Icons.Filled.Restaurant,
+                                            onClick = {
+                                                haptics.tap()
+                                                onNavigate(ModuleName.Nutrition)
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("calendar_quick_meal")
                                         )
-                                        Text(
-                                            text = ev.meta,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = vc.muted
+                                        CalendarQuickChip(
+                                            label = "Steps",
+                                            icon = Icons.AutoMirrored.Filled.DirectionsWalk,
+                                            onClick = {
+                                                haptics.tap()
+                                                onNavigate(ModuleName.Steps)
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("calendar_quick_steps")
                                         )
+                                    }
+
+                                    if (selectedDateEvents.isNotEmpty()) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            selectedDateEvents.take(4).forEach { ev ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(vc.surfaceElevated)
+                                                        .clickable {
+                                                            haptics.tap()
+                                                            onNavigate(ev.module)
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    IosIconTile(
+                                                        icon = ev.icon,
+                                                        backgroundColor = ev.tint,
+                                                        size = 28.dp,
+                                                        iconSize = 14.dp
+                                                    )
+                                                    Text(
+                                                        text = ev.title,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = vc.foreground,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = ev.meta,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = vc.muted
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        // Compact one-tap event quick-log pills
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CalendarQuickChip(
-                                label = "Train",
-                                icon = Icons.Filled.FitnessCenter,
-                                onClick = {
-                                    haptics.tap()
-                                    onNavigate(ModuleName.Train)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("calendar_quick_train")
-                            )
-                            CalendarQuickChip(
-                                label = "Meal",
-                                icon = Icons.Filled.Restaurant,
-                                onClick = {
-                                    haptics.tap()
-                                    onNavigate(ModuleName.Nutrition)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("calendar_quick_meal")
-                            )
-                            CalendarQuickChip(
-                                label = "Steps",
-                                icon = Icons.AutoMirrored.Filled.DirectionsWalk,
-                                onClick = {
-                                    haptics.tap()
-                                    onNavigate(ModuleName.Steps)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("calendar_quick_steps")
+                        AnimatedVisibility(visible = calendarExpanded) {
+                            InteractiveWeekCalendarPager(
+                                selectedDateKey = selectedDateKey,
+                                todayKey = todayKey,
+                                monthLabelForWeekOffset = monthLabelForWeekOffset,
+                                daysForWeekOffset = daysForWeekOffset,
+                                onSelectDate = { selectedDateKey = it }
                             )
                         }
                     }
                 }
-            }
-        }
+
+                // 2. LIVE 4-PILLAR DAILY RINGS (Charya · Train · Fuel · Steps)
+                item(key = "home_daily_rings") {
+                    HomeDailyRingsCard(
+                        charyaProgress = charyaRingProgress,
+                        charyaLabel = "${habitsDoneToday}/${todayHabits.size}",
+                        trainProgress = trainRingProgress,
+                        trainLabel = "$todayWorkoutSets sets",
+                        fuelProgress = fuelRingProgress,
+                        fuelLabel = "${numberFmt.format(todaysCalories)} kcal",
+                        stepsProgress = stepFraction,
+                        stepsLabel = numberFmt.format(stepLog.steps),
+                        onNavigate = onNavigate
+                    )
                 }
 
-                // 2.5 PERSONAL CHECKLIST (2h Recurring Reminders + XP Rewards)
+                // 3. CHARYA MOMENTUM MINI-HEATMAP & 1-TAP HABIT PILLS
+                item(key = "home_charya_mini_heatmap") {
+                    HomeCharyaMiniHeatmapCard(
+                        habits = habits,
+                        todayCal = todayCal,
+                        todayKey = todayKey,
+                        streakDays = charyaTopStreakDays,
+                        onToggleHabit = onToggleHabit,
+                        onOpenCharya = { onNavigate(ModuleName.Charya) }
+                    )
+                }
+
+                // 4. TODAY'S WORKOUT SPOTLIGHT
+                item(key = "home_workout_spotlight") {
+                    HomeWorkoutSpotlightCard(
+                        trainingProfile = trainingProfile,
+                        todayWorkoutSets = todayWorkoutSets,
+                        onOpenTrain = { onNavigate(ModuleName.Train) }
+                    )
+                }
+
+                // 5. QUICK HYDRATION & READINESS STRIP
+                item(key = "home_hydration_readiness") {
+                    HomeHydrationReadinessStrip(
+                        currentWaterLiters = currentWaterLiters,
+                        waterTargetLiters = waterTargetLiters,
+                        readinessScore = readinessScore,
+                        sleepHours = todayWellness?.sleepHours ?: latestWellness?.sleepHours,
+                        onLogWaterPour = onLogWaterPour,
+                        onOpenWellness = { onNavigate(ModuleName.Wellness) }
+                    )
+                }
+
+                // 6. TODAY'S CHECKLIST (Quick + Add tasks)
                 item(key = "home_checklist_card") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         EditorialSectionHeader(
                             title = "Checklist",
-                            kicker = "DAILY ORDERS",
+                            kicker = "TODAY",
                             accentColor = vc.accent,
                             trailing = "${todoTasks.count { it.completed }}/${todoTasks.size}"
                         )
@@ -697,15 +841,15 @@ fun HomeScreen(
                     }
                 }
 
-                // 3. USER-ORDERED HOME BENTO CARDS (Readiness, Step Curve, Fuel, Recovery, Rituals)
+                // 3. USER-ORDERED HOME BENTO CARDS
                 item(key = "home_ordered_bento_section") {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         EditorialSectionHeader(
-                            title = "Readiness & Pulse",
-                            kicker = "LIVE TELEMETRY",
+                            title = "Pulse",
+                            kicker = "LIVE",
                             accentColor = vc.accent,
                             trailing = "$readinessScore%"
                         )

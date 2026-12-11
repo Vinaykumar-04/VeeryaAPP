@@ -399,7 +399,7 @@ fun ExerciseLibraryTabContent(
         listOf("All", "Hypertrophy", "Strength", "Calisthenics", "Custom")
     }
     val muscleFilters = remember {
-        listOf("All", "Chest", "Back", "Shoulders", "Legs", "Arms", "Core")
+        listOf("All", "Chest", "Back", "Shoulders", "Arms", "Legs", "Core")
     }
 
     val allEntries = remember(customExercises) {
@@ -607,37 +607,12 @@ fun ExerciseLibraryTabContent(
             }
         }
 
-        // Muscle Filter Chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            muscleFilters.forEach { muscle ->
-                val chosen = selectedMuscle == muscle
-                Surface(
-                    onClick = {
-                        haptics.select()
-                        selectedMuscle = muscle
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (chosen) vc.foreground else vc.surfaceElevated,
-                    border = BorderStroke(1.dp, if (chosen) vc.foreground else vc.border),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("library_muscle_${muscle.lowercase()}")
-                ) {
-                    Text(
-                        text = muscle,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-                        color = if (chosen) vc.background else vc.muted,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
-                }
-            }
-        }
+        // Anatomical Muscle-Group Selector Cards (anterior + posterior Back view)
+        AnatomicalMuscleFilterRow(
+            muscles = muscleFilters,
+            selectedMuscle = selectedMuscle,
+            onSelectMuscle = { selectedMuscle = it }
+        )
 
         SectionHeading(
             title = "Movements",

@@ -85,10 +85,12 @@ import com.example.ui.components.LumaArcGauge
 import com.example.ui.components.LumaBentoCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.PrimaryAccentButton
+import com.example.ui.components.BodyMetricsQuestionsSheet
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.SmartQuotaChip
 import com.example.ui.components.StyledTextField
+import com.example.ui.components.formatCompactBodyChip
 import com.example.ui.components.sanitizeDecimalInput
 import com.example.ui.components.sanitizeIntInput
 import com.example.ui.haptics.LocalVeeryaHaptics
@@ -125,9 +127,13 @@ fun NutritionScreen(
     onDeleteFood: (String) -> Unit,
     onUpdateGoal: (NutritionGoal) -> Unit,
     todayCaloriesBurned: Int = 0,
+    gender: String = "",
+    ageYears: Int = 0,
+    heightCm: Double = 0.0,
     bodyWeightKg: Double = com.example.data.WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG,
     weightUnit: String = "kg",
     onUpdateBodyWeightKg: (Double) -> Unit = {},
+    onUpdateBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit = { _, _, _, w -> onUpdateBodyWeightKg(w) },
     isPro: Boolean = false,
     remainingSmartUsesToday: Int = 3,
     dailySmartAllowanceToday: Int = 3,
@@ -160,6 +166,7 @@ fun NutritionScreen(
     var carbsText by remember { mutableStateOf("") }
     var fatsText by remember { mutableStateOf("") }
     var showPlanSheet by remember { mutableStateOf(false) }
+    var showBodyMetricsSheet by remember { mutableStateOf(false) }
 
     // Ordered strictly: Breakfast -> Lunch -> Snack -> Dinner -> any user-created custom meals
     val orderedMealTypes = remember(foodLogs, customMealSlots) {
@@ -224,6 +231,61 @@ fun NutritionScreen(
                 }
             }
         )
+
+        // Compact Body Profile chip (Gender · Age · Height · Weight)
+        val hasFullBody = gender.isNotBlank() && ageYears in 13..100 && heightCm in 100.0..250.0
+        Surface(
+            onClick = {
+                haptics.tap()
+                showBodyMetricsSheet = true
+            },
+            shape = RoundedCornerShape(16.dp),
+            color = if (hasFullBody) vc.surfaceElevated else vc.accentSoft,
+            border = BorderStroke(1.dp, if (hasFullBody) vc.border else vc.accent.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag("fuel_body_metrics_chip")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Scale,
+                        contentDescription = "Body Profile",
+                        tint = if (hasFullBody) vc.accent else readableAccentText(vc.accent, vc.isDark),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (hasFullBody) {
+                            formatCompactBodyChip(gender, ageYears, heightCm, bodyWeightKg, weightUnit)
+                        } else {
+                            "Gender · Age · Height · Weight"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = vc.foreground,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = if (hasFullBody) "Edit" else "Set",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = readableAccentText(vc.accent, vc.isDark),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
 
         // LUMA FUEL HERO RING + MACRO BARS CARD
         if (nutritionGoal != null) {
@@ -390,20 +452,20 @@ fun NutritionScreen(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Configure Your Macro Plan",
+                            text = "Macro Plan",
                             style = MaterialTheme.typography.titleMedium,
                             color = vc.foreground
                         )
                         Text(
-                            text = "Pick Cut, Bulk, Fat Loss, or Maintenance for daily targets.",
+                            text = "Cut · Bulk · Fat Loss · Maintain",
                             style = MaterialTheme.typography.bodySmall,
                             color = vc.muted
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 PrimaryAccentButton(
-                    text = "Set Nutrition Plan",
+                    text = "Set Plan",
                     onClick = { showPlanSheet = true },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -876,14 +938,43 @@ fun NutritionScreen(
     if (showPlanSheet) {
         PlanConfigBottomSheet(
             initialPlan = nutritionGoal?.plan ?: "Maintenance",
+            initialGender = gender,
+            initialAgeYears = ageYears,
+            initialHeightCm = heightCm,
             initialBodyWeightKg = bodyWeightKg,
             weightUnit = weightUnit,
             onDismiss = { showPlanSheet = false },
-            onApply = { goal, updatedWeightKg ->
+            onApply = { goal, updatedGender, updatedAge, updatedHeightCm, updatedWeightKg ->
                 haptics.success()
-                onUpdateBodyWeightKg(updatedWeightKg)
+                onUpdateBodyMetrics(updatedGender, updatedAge, updatedHeightCm, updatedWeightKg)
                 onUpdateGoal(goal)
                 showPlanSheet = false
+            }
+        )
+    }
+
+    if (showBodyMetricsSheet) {
+        BodyMetricsQuestionsSheet(
+            currentGender = gender,
+            currentAgeYears = ageYears,
+            currentHeightCm = heightCm,
+            currentWeightKg = bodyWeightKg,
+            weightUnit = weightUnit,
+            onDismiss = { showBodyMetricsSheet = false },
+            onSaveBodyMetrics = { g, a, hCm, wKg ->
+                onUpdateBodyMetrics(g, a, hCm, wKg)
+                if (nutritionGoal != null) {
+                    onUpdateGoal(
+                        DomainLogic.calculateNutritionTargets(
+                            plan = nutritionGoal.plan,
+                            bodyWeightKg = wKg,
+                            bodyFatPct = null,
+                            gender = g,
+                            ageYears = a,
+                            heightCm = hCm
+                        )
+                    )
+                }
             }
         )
     }
@@ -1127,10 +1218,13 @@ private fun WeeklyStatTile(
 @Composable
 private fun PlanConfigBottomSheet(
     initialPlan: String,
+    initialGender: String,
+    initialAgeYears: Int,
+    initialHeightCm: Double,
     initialBodyWeightKg: Double,
     weightUnit: String,
     onDismiss: () -> Unit,
-    onApply: (NutritionGoal, Double) -> Unit
+    onApply: (NutritionGoal, String, Int, Double, Double) -> Unit
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -1145,21 +1239,41 @@ private fun PlanConfigBottomSheet(
     }
 
     var selectedPlan by remember { mutableStateOf(initialPlan) }
+    var selectedGender by remember(initialGender) { mutableStateOf(initialGender.ifBlank { "Male" }) }
+    var ageText by remember(initialAgeYears) {
+        mutableStateOf(if (initialAgeYears in 13..100) initialAgeYears.toString() else "")
+    }
+    var heightText by remember(initialHeightCm) {
+        mutableStateOf(
+            if (initialHeightCm in 100.0..250.0) {
+                if (initialHeightCm % 1.0 == 0.0) initialHeightCm.toInt().toString()
+                else String.format(Locale.US, "%.1f", initialHeightCm)
+            } else ""
+        )
+    }
     var weightText by remember(initialWeightDisplay) { mutableStateOf(initialWeightDisplay) }
-    var bodyFatText by remember { mutableStateOf("18") }
+    var bodyFatText by remember { mutableStateOf("") }
 
+    val parsedAge = ageText.toIntOrNull()
+    val parsedHeight = heightText.toDoubleOrNull()
     val rawDisplayWeight = weightText.toDoubleOrNull()
     val rawWeightKg = rawDisplayWeight?.let { if (isLbs) it / 2.20462 else it }
     val weightKgForCalc = rawWeightKg?.coerceIn(30.0, 250.0) ?: initialBodyWeightKg.coerceIn(30.0, 250.0)
     val bodyFatVal = bodyFatText.toDoubleOrNull()?.coerceIn(3.0, 50.0)
-    val preview = remember(selectedPlan, weightKgForCalc, bodyFatVal) {
-        DomainLogic.calculateNutritionTargets(selectedPlan, weightKgForCalc, bodyFatVal)
+    val preview = remember(selectedPlan, selectedGender, parsedAge, parsedHeight, weightKgForCalc, bodyFatVal) {
+        DomainLogic.calculateNutritionTargets(
+            plan = selectedPlan,
+            bodyWeightKg = weightKgForCalc,
+            bodyFatPct = bodyFatVal,
+            gender = selectedGender,
+            ageYears = parsedAge?.takeIf { it in 13..100 } ?: 0,
+            heightCm = parsedHeight?.takeIf { it.isFinite() && it in 100.0..250.0 } ?: 0.0
+        )
     }
 
     IosBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Nutrition Plan",
-        subtitle = "Synced with your Profile & Train body weight"
+        title = "Fuel Plan"
     ) {
         LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
             planPresets.forEachIndexed { idx, preset ->
@@ -1173,12 +1287,12 @@ private fun PlanConfigBottomSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 58.dp)
+                        .heightIn(min = 52.dp)
                         .clickable {
                             haptics.select()
                             selectedPlan = preset.key
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -1202,7 +1316,68 @@ private fun PlanConfigBottomSheet(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+        Text("GENDER", style = MaterialTheme.typography.labelSmall, color = vc.muted)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Male", "Female", "Other").forEach { opt ->
+                val active = selectedGender == opt
+                Surface(
+                    onClick = {
+                        haptics.select()
+                        selectedGender = opt
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (active) vc.accentSoft else vc.surfaceField,
+                    border = BorderStroke(1.dp, if (active) vc.accent else vc.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .testTag("fuel_plan_gender_${opt.lowercase()}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            text = opt,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) readableAccentText(vc.accent, vc.isDark) else vc.muted
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StyledTextField(
+                value = ageText,
+                onValueChange = { ageText = sanitizeIntInput(it, maxDigits = 3) },
+                label = "Age",
+                placeholder = "25",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("fuel_plan_age_input")
+            )
+            StyledTextField(
+                value = heightText,
+                onValueChange = { heightText = sanitizeDecimalInput(it, maxWholeDigits = 3, maxFractionDigits = 1) },
+                label = "Height (cm)",
+                placeholder = "175",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("fuel_plan_height_input")
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1212,7 +1387,9 @@ private fun PlanConfigBottomSheet(
                 onValueChange = { weightText = sanitizeDecimalInput(it, maxWholeDigits = 3, maxFractionDigits = 1) },
                 label = "Weight ($weightUnit)",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("fuel_plan_weight_input")
             )
             StyledTextField(
                 value = bodyFatText,
@@ -1227,15 +1404,15 @@ private fun PlanConfigBottomSheet(
         val rawBodyFatVal = if (bodyFatText.isBlank()) null else bodyFatText.toDoubleOrNull()
         val planValidationError = when {
             rawWeightKg == null || !rawWeightKg.isFinite() || rawWeightKg !in 30.0..250.0 -> {
-                val rangeText = if (isLbs) "66 and 550 lbs" else "30 and 250 kg"
-                "Enter a valid body weight between $rangeText."
+                if (isLbs) "Weight: 66–550 lbs" else "Weight: 30–250 kg"
             }
-            bodyFatText.isNotBlank() && (rawBodyFatVal == null || rawBodyFatVal !in 3.0..50.0) ->
-                "Body fat % must be between 3 and 50 (or leave blank)."
+            ageText.isNotBlank() && (parsedAge == null || parsedAge !in 13..100) -> "Age: 13–100"
+            heightText.isNotBlank() && (parsedHeight == null || !parsedHeight.isFinite() || parsedHeight !in 100.0..250.0) -> "Height: 100–250 cm"
+            bodyFatText.isNotBlank() && (rawBodyFatVal == null || rawBodyFatVal !in 3.0..50.0) -> "Body fat: 3–50%"
             else -> null
         }
         if (planValidationError != null) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = planValidationError,
                 style = MaterialTheme.typography.bodySmall,
@@ -1244,32 +1421,36 @@ private fun PlanConfigBottomSheet(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        LumaBentoCard(accentHighlight = true, contentPadding = PaddingValues(16.dp)) {
+        Spacer(modifier = Modifier.height(14.dp))
+        LumaBentoCard(accentHighlight = true, contentPadding = PaddingValues(14.dp)) {
             Text(
-                text = "ESTIMATED DAILY TARGETS",
+                text = "DAILY TARGETS",
                 style = MaterialTheme.typography.labelMedium,
                 color = readableAccentText(vc.accent, vc.isDark)
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                PreviewMetric("${preview.targetCalories}", "Calories")
+                PreviewMetric("${preview.targetCalories}", "Kcal")
                 PreviewMetric("${preview.targetProtein}g", "Protein")
                 PreviewMetric("${preview.targetCarbs}g", "Carbs")
                 PreviewMetric("${preview.targetFats}g", "Fats")
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         PrimaryAccentButton(
-            text = "Apply Plan & Sync Weight",
+            text = "Apply Plan",
             enabled = planValidationError == null && rawWeightKg != null,
             onClick = {
                 val syncedKg = kotlin.math.round((rawWeightKg ?: weightKgForCalc) * 10.0) / 10.0
-                onApply(preview, syncedKg)
+                val syncedAge = parsedAge?.takeIf { it in 13..100 } ?: initialAgeYears
+                val syncedHeight = parsedHeight?.takeIf { it.isFinite() && it in 100.0..250.0 }
+                    ?.let { kotlin.math.round(it * 10.0) / 10.0 }
+                    ?: initialHeightCm
+                onApply(preview, selectedGender, syncedAge, syncedHeight, syncedKg)
             },
             modifier = Modifier
                 .fillMaxWidth()

@@ -254,12 +254,7 @@ fun ChecklistCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = when {
-                                vc.zenMode && remindersEnabled -> "Note a task · 2h reminder"
-                                vc.zenMode -> "Note your first task"
-                                remindersEnabled -> "Note a task · 2h reminder & +25 XP"
-                                else -> "Note a task · earn +25 XP on done"
-                            },
+                            text = "Add a task",
                             style = MaterialTheme.typography.bodySmall,
                             color = vc.muted,
                             maxLines = 1,
@@ -309,13 +304,13 @@ fun ChecklistCard(
 
                 if (pendingCount > 0 && remindersEnabled) {
                     Text(
-                        text = "$pendingCount pending · reminding every 2h",
+                        text = "$pendingCount open · 2h alert",
                         style = MaterialTheme.typography.labelSmall,
                         color = vc.muted
                     )
                 } else if (pendingCount == 0) {
                     Text(
-                        text = "All tasks complete",
+                        text = "All done",
                         style = MaterialTheme.typography.labelSmall,
                         color = vc.green
                     )
@@ -465,8 +460,7 @@ private fun AddTodoTaskSheet(
 
     IosBottomSheet(
         onDismissRequest = onDismiss,
-        title = "New Task",
-        subtitle = if (remindersEnabled) "Reminds every 2h until done · +25 XP" else "Earn +25 XP on completion"
+        title = "New Task"
     ) {
         Column(
             modifier = Modifier
@@ -479,7 +473,7 @@ private fun AddTodoTaskSheet(
                 value = title,
                 onValueChange = { title = it.take(120) },
                 label = "Task",
-                placeholder = "What needs to be done?",
+                placeholder = "Task title",
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("todo_title_input")
@@ -487,8 +481,8 @@ private fun AddTodoTaskSheet(
             StyledTextField(
                 value = note,
                 onValueChange = { note = it.take(200) },
-                label = "Note (optional)",
-                placeholder = "Short detail or context",
+                label = "Note",
+                placeholder = "Optional",
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("todo_note_input")
@@ -499,7 +493,7 @@ private fun AddTodoTaskSheet(
                 onSave(title.trim(), note.trim())
             }
             PrimaryAccentButton(
-                text = "Add to Checklist",
+                text = "Add",
                 enabled = title.trim().isNotEmpty(),
                 onClick = debouncedSave,
                 modifier = Modifier

@@ -158,22 +158,18 @@ fun GrowScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "MASTERY PULSE",
+                        text = "GROW",
                         style = MaterialTheme.typography.labelMedium,
                         color = readableAccentText(vc.accent, vc.isDark)
                     )
                     Text(
-                        text = "$completedCount of ${goals.size} mastered",
+                        text = "$completedCount / ${goals.size} done",
                         style = MaterialTheme.typography.headlineSmall,
                         color = vc.foreground,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (goals.isEmpty()) {
-                            "Add a book, course, or discipline to start tracking."
-                        } else {
-                            "${goals.size - completedCount} active milestone${if (goals.size - completedCount == 1) "" else "s"} in progress"
-                        },
+                        text = if (goals.isEmpty()) "Add a goal" else "${goals.size - completedCount} active",
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted
                     )
@@ -196,14 +192,14 @@ fun GrowScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeading(title = "Learning Goals", trailing = "${goals.size} tracked")
+            SectionHeading(title = "Goals", trailing = "${goals.size}")
 
             if (goals.isEmpty()) {
                 MinimalEmptyStateCard(
                     icon = Icons.Filled.CheckCircle,
-                    title = "No Learning Goals Yet",
-                    subtitle = "Track a skill, book, or discipline milestone to build momentum.",
-                    actionLabel = "Add First Goal",
+                    title = "No Goals",
+                    subtitle = "Add a skill or book.",
+                    actionLabel = "Add",
                     onAction = { showAddSheet = true },
                     actionTestTag = "grow_empty_add_button"
                 )

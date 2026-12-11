@@ -63,7 +63,8 @@ import com.example.data.PrTrophyItem
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
 import com.example.firebase.UserProfile
-import com.example.ui.components.BodyWeightEditorSheet
+import com.example.ui.components.BodyMetricsQuestionsSheet
+import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconTile
 import com.example.ui.components.IosLargeTitleHeader
@@ -77,6 +78,7 @@ import com.example.ui.components.ProLockedFeatureCard
 import com.example.ui.components.ProTrialPillBadge
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.SectionHeading
+import com.example.ui.components.formatCompactBodyChip
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.VeeryaTheme
@@ -94,11 +96,13 @@ fun ProfileHubScreen(
     onReplayBrandReveal: () -> Unit,
     onSignOut: () -> Unit,
     onOpenPaywall: (String?) -> Unit = {},
-    onUpdateBodyWeightKg: (Double) -> Unit = {}
+    onUpdateBodyWeightKg: (Double) -> Unit = {},
+    onUpdateBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit = { _, _, _, w -> onUpdateBodyWeightKg(w) }
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     var showBodyWeightSheet by remember { mutableStateOf(false) }
+    var showPrWallSheet by remember { mutableStateOf(false) }
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val profile: UserProfile? = uiState.userProfile
@@ -234,10 +238,9 @@ fun ProfileHubScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            uiState.isTrialActive -> "Veerya Pro Trial Active"
-                            uiState.isProEffective -> "Veerya Pro Active"
-                            uiState.trialUsed -> "Trial Ended · Unlock Pro"
-                            else -> "Upgrade to Veerya Pro"
+                            uiState.isTrialActive -> "Pro Trial"
+                            uiState.isProEffective -> "Veerya Pro"
+                            else -> "Veerya Pro"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = vc.foreground,
@@ -245,17 +248,10 @@ fun ProfileHubScreen(
                     )
                     Text(
                         text = when {
-                            uiState.isTrialActive -> {
-                                val days = uiState.trialDaysRemaining
-                                val dayLabel = if (days == 1) "day" else "days"
-                                "Pro Trial • $days $dayLabel left · Upgrade anytime for ₹499/yr"
-                            }
-                            uiState.isProEffective ->
-                                "${uiState.proState.displayTierLabel()} · All smart & recovery features unlocked"
-                            uiState.trialUsed ->
-                                "Unlock Veerya Pro (₹499/yr) · Unlimited coaching, Watch sync & PR Wall"
-                            else ->
-                                "Start 7-day trial (₹10 pass) · No auto-debit · Upgrade anytime for ₹499/yr"
+                            uiState.isTrialActive -> "${uiState.trialDaysRemaining}d left"
+                            uiState.isProEffective -> uiState.proState.displayTierLabel()
+                            uiState.trialUsed -> "₹499/yr"
+                            else -> "7-day trial · ₹10"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted
@@ -263,7 +259,7 @@ fun ProfileHubScreen(
                 }
                 ProBadgeChip(
                     text = when {
-                        uiState.isTrialActive -> "${uiState.trialDaysRemaining}D LEFT"
+                        uiState.isTrialActive -> "${uiState.trialDaysRemaining}D"
                         uiState.isProEffective -> "ACTIVE"
                         else -> "PRO"
                     }
@@ -271,118 +267,43 @@ fun ProfileHubScreen(
             }
         }
 
-        // PERSONAL RECORDS TROPHY WALL (VEERYA PRO)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeading(
-                title = "Personal Records Wall",
-                trailing = if (!uiState.isProEffective) {
-                    "Veerya Pro"
-                } else if (allTrophies.isNotEmpty()) {
-                    "${allTrophies.size} PRs"
-                } else {
-                    "Start logging"
-                }
-            )
-
-            if (!uiState.isProEffective) {
-                ProLockedFeatureCard(
-                    title = "Personal Records Trophy Wall",
-                    subtitle = "Automatically celebrate Strength, Hypertrophy & Calisthenics PRs with live e1RM trophies.",
-                    icon = Icons.Filled.EmojiEvents,
-                    ctaLabel = "Unlock PR Trophy Wall",
-                    onUnlockClick = { onOpenPaywall("Personal Records Trophy Wall") },
-                    modifier = Modifier.testTag("profile_pr_wall_locked_card")
-                )
-            } else {
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val filterOptions = listOf(
-                    "All" to "All",
-                    TrainingDiscipline.STRENGTH to "Strength",
-                    TrainingDiscipline.HYPERTROPHY to "Hypertrophy",
-                    TrainingDiscipline.CALISTHENICS to "Calisthenics"
-                )
-                filterOptions.forEach { (key, label) ->
-                    val active = selectedTrophyFilter == key
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) vc.amber.copy(alpha = 0.18f) else vc.surfaceField)
-                            .border(
-                                BorderStroke(1.dp, if (active) vc.amber else vc.border),
-                                RoundedCornerShape(999.dp)
-                            )
-                            .clickable {
-                                haptics.select()
-                                selectedTrophyFilter = key
-                            }
-                            .testTag("pr_wall_filter_${label.lowercase()}")
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) vc.amber else vc.muted
-                        )
-                    }
-                }
-            }
-
-            if (filteredTrophies.isEmpty()) {
-                MinimalEmptyStateCard(
-                    icon = Icons.Filled.EmojiEvents,
-                    title = if (allTrophies.isEmpty()) "Your Trophy Wall Awaits" else "No $selectedTrophyFilter PRs Yet",
-                    subtitle = "Log lifts or bodyweight skills in Train to lock in personal records automatically.",
-                    actionLabel = "Open Train",
-                    onAction = { onNavigate(ModuleName.Train) },
-                    actionTestTag = "pr_wall_open_train_button"
-                )
-            } else {
-                val topTrophies = filteredTrophies.take(6)
-                topTrophies.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        rowItems.forEach { trophy ->
-                            PrTrophyCard(
-                                trophy = trophy,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-            }
-        }
-
-        // WORKSPACE PREFERENCES
+        // WORKSPACE PREFERENCES (including minimized PR Wall & Body Profile menu buttons)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeading(title = "Workspace")
+            SectionHeading(title = "Menu")
             LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
-                val bwKg = uiState.customization.bodyWeightKg
-                val bwUnit = uiState.customization.weightUnit
-                val bwText = remember(bwKg, bwUnit) {
-                    val v = if (bwUnit == "lbs") kotlin.math.round(bwKg * 2.20462 * 10.0) / 10.0 else bwKg
-                    val num = if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.1f", v)
-                    "$num $bwUnit"
+                val bodySummary = remember(
+                    uiState.customization.gender,
+                    uiState.customization.ageYears,
+                    uiState.customization.heightCm,
+                    uiState.customization.bodyWeightKg,
+                    uiState.customization.weightUnit
+                ) {
+                    formatCompactBodyChip(
+                        uiState.customization.gender,
+                        uiState.customization.ageYears,
+                        uiState.customization.heightCm,
+                        uiState.customization.bodyWeightKg,
+                        uiState.customization.weightUnit
+                    )
                 }
                 IosListRow(
-                    title = "Body Weight",
-                    subtitle = "Used for MET workout calorie burn",
+                    title = "PR Wall",
+                    leadingIcon = Icons.Filled.EmojiEvents,
+                    leadingTint = vc.amber,
+                    trailingText = if (uiState.isProEffective) "${allTrophies.size}" else "PRO",
+                    showChevron = true,
+                    modifier = Modifier.testTag("profile_pr_wall_menu_button"),
+                    onClick = {
+                        haptics.tap()
+                        showPrWallSheet = true
+                    }
+                )
+                IosHairlineDivider(insetStart = 68.dp)
+                IosListRow(
+                    title = "Body Profile",
                     leadingIcon = Icons.Filled.MonitorWeight,
                     leadingTint = vc.accent,
-                    trailingText = bwText,
+                    trailingText = bodySummary,
                     showChevron = true,
                     modifier = Modifier.testTag("profile_body_weight_row"),
                     onClick = {
@@ -479,12 +400,110 @@ fun ProfileHubScreen(
     }
 
     if (showBodyWeightSheet) {
-        BodyWeightEditorSheet(
+        BodyMetricsQuestionsSheet(
+            currentGender = uiState.customization.gender,
+            currentAgeYears = uiState.customization.ageYears,
+            currentHeightCm = uiState.customization.heightCm,
             currentWeightKg = uiState.customization.bodyWeightKg,
             weightUnit = uiState.customization.weightUnit,
             onDismiss = { showBodyWeightSheet = false },
-            onSaveBodyWeightKg = onUpdateBodyWeightKg
+            onSaveBodyMetrics = onUpdateBodyMetrics
         )
+    }
+
+    if (showPrWallSheet) {
+        IosBottomSheet(
+            onDismissRequest = { showPrWallSheet = false },
+            title = "PR Wall"
+        ) {
+            if (!uiState.isProEffective) {
+                ProLockedFeatureCard(
+                    title = "Personal Records",
+                    subtitle = "Track Strength, Hypertrophy & Calisthenics PRs.",
+                    icon = Icons.Filled.EmojiEvents,
+                    ctaLabel = "Unlock Pro",
+                    onUnlockClick = {
+                        showPrWallSheet = false
+                        onOpenPaywall("Personal Records Wall")
+                    },
+                    modifier = Modifier.testTag("profile_pr_wall_locked_card")
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val filterOptions = listOf(
+                        "All" to "All",
+                        TrainingDiscipline.STRENGTH to "Strength",
+                        TrainingDiscipline.HYPERTROPHY to "Hypertrophy",
+                        TrainingDiscipline.CALISTHENICS to "Cali"
+                    )
+                    filterOptions.forEach { (key, label) ->
+                        val active = selectedTrophyFilter == key
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) vc.amber.copy(alpha = 0.18f) else vc.surfaceField)
+                                .border(
+                                    BorderStroke(1.dp, if (active) vc.amber else vc.border),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .clickable {
+                                    haptics.select()
+                                    selectedTrophyFilter = key
+                                }
+                                .testTag("pr_wall_filter_${label.lowercase()}")
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (active) vc.amber else vc.muted
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                if (filteredTrophies.isEmpty()) {
+                    MinimalEmptyStateCard(
+                        icon = Icons.Filled.EmojiEvents,
+                        title = "No PRs Yet",
+                        subtitle = "Log workouts in Train.",
+                        actionLabel = "Train",
+                        onAction = {
+                            showPrWallSheet = false
+                            onNavigate(ModuleName.Train)
+                        },
+                        actionTestTag = "pr_wall_open_train_button"
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        filteredTrophies.take(6).chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowItems.forEach { trophy ->
+                                    PrTrophyCard(
+                                        trophy = trophy,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rowItems.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showSignOutConfirmDialog) {
@@ -502,7 +521,7 @@ fun ProfileHubScreen(
             },
             text = {
                 Text(
-                    text = "Your cloud-synced progress remains safe on your account. You can sign back in anytime.",
+                    text = "Cloud progress stays saved.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -541,7 +560,7 @@ fun ProfileHubScreen(
 }
 
 @Composable
-private fun PrTrophyCard(
+internal fun PrTrophyCard(
     trophy: PrTrophyItem,
     modifier: Modifier = Modifier
 ) {

@@ -96,15 +96,28 @@ object DomainLogic {
     fun calculateNutritionTargets(
         plan: String,
         bodyWeightKg: Double,
-        bodyFatPct: Double?
+        bodyFatPct: Double?,
+        gender: String = "",
+        ageYears: Int = 0,
+        heightCm: Double = 0.0
     ): NutritionGoal {
         val safeWeight = bodyWeightKg.coerceIn(30.0, 250.0)
         val lbm = if (bodyFatPct != null && bodyFatPct > 0.0) {
             safeWeight * (1.0 - bodyFatPct.coerceIn(3.0, 60.0) / 100.0)
         } else {
-            safeWeight * 0.8
+            val defaultLeanRatio = if (gender.equals("Female", ignoreCase = true)) 0.74 else 0.80
+            safeWeight * defaultLeanRatio
         }
-        val bmr = 370.0 + 21.6 * lbm
+        val bmr = if (bodyFatPct == null && ageYears in 13..100 && heightCm in 100.0..250.0) {
+            val genderOffset = when {
+                gender.equals("Male", ignoreCase = true) -> 5.0
+                gender.equals("Female", ignoreCase = true) -> -161.0
+                else -> -78.0
+            }
+            (10.0 * safeWeight + 6.25 * heightCm - 5.0 * ageYears + genderOffset).coerceAtLeast(1100.0)
+        } else {
+            370.0 + 21.6 * lbm
+        }
         val tdee = (bmr * 1.45).roundToInt()
 
         val targetCalories: Int

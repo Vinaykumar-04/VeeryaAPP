@@ -594,6 +594,195 @@ fun CustomWorkoutActivitySheet(
 }
 
 /**
+ * Shared Body Profile questions sheet (Gender, Age, Height, Weight) synced across Fuel, Train & Profile.
+ */
+@Composable
+fun BodyMetricsQuestionsSheet(
+    currentGender: String,
+    currentAgeYears: Int,
+    currentHeightCm: Double,
+    currentWeightKg: Double,
+    weightUnit: String,
+    onDismiss: () -> Unit,
+    onSaveBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit
+) {
+    val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
+    val isLbs = weightUnit == "lbs"
+
+    val initialWeightDisplay = remember(currentWeightKg, isLbs) {
+        val v = if (isLbs) kotlin.math.round(currentWeightKg * 2.20462 * 10.0) / 10.0 else currentWeightKg
+        if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.1f", v)
+    }
+    var selectedGender by remember(currentGender) { mutableStateOf(currentGender.ifBlank { "Male" }) }
+    var ageInput by remember(currentAgeYears) {
+        mutableStateOf(if (currentAgeYears in 13..100) currentAgeYears.toString() else "")
+    }
+    var heightInput by remember(currentHeightCm) {
+        mutableStateOf(
+            if (currentHeightCm in 100.0..250.0) {
+                if (currentHeightCm % 1.0 == 0.0) currentHeightCm.toInt().toString()
+                else String.format(Locale.US, "%.1f", currentHeightCm)
+            } else {
+                ""
+            }
+        )
+    }
+    var weightInput by remember(initialWeightDisplay) { mutableStateOf(initialWeightDisplay) }
+
+    val parsedAge = ageInput.toIntOrNull()
+    val parsedHeight = heightInput.toDoubleOrNull()
+    val parsedDisplayWeight = weightInput.toDoubleOrNull()
+    val parsedKg = parsedDisplayWeight?.let { if (isLbs) it / 2.20462 else it }
+
+    val ageValid = parsedAge != null && parsedAge in 13..100
+    val heightValid = parsedHeight != null && parsedHeight.isFinite() && parsedHeight in 100.0..250.0
+    val weightValid = parsedKg != null && parsedKg.isFinite() &&
+        parsedKg in WorkoutConstraints.MIN_BODY_WEIGHT_KG..WorkoutConstraints.MAX_BODY_WEIGHT_KG
+    val allValid = ageValid && heightValid && weightValid
+
+    IosBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Body Profile"
+    ) {
+        Text(
+            text = "GENDER",
+            style = MaterialTheme.typography.labelSmall,
+            color = vc.muted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Male", "Female", "Other").forEach { option ->
+                val active = selectedGender == option
+                Surface(
+                    onClick = {
+                        haptics.select()
+                        selectedGender = option
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (active) vc.accentSoft else vc.surfaceField,
+                    border = BorderStroke(1.dp, if (active) vc.accent else vc.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 46.dp)
+                        .testTag("body_gender_${option.lowercase()}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                        Text(
+                            text = option,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) readableAccentText(vc.accent, vc.isDark) else vc.muted
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StyledTextField(
+                value = ageInput,
+                onValueChange = { ageInput = sanitizeIntInput(it, maxDigits = 3) },
+                label = "Age",
+                placeholder = "25",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("body_age_input")
+            )
+            StyledTextField(
+                value = heightInput,
+                onValueChange = { heightInput = sanitizeDecimalInput(it, maxWholeDigits = 3, maxFractionDigits = 1) },
+                label = "Height (cm)",
+                placeholder = "175",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("body_height_input")
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        StyledTextField(
+            value = weightInput,
+            onValueChange = { weightInput = sanitizeDecimalInput(it, maxWholeDigits = 3, maxFractionDigits = 1) },
+            label = "Weight ($weightUnit)",
+            placeholder = if (isLbs) "155" else "70",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("body_weight_input")
+        )
+
+        val validationMessage = when {
+            ageInput.isNotBlank() && !ageValid -> "Age: 13–100"
+            heightInput.isNotBlank() && !heightValid -> "Height: 100–250 cm"
+            weightInput.isNotBlank() && !weightValid -> if (isLbs) "Weight: 66–550 lbs" else "Weight: 30–250 kg"
+            else -> null
+        }
+        if (validationMessage != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = validationMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = vc.dangerText
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        PrimaryAccentButton(
+            text = "Save",
+            icon = Icons.Filled.MonitorWeight,
+            enabled = allValid,
+            onClick = {
+                if (allValid && parsedAge != null && parsedHeight != null && parsedKg != null) {
+                    haptics.success()
+                    onSaveBodyMetrics(
+                        selectedGender,
+                        parsedAge,
+                        kotlin.math.round(parsedHeight * 10.0) / 10.0,
+                        kotlin.math.round(parsedKg * 10.0) / 10.0
+                    )
+                    onDismiss()
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("body_metrics_save_button")
+        )
+    }
+}
+
+/**
+ * Compact formatting helper for body metrics pill (e.g. "M · 25y · 175cm · 70kg" or "70 kg").
+ */
+internal fun formatCompactBodyChip(
+    gender: String,
+    ageYears: Int,
+    heightCm: Double,
+    weightKg: Double,
+    weightUnit: String
+): String {
+    val isLbs = weightUnit == "lbs"
+    val wVal = if (isLbs) kotlin.math.round(weightKg * 2.20462 * 10.0) / 10.0 else weightKg
+    val wStr = (if (wVal % 1.0 == 0.0) wVal.toInt().toString() else String.format(Locale.US, "%.1f", wVal)) + " $weightUnit"
+    val parts = buildList {
+        if (gender.isNotBlank()) add(gender.first().uppercase())
+        if (ageYears in 13..100) add("${ageYears}y")
+        if (heightCm in 100.0..250.0) add("${heightCm.toInt()}cm")
+        add(wStr)
+    }
+    return parts.joinToString(" · ")
+}
+
+/**
  * Editable Body Weight sheet shared between Profile and Train screens.
  */
 @Composable
@@ -620,33 +809,29 @@ fun BodyWeightEditorSheet(
 
     IosBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Body Weight",
-        subtitle = "Used for MET workout calorie burn (default 61 kg)"
+        title = "Body Weight"
     ) {
         StyledTextField(
             value = weightInput,
             onValueChange = { weightInput = sanitizeDecimalInput(it, maxWholeDigits = 3, maxFractionDigits = 1) },
-            label = "Current Body Weight ($weightUnit)",
+            label = "Weight ($weightUnit)",
             placeholder = if (isLbs) "134.5" else "61",
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.testTag("body_weight_input")
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = if (isValid) {
-                "Formula: Calories = MET × BodyWeight(kg) × Duration(h)"
-            } else {
-                val rangeText = if (isLbs) "66–550 lbs" else "30–250 kg"
-                "Enter a valid body weight between $rangeText."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (isValid) vc.muted else vc.dangerText
-        )
+        if (!isValid) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (isLbs) "66–550 lbs" else "30–250 kg",
+                style = MaterialTheme.typography.bodySmall,
+                color = vc.dangerText
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
         PrimaryAccentButton(
-            text = "Save Body Weight",
+            text = "Save",
             icon = Icons.Filled.MonitorWeight,
             enabled = isValid,
             onClick = {

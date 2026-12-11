@@ -157,24 +157,23 @@ fun InsightsScreen(
     val weeklyTotalEvents = weeklyRhythm.sumOf { it.count }
 
     val stats = listOf(
-        InsightStat("Routines", "$habitRate%", "$completedHabits of ${scheduledToday.size} due", Icons.Filled.TrackChanges, vc.red),
-        InsightStat("Active Streak", "$streak d", "${workouts.size} sessions logged", Icons.Filled.LocalFireDepartment, vc.orange),
-        InsightStat("Volume", numberFmt.format(totalVolume), "$totalSets sets · $totalReps reps", Icons.Filled.FitnessCenter, vc.blue),
-        InsightStat("Avg Sleep", "${avgSleep}h", "$avgWaterLiters L avg water", Icons.Filled.Favorite, vc.indigo),
-        InsightStat("Growth", "$avgGoalProgress%", "$completedGoals of ${goals.size} done", Icons.AutoMirrored.Filled.MenuBook, vc.green),
-        InsightStat("Consistency", "$streak days", "Current streak", Icons.Filled.EmojiEvents, vc.purple),
-        InsightStat("Steps", numberFmt.format(stepLog.steps), "$stepPct% of goal", Icons.AutoMirrored.Filled.DirectionsWalk, vc.cyan)
+        InsightStat("Routines", "$habitRate%", "$completedHabits/${scheduledToday.size}", Icons.Filled.TrackChanges, vc.red),
+        InsightStat("Streak", "${streak}d", "${workouts.size} logs", Icons.Filled.LocalFireDepartment, vc.orange),
+        InsightStat("Volume", numberFmt.format(totalVolume), "$totalSets sets", Icons.Filled.FitnessCenter, vc.blue),
+        InsightStat("Sleep", "${avgSleep}h", "${avgWaterLiters}L avg", Icons.Filled.Favorite, vc.indigo),
+        InsightStat("Grow", "$avgGoalProgress%", "$completedGoals/${goals.size}", Icons.AutoMirrored.Filled.MenuBook, vc.green),
+        InsightStat("Steps", numberFmt.format(stepLog.steps), "$stepPct%", Icons.AutoMirrored.Filled.DirectionsWalk, vc.cyan)
     )
 
     val activities = remember(habits, workouts, wellnessLogs, goals, stepLog, todayKey, vc) {
         buildList {
             workouts.forEach { w ->
                 val weightPart = if (w.weight > 0.0) " · ${if (w.weight % 1.0 == 0.0) w.weight.toInt() else w.weight} kg" else ""
-                add(ActivityEntry(w.date, "Workout", "${w.exercise} (${w.sets}×${w.reps}$weightPart)", Icons.Filled.FitnessCenter, vc.orange))
+                add(ActivityEntry(w.date, "Train", "${w.exercise} (${w.sets}×${w.reps}$weightPart)", Icons.Filled.FitnessCenter, vc.orange))
             }
             wellnessLogs.forEach { l ->
-                val litersStr = String.format(Locale.US, "%.2fL", l.effectiveWaterLiters)
-                add(ActivityEntry(l.date, "Wellness", "Sleep ${l.sleepHours}h · Water $litersStr · ${l.mood}", Icons.Filled.Favorite, vc.rose))
+                val litersStr = String.format(Locale.US, "%.1fL", l.effectiveWaterLiters)
+                add(ActivityEntry(l.date, "Wellness", "${l.sleepHours}h · $litersStr · ${l.mood}", Icons.Filled.Favorite, vc.rose))
             }
             habits.forEach { h ->
                 h.completions.forEach { d ->
@@ -182,10 +181,10 @@ fun InsightsScreen(
                 }
             }
             goals.filter { it.completed }.forEach { g ->
-                add(ActivityEntry(todayKey, "Goal", "Completed: ${g.title}", Icons.AutoMirrored.Filled.MenuBook, vc.purple))
+                add(ActivityEntry(todayKey, "Goal", g.title, Icons.AutoMirrored.Filled.MenuBook, vc.purple))
             }
             if (stepLog.steps > 0) {
-                add(ActivityEntry(stepLog.date, "Steps", "${numberFmt.format(stepLog.steps)} steps logged", Icons.AutoMirrored.Filled.DirectionsWalk, vc.cyan))
+                add(ActivityEntry(stepLog.date, "Steps", "${numberFmt.format(stepLog.steps)} steps", Icons.AutoMirrored.Filled.DirectionsWalk, vc.cyan))
             }
         }.sortedByDescending { it.date }.take(10)
     }
@@ -204,17 +203,17 @@ fun InsightsScreen(
                 }
             },
             trailing = {
-                PillBadge(text = "$streak d", accentColor = vc.accent)
+                PillBadge(text = "${streak}d", accentColor = vc.accent)
             }
         )
 
         // 7-DAY ACTIVITY RHYTHM HERO CARD (VEERYA PRO)
         if (!isPro) {
             ProLockedFeatureCard(
-                title = "Full Insights & 7-Day Trends",
-                subtitle = "Unlock live 7-day rhythm curves, sparkbars, training volume totals, and cross-module consistency analytics.",
+                title = "7-Day Trends",
+                subtitle = "Live rhythm curves and volume analytics.",
                 icon = Icons.Filled.BarChart,
-                ctaLabel = "Unlock Full Insights",
+                ctaLabel = "Unlock Pro",
                 onUnlockClick = { onOpenPaywall("Full Insights & Trends") },
                 modifier = Modifier.testTag("insights_pro_locked_card")
             )
@@ -232,13 +231,13 @@ fun InsightsScreen(
                 ) {
                     Column {
                         Text(
-                            text = "7-DAY RHYTHM",
+                            text = "7D RHYTHM",
                             style = MaterialTheme.typography.labelMedium,
                             color = readableAccentText(vc.accent, vc.isDark)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "$weeklyTotalEvents Check-Ins",
+                            text = "$weeklyTotalEvents Logs",
                             style = MaterialTheme.typography.headlineSmall,
                             color = vc.foreground,
                             fontWeight = FontWeight.Bold

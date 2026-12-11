@@ -138,88 +138,88 @@ fun TrainOnboardingWizard(
                 question = "What is your primary goal right now?",
                 subtitle = "Guides exercise selection and progression targets.",
                 options = listOf(
-                    OnboardingOption("Build Strength", "Build Strength", "Increase top-end force and compound PRs"),
-                    OnboardingOption("Muscle Hypertrophy", "Muscle Hypertrophy", "Maximize lean muscle size and symmetry"),
-                    OnboardingOption("Bodyweight Mastery", "Bodyweight Mastery", "Unlock handstands, strict pull-ups & levers"),
-                    OnboardingOption("Fat Loss & Recomp", "Fat Loss & Recomp", "High-density training to preserve lean mass")
+                    OnboardingOption("Build Strength", "Strength", "Heavy compounds & PRs"),
+                    OnboardingOption("Muscle Hypertrophy", "Hypertrophy", "Lean muscle & symmetry"),
+                    OnboardingOption("Bodyweight Mastery", "Bodyweight", "Pull-ups, dips & skills"),
+                    OnboardingOption("Fat Loss & Recomp", "Recomp", "High-density fat loss")
                 )
             ),
             OnboardingStepSpec(
                 number = 5,
-                question = "What is your current experience level?",
-                subtitle = "Calibrates set volume and movement complexity.",
+                question = "Experience level?",
+                subtitle = "Sets volume and load.",
                 options = listOf(
-                    OnboardingOption("Beginner", "Beginner", "Building foundational form & consistent rhythm"),
-                    OnboardingOption("Intermediate", "Intermediate", "Comfortable with core lifts & structured splits"),
-                    OnboardingOption("Advanced", "Advanced", "Dialed-in technique, high volume & heavy loads")
+                    OnboardingOption("Beginner", "Beginner", "Foundational form"),
+                    OnboardingOption("Intermediate", "Intermediate", "Structured splits"),
+                    OnboardingOption("Advanced", "Advanced", "High volume & heavy loads")
                 )
             ),
             OnboardingStepSpec(
                 number = 6,
-                question = "What equipment do you have access to?",
-                subtitle = "Every prescribed movement will match your setup.",
+                question = "Equipment?",
+                subtitle = "Matches your setup.",
                 options = listOf(
-                    OnboardingOption("Full Gym", "Full Gym", "Barbells, racks, cables, machines & dumbbells"),
-                    OnboardingOption("Pull-Up Bar & Rings", "Calisthenics Bar & Rings", "Pull-up bar, dip bars, gymnastic rings & floor"),
-                    OnboardingOption("Dumbbells Only", "Dumbbells Only", "Home or hotel adjustable dumbbells & bench"),
-                    OnboardingOption("Bodyweight Only", "Bodyweight Only", "Zero equipment — pure floor & bodyweight mastery")
+                    OnboardingOption("Full Gym", "Full Gym", "Barbells, cables & dumbbells"),
+                    OnboardingOption("Pull-Up Bar & Rings", "Bar & Rings", "Pull-up bar, rings & floor"),
+                    OnboardingOption("Dumbbells Only", "Dumbbells", "Dumbbells & bench"),
+                    OnboardingOption("Bodyweight Only", "Bodyweight", "No gear needed")
                 )
             ),
             OnboardingStepSpec(
                 number = 7,
-                question = "How long is your ideal workout session?",
-                subtitle = "Controls exercise count and rest pacing.",
+                question = "Session length?",
+                subtitle = "Sets pacing and rest.",
                 options = listOf(
-                    OnboardingOption("30", "30 Minutes", "Fast, focused high-efficiency training"),
-                    OnboardingOption("45", "45 Minutes", "Balanced core lifts plus targeted accessories"),
-                    OnboardingOption("60", "60 Minutes", "Full working volume with solid rest intervals"),
-                    OnboardingOption("75", "75+ Minutes", "Extended strength blocks & skill work")
+                    OnboardingOption("30", "30 Min", "Fast & focused"),
+                    OnboardingOption("45", "45 Min", "Balanced core lifts"),
+                    OnboardingOption("60", "60 Min", "Full working volume"),
+                    OnboardingOption("75", "75+ Min", "Extended strength blocks")
                 )
             ),
             OnboardingStepSpec(
                 number = 8,
-                question = "How many variations per session?",
-                subtitle = "Sets the exact number of exercises built into every workout.",
+                question = "Exercises per session?",
+                subtitle = "Exact daily count.",
                 options = listOf(
-                    OnboardingOption("3", "3 Variations", "Minimalist · heavy compound focus"),
-                    OnboardingOption("4", "4 Variations", "Focused · core lifts + key accessory"),
-                    OnboardingOption("5", "5 Variations", "Balanced · compounds + targeted isolation"),
-                    OnboardingOption("6", "6 Variations", "High volume · complete muscle coverage"),
-                    OnboardingOption("7", "7 Variations", "Extended · deep specialization & core"),
-                    OnboardingOption("8", "8 Variations", "Full spectrum · maximum exercise variety")
+                    OnboardingOption("3", "3 Exercises", "Minimalist compounds"),
+                    OnboardingOption("4", "4 Exercises", "Core lifts + accessory"),
+                    OnboardingOption("5", "5 Exercises", "Balanced session"),
+                    OnboardingOption("6", "6 Exercises", "High volume"),
+                    OnboardingOption("7", "7 Exercises", "Extended focus"),
+                    OnboardingOption("8", "8 Exercises", "Maximum variety")
                 )
             ),
             OnboardingStepSpec(
                 number = 9,
-                question = "Any muscle group or skill you want prioritized?",
-                subtitle = "Adds extra weekly emphasis where you want progress fastest.",
+                question = "Priority focus?",
+                subtitle = "Extra weekly emphasis.",
                 options = listOf(
-                    OnboardingOption("Balanced", "Balanced Physique", "Even emphasis across upper, lower & core"),
-                    OnboardingOption("Chest & Arms", "Chest & Arms", "Extra pressing & arm hypertrophy volume"),
-                    OnboardingOption("Back & Shoulders", "Back & Shoulders", "V-taper pull strength & boulder delts"),
-                    OnboardingOption("Legs & Glutes", "Legs & Glutes", "Squat, hinge, and lower-body power"),
-                    OnboardingOption("Core & Skills", "Core & Skills", "Hollow body, L-sit, handstand & trunk control")
+                    OnboardingOption("Balanced", "Balanced", "Full-body symmetry"),
+                    OnboardingOption("Chest & Arms", "Chest & Arms", "Pressing & arms"),
+                    OnboardingOption("Back & Shoulders", "Back & Delts", "V-taper & shoulders"),
+                    OnboardingOption("Legs & Glutes", "Legs & Glutes", "Lower-body power"),
+                    OnboardingOption("Core & Skills", "Core & Skills", "Trunk & handstands")
                 )
             ),
             OnboardingStepSpec(
                 number = 10,
-                question = "Any joint sensitivity we should protect?",
-                subtitle = "Automatically swaps aggravating lifts for joint-friendly options.",
+                question = "Joint sensitivity?",
+                subtitle = "Swaps aggravating lifts.",
                 options = listOf(
-                    OnboardingOption("None", "No Restrictions", "All standard compound and skill movements open"),
-                    OnboardingOption("Knees", "Knee Sensitive", "Prioritize hip-dominant & controlled lower-body moves"),
-                    OnboardingOption("Lower Back", "Lower Back Sensitive", "Favor chest-supported pulls & braced variations"),
-                    OnboardingOption("Shoulders / Wrists", "Shoulders / Wrists", "Neutral grips, landmine/floor presses & parallettes")
+                    OnboardingOption("None", "None", "All movements open"),
+                    OnboardingOption("Knees", "Knees", "Knee-friendly legs"),
+                    OnboardingOption("Lower Back", "Lower Back", "Braced & supported pulls"),
+                    OnboardingOption("Shoulders / Wrists", "Shoulders / Wrists", "Neutral grips & floor")
                 )
             ),
             OnboardingStepSpec(
                 number = 11,
-                question = "How do you like to progress week to week?",
-                subtitle = "Final step — powers your overload nudges during workouts.",
+                question = "Progression style?",
+                subtitle = "Drives overload cues.",
                 options = listOf(
-                    OnboardingOption("Add Weight Steadily", "Add Weight Steadily", "Small +2.5 kg jumps once target reps feel solid"),
-                    OnboardingOption("Add Reps / Hold Time", "Add Reps or Hold Time", "Push extra reps or +5s holds before harder variations"),
-                    OnboardingOption("Controlled Tempo", "Controlled Tempo", "Slower eccentrics, crisp pauses & strict form")
+                    OnboardingOption("Add Weight Steadily", "Add Weight", "+2.5 kg steady jumps"),
+                    OnboardingOption("Add Reps / Hold Time", "Add Reps / Time", "More reps or longer holds"),
+                    OnboardingOption("Controlled Tempo", "Tempo", "Slower eccentrics & pauses")
                 )
             )
         )

@@ -145,12 +145,12 @@ fun StepsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "TODAY'S MOVEMENT",
+                    text = "STEPS",
                     style = MaterialTheme.typography.labelMedium,
                     color = vc.muted
                 )
                 PillBadge(
-                    text = "$progressPct% OF GOAL",
+                    text = "$progressPct%",
                     accentColor = if (progressPct >= 100) vc.green else vc.accent
                 )
             }
@@ -171,9 +171,9 @@ fun StepsScreen(
 
             Text(
                 text = if (remainingSteps == 0) {
-                    "Daily target achieved (${numberFmt.format(stepLog.target)} steps)"
+                    "Goal hit"
                 } else {
-                    "${numberFmt.format(remainingSteps)} remaining to ${numberFmt.format(stepLog.target)} target"
+                    "${numberFmt.format(remainingSteps)} left"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = vc.muted,
@@ -195,14 +195,14 @@ fun StepsScreen(
             ) {
                 StepMetricPill(
                     icon = Icons.Filled.Route,
-                    label = "Distance",
+                    label = "Dist",
                     value = "$estimatedKm km",
                     tint = vc.cyan,
                     modifier = Modifier.weight(1f)
                 )
                 StepMetricPill(
                     icon = Icons.Filled.LocalFireDepartment,
-                    label = "Active Burn",
+                    label = "Burn",
                     value = "$estimatedKcal kcal",
                     tint = vc.orange,
                     modifier = Modifier.weight(1f)

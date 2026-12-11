@@ -2,6 +2,14 @@ package com.example.ui.screens
 
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -458,7 +466,7 @@ fun WellnessScreen(
         )
     }
 
-    var selectedWellnessTab by remember { mutableStateOf("Check Vitals") }
+    var selectedWellnessTab by remember { mutableStateOf("Vitals") }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -479,7 +487,7 @@ fun WellnessScreen(
         )
 
         IosSegmentedControl(
-            options = listOf("Check Vitals", "Daily Care"),
+            options = listOf("Vitals", "Care"),
             selectedOption = selectedWellnessTab,
             onSelect = { chosen ->
                 haptics.select()
@@ -488,10 +496,31 @@ fun WellnessScreen(
             testTagPrefix = "wellness_top_tab"
         )
 
-        if (selectedWellnessTab == "Check Vitals") {
+        AnimatedContent(
+            targetState = selectedWellnessTab,
+            transitionSpec = {
+                val forward = targetState == "Care"
+                if (forward) {
+                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 4 } +
+                        fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 5 } +
+                            fadeOut(tween(150)))
+                } else {
+                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 4 } +
+                        fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 4 } +
+                            fadeOut(tween(150)))
+                }
+            },
+            label = "wellness_tab_slide"
+        ) { activeTab ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+        if (activeTab == "Vitals") {
             EditorialSectionHeader(
-                title = "Check Vitals",
-                kicker = "BIOMETRIC RECOVERY",
+                title = "Vitals",
                 accentColor = vc.accent,
                 trailing = "${readiness.score}%"
             )
@@ -542,7 +571,6 @@ fun WellnessScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EditorialSectionHeader(
                 title = "Hydration",
-                kicker = "DAILY CARE",
                 accentColor = vc.cyan,
                 trailing = "${TrainingIntelligence.formatHydration(currentWaterLiters, customization.hydrationUnit)} / ${TrainingIntelligence.formatHydration(currentWaterTarget, customization.hydrationUnit)}"
             )
@@ -967,14 +995,13 @@ fun WellnessScreen(
         // 4. MOOD & REFLECTION CHECK-IN
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EditorialSectionHeader(
-                title = "Mood & Reflection",
-                kicker = "MINDSET CHECK-IN",
+                title = "Mood",
                 accentColor = vc.accent,
                 trailing = today
             )
             LumaBentoCard(contentPadding = PaddingValues(18.dp)) {
                 Text(
-                    text = "HOW DO YOU FEEL?",
+                    text = "MOOD",
                     style = MaterialTheme.typography.labelMedium,
                     color = vc.muted
                 )
@@ -992,8 +1019,8 @@ fun WellnessScreen(
                 StyledTextField(
                     value = notes,
                     onValueChange = { notes = it.take(300) },
-                    label = "Daily Reflection",
-                    placeholder = "Energy level, recovery, gratitude...",
+                    label = "Notes",
+                    placeholder = "Energy, recovery...",
                     singleLine = false,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1018,7 +1045,7 @@ fun WellnessScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 PrimaryAccentButton(
-                    text = if (savedFeedback) "Check-In Saved ✓" else "Save Check-In",
+                    text = if (savedFeedback) "Saved ✓" else "Save",
                     onClick = debouncedSaveCheckIn,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1030,17 +1057,16 @@ fun WellnessScreen(
         // 5. RECENT HISTORY
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EditorialSectionHeader(
-                title = "Recent Check-Ins",
-                kicker = "RECOVERY LOG",
+                title = "History",
                 accentColor = vc.accent,
-                trailing = "${logs.size} days"
+                trailing = "${logs.size}d"
             )
             if (logs.isEmpty()) {
                 MinimalEmptyStateCard(
                     icon = Icons.Filled.Bedtime,
-                    title = "No Check-Ins Yet",
-                    subtitle = "Save your sleep, hydration, and daily reflection to start your trend.",
-                    actionLabel = "Save Today's Check-In",
+                    title = "No Logs",
+                    subtitle = "Save today's check-in.",
+                    actionLabel = "Save",
                     onAction = rememberDebouncedAction(350L) {
                         haptics.success()
                         onSaveLog(
@@ -1100,6 +1126,8 @@ fun WellnessScreen(
                 }
             }
         }
+        }
+            }
         }
     }
 }

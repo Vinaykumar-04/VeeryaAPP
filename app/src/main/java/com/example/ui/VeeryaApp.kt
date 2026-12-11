@@ -5,17 +5,30 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,10 +38,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -61,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -122,6 +139,16 @@ private val secondaryModules = setOf(
     ModuleName.Insights,
     ModuleName.Settings
 )
+
+private fun navigationOrder(key: String): Int = when (key) {
+    ModuleName.Home.name -> 0
+    ModuleName.Charya.name -> 1
+    ModuleName.Train.name -> 2
+    ModuleName.Nutrition.name -> 3
+    ModuleName.Wellness.name -> 4
+    "PROFILE_HUB" -> 5
+    else -> 6
+}
 
 @Composable
 fun VeeryaApp(
@@ -308,17 +335,58 @@ fun VeeryaApp(
         scrollState.scrollTo(0)
     }
 
+    val shouldShowBottomDock = !hideBottomDock &&
+        !showProfileHub &&
+        uiState.activePage !in secondaryModules
+
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBackground()
 
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(activeTab, shouldShowBottomDock) {
+                    if (!shouldShowBottomDock || activeTab == null) return@pointerInput
+                    var dragTotalX = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragTotalX = 0f },
+                        onDragEnd = {
+                            val tabs = LumaDockTab.entries
+                            val currentIdx = tabs.indexOf(activeTab)
+                            if (currentIdx >= 0) {
+                                if (dragTotalX <= -120f && currentIdx < tabs.lastIndex) {
+                                    selectTab(tabs[currentIdx + 1])
+                                } else if (dragTotalX >= 120f && currentIdx > 0) {
+                                    selectTab(tabs[currentIdx - 1])
+                                }
+                            }
+                            dragTotalX = 0f
+                        },
+                        onDragCancel = { dragTotalX = 0f },
+                        onHorizontalDrag = { _, dragAmount ->
+                            dragTotalX += dragAmount
+                        }
+                    )
+                },
             contentAlignment = Alignment.TopCenter
         ) {
             val viewKey = if (showProfileHub) "PROFILE_HUB" else uiState.activePage.name
             AnimatedContent(
                 targetState = viewKey,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = {
+                    val forward = navigationOrder(targetState) >= navigationOrder(initialState)
+                    if (forward) {
+                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 } +
+                            fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 5 } +
+                                fadeOut(tween(160)))
+                    } else {
+                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 4 } +
+                            fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 } +
+                                fadeOut(tween(160)))
+                    }
+                },
                 label = "luma_module_content",
                 modifier = Modifier
                     .fillMaxSize()
@@ -393,7 +461,10 @@ fun VeeryaApp(
                             onDownloadUpdate = { viewModel.openAppUpdateDownload(context) },
                             onDismissUpdate = viewModel::dismissUpdateBanner,
                             tapasyaUnlocked = uiState.tapasyaUnlocked,
-                            onUnlockTapasyaMode = viewModel::unlockTapasyaMode
+                            onUnlockTapasyaMode = viewModel::unlockTapasyaMode,
+                            trainingProfile = uiState.trainingProfile,
+                            onToggleHabit = viewModel::toggleHabit,
+                            onLogWaterPour = { liters -> viewModel.logWaterPour(liters) }
                         )
                     }
                 } else {
@@ -404,7 +475,7 @@ fun VeeryaApp(
                             .statusBarsPadding()
                             .imePadding()
                             .padding(horizontal = 16.dp)
-                            .padding(top = 12.dp, bottom = if (hideBottomDock) 28.dp else 120.dp)
+                            .padding(top = 12.dp, bottom = if (!shouldShowBottomDock) 28.dp else 120.dp)
                             .navigationBarsPadding()
                     ) {
                         if (targetKey == "PROFILE_HUB") {
@@ -417,14 +488,19 @@ fun VeeryaApp(
                                 onReplayBrandReveal = onReplayBrandReveal,
                                 onSignOut = onSignOut,
                                 onOpenPaywall = viewModel::openPaywall,
-                                onUpdateBodyWeightKg = viewModel::updateBodyWeightKg
+                                onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
+                                onUpdateBodyMetrics = viewModel::updateBodyMetrics
                             )
                         } else {
-                            when (uiState.activePage) {
+                            val targetModule = ModuleName.entries.firstOrNull { it.name == targetKey }
+                                ?: uiState.activePage
+                            when (targetModule) {
                                 ModuleName.Home -> Unit
                                 ModuleName.Charya -> CharyaScreen(
                                     habits = uiState.habits,
                                     onAddHabit = viewModel::addHabit,
+                                    onUpdateHabit = viewModel::updateHabit,
+                                    onMoveHabit = viewModel::moveHabit,
                                     onDeleteHabit = { id ->
                                         val removed = uiState.habits.firstOrNull { it.id == id }
                                         viewModel.deleteHabit(id)
@@ -434,7 +510,8 @@ fun VeeryaApp(
                                             }
                                         }
                                     },
-                                    onToggleHabit = viewModel::toggleHabit
+                                    onToggleHabit = viewModel::toggleHabit,
+                                    onToggleHabitDate = viewModel::toggleHabitOnDate
                                 )
                                 ModuleName.Train -> TrainScreen(
                                     workouts = uiState.workouts,
@@ -443,10 +520,14 @@ fun VeeryaApp(
                                     aiWorkoutState = uiState.aiWorkoutState,
                                     weightUnit = uiState.customization.weightUnit,
                                     bodyWeightKg = uiState.customization.bodyWeightKg,
+                                    gender = uiState.customization.gender,
+                                    ageYears = uiState.customization.ageYears,
+                                    heightCm = uiState.customization.heightCm,
                                     todayCaloriesBurned = uiState.todayCaloriesBurned,
                                     dailyReadiness = todayReadiness,
                                     onOpenWellness = { selectTab(LumaDockTab.Wellness) },
                                     onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
+                                    onUpdateBodyMetrics = viewModel::updateBodyMetrics,
                                     onCompleteOnboarding = viewModel::completeTrainingOnboarding,
                                     onSwitchDiscipline = viewModel::switchTrainingDiscipline,
                                     onUpdateVariationsPerSession = viewModel::updateVariationsPerSession,
@@ -502,7 +583,11 @@ fun VeeryaApp(
                                     todayCaloriesBurned = uiState.todayCaloriesBurned,
                                     bodyWeightKg = uiState.customization.bodyWeightKg,
                                     weightUnit = uiState.customization.weightUnit,
+                                    gender = uiState.customization.gender,
+                                    ageYears = uiState.customization.ageYears,
+                                    heightCm = uiState.customization.heightCm,
                                     onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
+                                    onUpdateBodyMetrics = viewModel::updateBodyMetrics,
                                     isPro = uiState.isProEffective,
                                     remainingSmartUsesToday = uiState.remainingSmartUsesToday,
                                     dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
@@ -568,6 +653,8 @@ fun VeeryaApp(
                                     foodLogs = uiState.foodLogs,
                                     nutritionGoal = uiState.nutritionGoal,
                                     wellnessLogs = uiState.wellnessLogs,
+                                    workouts = uiState.workouts,
+                                    habits = uiState.habits,
                                     todoTasks = uiState.todoTasks,
                                     todoXp = uiState.todoXp,
                                     todoRemindersEnabled = uiState.todoRemindersEnabled,
@@ -599,6 +686,7 @@ fun VeeryaApp(
                                     onRestorePurchases = viewModel::restoreProPurchases,
                                     onOpenSmartLimitSheet = { viewModel.openSmartLimitSheet("Daily Smart Quota") },
                                     onOpenHealthConnect = { selectTab(LumaDockTab.Wellness) },
+                                    onNavigateToTrain = { selectTab(LumaDockTab.Train) },
                                     appUpdateInfo = uiState.appUpdateInfo,
                                     onDownloadUpdate = { viewModel.openAppUpdateDownload(context) },
                                     selectedAppIconBackground = uiState.selectedAppIconBackground,
@@ -638,11 +726,15 @@ fun VeeryaApp(
             )
         }
 
-        if (!hideBottomDock) {
+        AnimatedVisibility(
+            visible = shouldShowBottomDock,
+            enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             LumaFloatingPillDock(
                 activeTab = activeTab,
-                onSelectTab = selectTab,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                onSelectTab = selectTab
             )
         }
 
@@ -742,21 +834,53 @@ private fun LumaFloatingPillDock(
 ) {
     val vc = VeeryaTheme.colors
     val dockShape = RoundedCornerShape(999.dp)
-    val dockGlassBrush = Brush.verticalGradient(
+    val dockGlassBrush = if (vc.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xD4161618), // subtle obsidian top specular mist
+                Color(0xBF0F0F0F), // rgba(15, 15, 15, 0.75) liquid obsidian body
+                Color(0xD90A0A0C)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                vc.glassTop.copy(alpha = 0.80f),
+                vc.tabBarBackground
+            )
+        )
+    }
+    val dockSpecularBorder = if (vc.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.04f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.90f),
+                vc.border.copy(alpha = 0.45f)
+            )
+        )
+    }
+    val activeCapsuleBrush = Brush.verticalGradient(
         colors = listOf(
-            vc.glassTop.copy(alpha = if (vc.isDark) 0.42f else 0.72f),
-            vc.tabBarBackground
+            Color(0x5AE50914), // glossy translucent crimson top specular
+            Color(0x36E50914),
+            Color(0x22E50914)
         )
     )
-    val dockRimBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = if (vc.isDark) 0.76f else 0.98f),
-            0.24f to vc.dispersionCool.copy(alpha = if (vc.isDark) 0.44f else 0.34f),
-            0.52f to vc.border.copy(alpha = 0.25f),
-            0.78f to vc.dispersionWarm.copy(alpha = if (vc.isDark) 0.42f else 0.32f),
-            1.00f to Color.White.copy(alpha = if (vc.isDark) 0.50f else 0.90f)
+    val activeCapsuleRim = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.34f), // subtle top highlight
+            CrimsonAccent.copy(alpha = 0.92f), // #E50914 inner rim glow
+            CrimsonAccent.copy(alpha = 0.65f)
         )
     )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -764,22 +888,15 @@ private fun LumaFloatingPillDock(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        val dockBoxModifier = if (vc.zenMode) {
-            Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .clip(dockShape)
-                .background(vc.tabBarBackground)
-                .border(BorderStroke(1.dp, vc.border), dockShape)
-        } else {
-            Modifier
+        Box(
+            modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
                 .clip(dockShape)
                 .background(dockGlassBrush)
-                .border(BorderStroke(1.15.dp, dockRimBrush), dockShape)
-        }
-        Box(modifier = dockBoxModifier) {
+                .border(BorderStroke(1.dp, dockSpecularBorder), dockShape)
+                .testTag("liquid_glass_bottom_nav")
+        ) {
             if (!vc.zenMode) {
                 GlossyGlassOpticalOverlay(
                     cornerRadius = 36.dp,
@@ -787,61 +904,97 @@ private fun LumaFloatingPillDock(
                     modifier = Modifier.matchParentSize()
                 )
             }
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
             ) {
-            LumaDockTab.entries.forEach { tab ->
-                val selected = tab == activeTab
-                val activeBg = if (vc.isDark) Color.White else Color(0xFF0A0A0C)
-                val activeFg = if (vc.isDark) Color.Black else Color.White
-                val bgColor by animateColorAsState(
-                    targetValue = if (selected) activeBg else Color.Transparent,
-                    label = "dock_pill_bg"
-                )
-                val tintColor by animateColorAsState(
-                    targetValue = if (selected) activeFg else vc.muted,
-                    label = "dock_pill_tint"
-                )
-                val interactionSource = remember { MutableInteractionSource() }
+                val tabs = LumaDockTab.entries
+                val tabWidth = maxWidth / tabs.size
+                val selectedIndex = activeTab?.let { tabs.indexOf(it) } ?: -1
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 50.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(bgColor)
-                        .testTag("bottom_nav_${tab.label.lowercase()}")
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onSelectTab(tab) }
-                        )
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.label,
-                        tint = tintColor,
-                        modifier = Modifier.size(20.dp)
+                if (selectedIndex >= 0) {
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = tabWidth * selectedIndex,
+                        animationSpec = spring(
+                            dampingRatio = 0.72f,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "dock_sliding_pill_offset"
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = tintColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Box(
+                        modifier = Modifier
+                            .offset(x = indicatorOffset)
+                            .width(tabWidth)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(activeCapsuleBrush)
+                            .border(BorderStroke(1.dp, activeCapsuleRim), RoundedCornerShape(999.dp))
+                            .testTag("dock_sliding_crimson_pill")
                     )
                 }
-            }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = tab == activeTab
+                        val tintColor by animateColorAsState(
+                            targetValue = if (selected) Color.White else Color(0xFF8E8E93),
+                            animationSpec = tween(200),
+                            label = "dock_pill_tint"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.10f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.62f,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "dock_icon_scale"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 50.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .testTag("bottom_nav_${tab.label.lowercase()}")
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onSelectTab(tab) }
+                                )
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = tintColor,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = tintColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }

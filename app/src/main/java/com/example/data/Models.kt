@@ -46,8 +46,25 @@ data class Habit(
     val title: String,
     val category: String = "Daily Discipline",
     val schedule: HabitSchedule = HabitSchedule.daily(),
-    val completions: List<String> = emptyList() // YYYY-MM-DD
-)
+    val completions: List<String> = emptyList(), // YYYY-MM-DD
+    val windowMonths: Int = 4, // 4 = Last 4 months, 2 = Last 2 months, 1 = Current month
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 9,
+    val reminderMinute: Int = 0
+) {
+    val safeWindowMonths: Int
+        get() = when (windowMonths) {
+            1, 2, 4 -> windowMonths
+            else -> 4
+        }
+
+    val windowSubtitle: String
+        get() = when (safeWindowMonths) {
+            1 -> "Current month"
+            2 -> "Last 2 months"
+            else -> "Last 4 months"
+        }
+}
 
 object WorkoutConstraints {
     const val MIN_SETS_PER_EXERCISE = 1
@@ -296,6 +313,9 @@ data class AppCustomization(
     val homeCardOrder: List<String> = DEFAULT_HOME_CARD_ORDER,
     val weightUnit: String = "kg",
     val bodyWeightKg: Double = WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG,
+    val gender: String = "",
+    val ageYears: Int = 0,
+    val heightCm: Double = 0.0,
     val hydrationUnit: String = "L",
     val dailyWaterTargetLiters: Double = 3.0,
     val use24HourClock: Boolean = false,
@@ -326,6 +346,9 @@ data class AppCustomization(
     val widgetShowRankBadge: Boolean = true
 ) {
     fun isHomeCardVisible(cardKey: String): Boolean = cardKey !in hiddenHomeCards
+
+    val hasBodyMetrics: Boolean
+        get() = gender in ALLOWED_GENDERS && ageYears in 13..100 && heightCm in 100.0..250.0
 
     fun orderedHomeCards(): List<String> {
         val valid = homeCardOrder.filter { it in DEFAULT_HOME_CARD_ORDER }.distinct()
@@ -372,6 +395,13 @@ data class AppCustomization(
                 bodyWeightKg.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
             } else {
                 WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG
+            },
+            gender = if (gender in ALLOWED_GENDERS) gender else "",
+            ageYears = if (ageYears in 13..100) ageYears else 0,
+            heightCm = if (heightCm.isFinite() && heightCm in 100.0..250.0) {
+                kotlin.math.round(heightCm * 10.0) / 10.0
+            } else {
+                0.0
             },
             hydrationUnit = if (hydrationUnit in ALLOWED_HYDRATION_UNITS) hydrationUnit else "L",
             dailyWaterTargetLiters = if (dailyWaterTargetLiters.isFinite()) {
@@ -481,6 +511,7 @@ data class AppCustomization(
         val ALLOWED_CORNERS = listOf(CORNER_BRUTAL, CORNER_BALANCED, CORNER_FLUID)
         val ALLOWED_TEXT_SCALES = listOf(TEXT_SCALE_COMPACT, TEXT_SCALE_STANDARD, TEXT_SCALE_EDITORIAL)
         val ALLOWED_WEIGHT_UNITS = listOf("kg", "lbs")
+        val ALLOWED_GENDERS = listOf("Male", "Female", "Other")
         val ALLOWED_HYDRATION_UNITS = listOf("L", "oz")
         val DEFAULT_HOME_CARD_ORDER = listOf(
             HOME_CARD_READINESS, HOME_CARD_STEPS, HOME_CARD_FUEL, HOME_CARD_RECOVERY, HOME_CARD_CHARYA

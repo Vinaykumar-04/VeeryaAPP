@@ -451,28 +451,30 @@ fun CollapsingWelcomeHero(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp)
+                    .padding(horizontal = 20.dp)
                     .graphicsLayer {
                         val offset = scrollOffsetPxProvider()
                         val p = collapseProgressProvider().coerceIn(0f, 1f)
-                        val heroScale = 1.0f - (0.14f * p)
+                        val heroScale = 1.0f - (0.12f * p)
                         scaleX = heroScale
                         scaleY = heroScale
                         alpha = (1f - p * 1.35f).coerceIn(0f, 1f)
-                        translationY = -offset * 0.52f
+                        translationY = -offset * 0.48f
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     },
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = greetingTwoLine,
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 31.sp,
-                        lineHeight = 36.sp,
+                    text = greetingTwoLine.replace("\n", " "),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.6).sp
+                        letterSpacing = (-0.3).sp
                     ),
                     color = greetingColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .graphicsLayer {
                             alpha = greetingReveal.value
@@ -484,13 +486,13 @@ fun CollapsingWelcomeHero(
                 Text(
                     text = heroDisplayName,
                     style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = 35.sp,
-                        lineHeight = 40.sp,
+                        fontSize = 30.sp,
+                        lineHeight = 34.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.9).sp
+                        letterSpacing = (-0.8).sp
                     ),
                     color = primaryHeroColor,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .graphicsLayer {
@@ -504,7 +506,7 @@ fun CollapsingWelcomeHero(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.graphicsLayer {
                         alpha = mottoReveal.value
                         translationY = (1f - mottoReveal.value) * (slideDistancePx * 0.85f)
@@ -512,48 +514,23 @@ fun CollapsingWelcomeHero(
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(24.dp)
+                            .width(20.dp)
                             .height(2.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(vc.accent.copy(alpha = 0.88f))
                     )
                     Text(
                         text = subtitleMotto,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 15.sp,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Normal
                         ),
                         color = mottoColor,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("home_workspace_motto")
                     )
                 }
-            }
-
-            // Subtle scroll hint pinned near bottom of hero canvas, fades purely in graphicsLayer
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
-                    .graphicsLayer {
-                        val p = collapseProgressProvider().coerceIn(0f, 1f)
-                        alpha = (1f - p * 4f).coerceIn(0f, 1f) * mottoReveal.value * 0.65f
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
-                    contentDescription = null,
-                    tint = hintColor,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Swipe up for today's Charya",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = hintColor
-                )
             }
         }
     }

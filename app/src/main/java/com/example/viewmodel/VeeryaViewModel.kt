@@ -1935,7 +1935,15 @@ class VeeryaViewModel(
         persistCurrent()
     }
 
-    fun addHabit(title: String, category: String, schedule: HabitSchedule) {
+    fun addHabit(
+        title: String,
+        category: String,
+        schedule: HabitSchedule,
+        windowMonths: Int = 4,
+        reminderEnabled: Boolean = false,
+        reminderHour: Int = 9,
+        reminderMinute: Int = 0
+    ) {
         val clean = title.trim()
         if (clean.isEmpty()) return
         val habit = Habit(
@@ -1943,9 +1951,59 @@ class VeeryaViewModel(
             title = clean,
             category = category,
             schedule = schedule,
-            completions = emptyList()
+            completions = emptyList(),
+            windowMonths = windowMonths.takeIf { it in setOf(1, 2, 4) } ?: 4,
+            reminderEnabled = reminderEnabled,
+            reminderHour = reminderHour.coerceIn(0, 23),
+            reminderMinute = reminderMinute.coerceIn(0, 59)
         )
         _uiState.update { it.copy(habits = it.habits + habit) }
+        persistCurrent()
+    }
+
+    fun updateHabit(
+        id: String,
+        title: String,
+        category: String,
+        schedule: HabitSchedule,
+        windowMonths: Int,
+        reminderEnabled: Boolean,
+        reminderHour: Int,
+        reminderMinute: Int
+    ) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                habits = state.habits.map { habit ->
+                    if (habit.id != id) habit
+                    else habit.copy(
+                        title = clean,
+                        category = category,
+                        schedule = schedule,
+                        windowMonths = windowMonths.takeIf { it in setOf(1, 2, 4) } ?: 4,
+                        reminderEnabled = reminderEnabled,
+                        reminderHour = reminderHour.coerceIn(0, 23),
+                        reminderMinute = reminderMinute.coerceIn(0, 59)
+                    )
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun moveHabit(id: String, direction: Int) {
+        if (direction == 0) return
+        _uiState.update { state ->
+            val list = state.habits.toMutableList()
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx == -1) return@update state
+            val targetIdx = (idx + direction).coerceIn(0, list.lastIndex)
+            if (targetIdx == idx) return@update state
+            val item = list.removeAt(idx)
+            list.add(targetIdx, item)
+            state.copy(habits = list)
+        }
         persistCurrent()
     }
 
@@ -1963,11 +2021,16 @@ class VeeryaViewModel(
     }
 
     fun toggleHabit(id: String) {
+        toggleHabitOnDate(id = id, dateKey = DateUtils.localDateKey())
+    }
+
+    fun toggleHabitOnDate(id: String, dateKey: String) {
         val today = DateUtils.localDateKey()
+        val isToday = dateKey == today
         val todayDow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1 // 0=Sun..6=Sat
         val beforeHabits = _uiState.value.habits
         val targetBefore = beforeHabits.firstOrNull { it.id == id }
-        val wasDoneToday = targetBefore != null && today in targetBefore.completions
+        val wasDoneOnDate = targetBefore != null && dateKey in targetBefore.completions
 
         var updatedHabits: List<Habit> = beforeHabits
         _uiState.update { state ->
@@ -1975,11 +2038,11 @@ class VeeryaViewModel(
                 if (habit.id != id) {
                     habit
                 } else {
-                    val alreadyDone = today in habit.completions
+                    val alreadyDone = dateKey in habit.completions
                     val newCompletions = if (alreadyDone) {
-                        habit.completions.filterNot { it == today }
+                        habit.completions.filterNot { it == dateKey }
                     } else {
-                        (habit.completions + today).distinct().sorted()
+                        (habit.completions + dateKey).distinct().sorted()
                     }
                     habit.copy(completions = newCompletions)
                 }
@@ -1988,7 +2051,7 @@ class VeeryaViewModel(
         }
         persistCurrent()
 
-        if (!wasDoneToday && targetBefore != null) {
+        if (isToday && !wasDoneOnDate && targetBefore != null) {
             val scheduledToday = updatedHabits.filter { h ->
                 h.schedule.isDaily || h.schedule.isWeekly || (h.schedule.isSelectedDays && todayDow in h.schedule.safeDays)
             }
@@ -2026,7 +2089,37 @@ class VeeryaViewModel(
         }
         val rounded = kotlin.math.round(safeWeight * 10.0) / 10.0
         updateCustomization { it.copy(bodyWeightKg = rounded) }
-        showStatus("Body weight updated to ${if (rounded % 1.0 == 0.0) rounded.toInt() else rounded} kg.")
+        showStatus("Weight: ${if (rounded % 1.0 == 0.0) rounded.toInt() else rounded} kg")
+    }
+
+    fun updateBodyMetrics(
+        gender: String,
+        ageYears: Int,
+        heightCm: Double,
+        weightKg: Double
+    ) {
+        val safeWeight = if (weightKg.isFinite()) {
+            weightKg.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
+        } else {
+            _uiState.value.customization.bodyWeightKg
+        }
+        val roundedWeight = kotlin.math.round(safeWeight * 10.0) / 10.0
+        val safeGender = if (gender in AppCustomization.ALLOWED_GENDERS) gender else ""
+        val safeAge = if (ageYears in 13..100) ageYears else 0
+        val safeHeight = if (heightCm.isFinite() && heightCm in 100.0..250.0) {
+            kotlin.math.round(heightCm * 10.0) / 10.0
+        } else {
+            0.0
+        }
+        updateCustomization {
+            it.copy(
+                gender = safeGender,
+                ageYears = safeAge,
+                heightCm = safeHeight,
+                bodyWeightKg = roundedWeight
+            )
+        }
+        showStatus("Body profile saved")
     }
 
     fun addWorkout(

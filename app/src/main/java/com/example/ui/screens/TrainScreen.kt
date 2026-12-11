@@ -1,6 +1,14 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,11 +89,13 @@ import com.example.data.WorkoutCatalog
 import com.example.data.WorkoutConstraints
 import com.example.data.WorkoutLog
 import com.example.ui.components.ActiveTrySession
+import com.example.ui.components.BodyMetricsQuestionsSheet
 import com.example.ui.components.BodyWeightEditorSheet
 import com.example.ui.components.CustomWorkoutActivitySheet
 import com.example.ui.components.ExerciseDetailScreen
 import com.example.ui.components.ExerciseLibraryTabContent
 import com.example.ui.components.HowToDoTarget
+import com.example.ui.components.formatCompactBodyChip
 import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconTile
@@ -131,11 +141,15 @@ fun TrainScreen(
     isGeneratingSplitPlan: Boolean,
     aiWorkoutState: AiWorkoutState,
     weightUnit: String = "kg",
+    gender: String = "",
+    ageYears: Int = 0,
+    heightCm: Double = 0.0,
     bodyWeightKg: Double = WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG,
     todayCaloriesBurned: Int = 0,
     dailyReadiness: DailyReadiness? = null,
     onOpenWellness: () -> Unit = {},
     onUpdateBodyWeightKg: (Double) -> Unit = {},
+    onUpdateBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit = { _, _, _, w -> onUpdateBodyWeightKg(w) },
     onCompleteOnboarding: (TrainingProfile) -> Unit,
     onSwitchDiscipline: (String) -> Unit,
     onUpdateVariationsPerSession: (Int) -> Unit = {},
@@ -328,7 +342,27 @@ fun TrainScreen(
 
     val isGenerating = aiWorkoutState is AiWorkoutState.Loading
 
-    if (howToDoTarget != null) {
+    val trainViewStage = when {
+        howToDoTarget != null -> 3
+        showWorkoutHistory -> 2
+        selectedTrainTab == 1 -> 1
+        else -> 0
+    }
+
+    AnimatedContent(
+        targetState = trainViewStage,
+        transitionSpec = {
+            if (targetState >= initialState) {
+                (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { (it * 0.28f).toInt() } + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.16f).toInt() } + fadeOut(tween(160)))
+            } else {
+                (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -(it * 0.28f).toInt() } + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { (it * 0.16f).toInt() } + fadeOut(tween(160)))
+            }
+        },
+        label = "train_navigation_slide"
+    ) { stage ->
+    if (stage == 3 && howToDoTarget != null) {
         val detailTarget = howToDoTarget!!
         ExerciseDetailScreen(
             target = detailTarget,
@@ -351,7 +385,7 @@ fun TrainScreen(
                 )
             }
         )
-    } else if (showWorkoutHistory) {
+    } else if (stage == 2) {
         WorkoutHistoryDrillDownContent(
             sessions = workoutSessions,
             weightUnit = weightUnit,
@@ -372,7 +406,7 @@ fun TrainScreen(
             },
             onDeleteWorkout = onDeleteWorkout
         )
-    } else if (selectedTrainTab == 1) {
+    } else if (stage == 1) {
         ExerciseLibraryTabContent(
             customExercises = customExercises,
             todayLoggedExerciseKeys = todayLoggedExerciseKeys,
@@ -437,7 +471,7 @@ fun TrainScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Edit Plan",
+                                text = "Plan",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = vc.foreground
                             )
@@ -479,16 +513,17 @@ fun TrainScreen(
         )
 
         IosSegmentedControl(
-            options = listOf("Today's Split", "Exercise Library"),
-            selectedOption = if (selectedTrainTab == 1) "Exercise Library" else "Today's Split",
+            options = listOf("Split", "Library"),
+            selectedOption = if (selectedTrainTab == 1) "Library" else "Split",
             onSelect = { chosen ->
                 haptics.select()
-                selectedTrainTab = if (chosen == "Exercise Library") 1 else 0
+                selectedTrainTab = if (chosen == "Library") 1 else 0
             },
             testTagPrefix = "train_top_tab"
         )
 
-        // QUICK ACTION BAR: "+ Add Custom Workout" & Editable Body Weight chip
+        // QUICK ACTION BAR: "+ Custom" & Body Profile (Gender · Age · Height · Weight)
+        val hasFullBody = gender.isNotBlank() && ageYears in 13..100 && heightCm in 100.0..250.0
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -503,7 +538,6 @@ fun TrainScreen(
                 color = vc.accentSoft,
                 border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.65f)),
                 modifier = Modifier
-                    .weight(1f)
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 48.dp)
                     .testTag("train_add_custom_workout_button")
@@ -515,18 +549,17 @@ fun TrainScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
-                        contentDescription = "Add Custom Workout",
+                        contentDescription = "Custom workout",
                         tint = readableAccentText(vc.accent, vc.isDark),
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "Add Custom Workout",
+                        text = "Custom",
                         style = MaterialTheme.typography.labelLarge,
                         color = readableAccentText(vc.accent, vc.isDark),
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                 }
             }
@@ -537,9 +570,10 @@ fun TrainScreen(
                     showBodyWeightSheet = true
                 },
                 shape = RoundedCornerShape(16.dp),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
+                color = if (hasFullBody) vc.surfaceElevated else vc.surfaceField,
+                border = BorderStroke(1.dp, if (hasFullBody) vc.border else vc.accent.copy(alpha = 0.55f)),
                 modifier = Modifier
+                    .weight(1f)
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 48.dp)
                     .testTag("train_body_weight_chip")
@@ -551,16 +585,21 @@ fun TrainScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MonitorWeight,
-                        contentDescription = "Edit body weight",
-                        tint = vc.muted,
+                        contentDescription = "Body profile",
+                        tint = if (hasFullBody) vc.accent else readableAccentText(vc.accent, vc.isDark),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = formatWeightFromKg(bodyWeightKg),
+                        text = if (hasFullBody) {
+                            formatCompactBodyChip(gender, ageYears, heightCm, bodyWeightKg, weightUnit)
+                        } else {
+                            "Gender · Age · Height · Weight"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = vc.foreground,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -637,7 +676,7 @@ fun TrainScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Finish Workout",
+                                text = "Finish",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = vc.onAccent,
                                 fontWeight = FontWeight.Bold
@@ -1280,25 +1319,25 @@ fun TrainScreen(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = "48H ANATOMY HEAT-GLOW",
+                        text = "48H HEAT",
                         style = MaterialTheme.typography.labelSmall,
                         color = vc.muted
                     )
                     Text(
-                        text = if (recentPrimaryMuscles.isEmpty()) "All Muscles Fresh" else "${recentPrimaryMuscles.size} Groups Active",
+                        text = if (recentPrimaryMuscles.isEmpty()) "All Fresh" else "${recentPrimaryMuscles.size} Active",
                         style = MaterialTheme.typography.titleMedium,
                         color = vc.foreground,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = if (recentPrimaryMuscles.isEmpty()) {
-                            "Start a session above to light up real-time anatomical tracking."
+                            "Log a set to light muscles"
                         } else {
-                            "Trained: ${recentPrimaryMuscles.take(3).joinToString { it.label }}"
+                            recentPrimaryMuscles.take(3).joinToString(" · ") { it.label }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     PillBadge(
@@ -1312,10 +1351,10 @@ fun TrainScreen(
         // 4. COMPACT WORKOUT HISTORY DRILL-DOWN ROW
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EditorialSectionHeader(
-                title = "Workout History",
-                kicker = "TRAINING LOG",
+                title = "History",
+                kicker = "LOG",
                 accentColor = vc.accent,
-                trailing = "${workoutSessions.size} sessions"
+                trailing = "${workoutSessions.size}"
             )
             WorkoutHistoryMenuRow(
                 sessionCount = workoutSessions.size,
@@ -1324,6 +1363,7 @@ fun TrainScreen(
                 onClick = { showWorkoutHistory = true }
             )
         }
+    }
     }
     }
 
@@ -1602,11 +1642,14 @@ fun TrainScreen(
     }
 
     if (showBodyWeightSheet) {
-        BodyWeightEditorSheet(
+        BodyMetricsQuestionsSheet(
+            currentGender = gender,
+            currentAgeYears = ageYears,
+            currentHeightCm = heightCm,
             currentWeightKg = bodyWeightKg,
             weightUnit = weightUnit,
             onDismiss = { showBodyWeightSheet = false },
-            onSaveBodyWeightKg = onUpdateBodyWeightKg
+            onSaveBodyMetrics = onUpdateBodyMetrics
         )
     }
 }
