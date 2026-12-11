@@ -2,6 +2,8 @@ package com.example.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -20,6 +22,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
     )
     private val legacyStorageFile = File(appFilesDir, "veerya_charya_workspace.json")
 
+    private val ioMutex = Mutex()
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -27,12 +31,19 @@ class VeeryaRepository(context: Context, userId: String? = null) {
     }
 
     suspend fun loadWorkspace(): PersistedWorkspace = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            loadWorkspaceLocked()
+        }
+    }
+
+    private fun loadWorkspaceLocked(): PersistedWorkspace {
+        val allowLegacyFallback = safeUid == null || safeUid == "local_guest"
         val targetFile = when {
             storageFile.exists() -> storageFile
-            safeUid != null && legacyStorageFile.exists() -> legacyStorageFile
-            else -> return@withContext defaultWorkspace()
+            allowLegacyFallback && legacyStorageFile.exists() -> legacyStorageFile
+            else -> return defaultWorkspace()
         }
-        try {
+        return try {
             val raw = targetFile.readText()
             val decoded = json.decodeFromString<PersistedWorkspace>(raw)
             normalizeWorkspace(decoded)
@@ -42,6 +53,12 @@ class VeeryaRepository(context: Context, userId: String? = null) {
     }
 
     suspend fun saveWorkspace(workspace: PersistedWorkspace) = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            saveWorkspaceLocked(workspace)
+        }
+    }
+
+    private fun saveWorkspaceLocked(workspace: PersistedWorkspace) {
         try {
             val tempFile = File(storageFile.parentFile, "${storageFile.name}.tmp")
             tempFile.writeText(json.encodeToString(PersistedWorkspace.serializer(), workspace))
@@ -156,49 +173,55 @@ class VeeryaRepository(context: Context, userId: String? = null) {
         waterDeltaLiters: Double = 0.0,
         stepsDelta: Int = 0
     ): PersistedWorkspace = withContext(Dispatchers.IO) {
-        val current = loadWorkspace()
-        val today = DateUtils.localDateKey()
-        var updated = current
+        ioMutex.withLock {
+            val current = loadWorkspaceLocked()
+            val today = DateUtils.localDateKey()
+            var updated = current
 
-        if (stepsDelta > 0) {
-            val existingSteps = if (updated.stepLog.date == today) updated.stepLog.steps else 0
-            updated = updated.copy(
-                stepLog = updated.stepLog.copy(
-                    date = today,
-                    steps = (existingSteps + stepsDelta).coerceAtLeast(0)
-                )
-            )
-        }
-
-        if (waterDeltaLiters > 0.0) {
-            val existingLog = updated.wellnessLogs.firstOrNull { it.date == today }
-            val nextLiters = (((existingLog?.effectiveWaterLiters ?: 0.0) + waterDeltaLiters)
-                .coerceIn(0.0, 12.0))
-            val roundedLiters = kotlin.math.round(nextLiters * 100.0) / 100.0
-            val nextGlasses = kotlin.math.round(roundedLiters / 0.25).toInt().coerceAtLeast(0)
-            val updatedEntry = if (existingLog != null) {
-                existingLog.copy(
-                    waterLiters = roundedLiters,
-                    waterGlasses = nextGlasses
-                )
-            } else {
-                WellnessLog(
-                    date = today,
-                    sleepHours = updated.customization.sleepTargetHours,
-                    waterGlasses = nextGlasses,
-                    waterLiters = roundedLiters,
-                    waterTargetLiters = 3.0,
-                    mood = "Good"
+            if (stepsDelta > 0) {
+                val existingSteps = if (updated.stepLog.date == today) updated.stepLog.steps else 0
+                updated = updated.copy(
+                    stepLog = updated.stepLog.copy(
+                        date = today,
+                        steps = (existingSteps + stepsDelta).coerceAtLeast(0)
+                    )
                 )
             }
-            val remaining = updated.wellnessLogs.filterNot { it.date == today }
-            updated = updated.copy(
-                wellnessLogs = (listOf(updatedEntry) + remaining).sortedByDescending { it.date }
-            )
-        }
 
-        saveWorkspace(updated)
-        updated
+            if (waterDeltaLiters > 0.0) {
+                val existingLog = updated.wellnessLogs.firstOrNull { it.date == today }
+                val inheritedWaterTarget = (existingLog?.effectiveWaterTargetLiters
+                    ?: updated.customization.dailyWaterTargetLiters)
+                    .coerceIn(0.5, 10.0)
+                val nextLiters = (((existingLog?.effectiveWaterLiters ?: 0.0) + waterDeltaLiters)
+                    .coerceIn(0.0, 12.0))
+                val roundedLiters = kotlin.math.round(nextLiters * 100.0) / 100.0
+                val nextGlasses = kotlin.math.round(roundedLiters / 0.25).toInt().coerceAtLeast(0)
+                val updatedEntry = if (existingLog != null) {
+                    existingLog.copy(
+                        waterLiters = roundedLiters,
+                        waterGlasses = nextGlasses,
+                        waterTargetLiters = inheritedWaterTarget
+                    )
+                } else {
+                    WellnessLog(
+                        date = today,
+                        sleepHours = updated.customization.sleepTargetHours,
+                        waterGlasses = nextGlasses,
+                        waterLiters = roundedLiters,
+                        waterTargetLiters = inheritedWaterTarget,
+                        mood = "Good"
+                    )
+                }
+                val remaining = updated.wellnessLogs.filterNot { it.date == today }
+                updated = updated.copy(
+                    wellnessLogs = (listOf(updatedEntry) + remaining).sortedByDescending { it.date }
+                )
+            }
+
+            saveWorkspaceLocked(updated)
+            updated
+        }
     }
 
     private fun defaultWorkspace(
@@ -301,7 +324,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
                 task.copy(
                     id = task.id.ifBlank { UUID.randomUUID().toString() },
                     title = task.title.trim().take(120),
-                    note = task.note.trim().take(200)
+                    note = task.note.trim().take(200),
+                    xpAwarded = task.xpAwarded || task.completed
                 )
             }
 
@@ -314,13 +338,45 @@ class VeeryaRepository(context: Context, userId: String? = null) {
                     discipline = item.discipline.ifBlank { TrainingDiscipline.HYPERTROPHY },
                     primaryMuscle = item.primaryMuscle.ifBlank { "Chest" },
                     equipmentType = item.equipmentType.ifBlank { "Dumbbells" },
-                    defaultSets = item.defaultSets.coerceIn(1, 12),
+                    defaultSets = item.defaultSets.coerceIn(
+                        WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                        WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                    ),
                     defaultReps = item.defaultReps.coerceIn(1, 100),
                     defaultWeightKg = item.defaultWeightKg.coerceIn(0.0, 500.0),
                     cues = item.cues.map { it.trim().take(120) }.filter { it.isNotBlank() }.take(3),
                     mistakeToAvoid = item.mistakeToAvoid.trim().take(140)
                 )
             }
+
+        val normalizedWorkouts = workspace.workouts.map { log ->
+            log.copy(
+                sets = if (log.sets <= 0) 0 else log.sets.coerceIn(
+                    WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                    WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                ),
+                reps = log.reps.coerceAtLeast(0),
+                weight = if (log.weight.isFinite()) log.weight.coerceIn(0.0, 2000.0) else 0.0,
+                durationMinutes = log.durationMinutes.coerceIn(0, 360),
+                activityCategory = log.activityCategory.ifBlank { WorkoutActivityCategory.STRENGTH },
+                caloriesBurned = log.caloriesBurned.coerceAtLeast(0)
+            )
+        }
+
+        val normalizedTrainingProfile = workspace.trainingProfile.copy(
+            weeklySplit = workspace.trainingProfile.weeklySplit.map { day ->
+                day.copy(
+                    exercises = day.exercises.map { ex ->
+                        ex.copy(
+                            sets = ex.sets.coerceIn(
+                                WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                                WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                            )
+                        )
+                    }
+                )
+            }
+        )
 
         return workspace.copy(
             theme = normalizedTheme,
@@ -329,6 +385,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             habits = normalizedHabits,
             todoTasks = normalizedTodos,
             todoXp = workspace.todoXp.coerceAtLeast(0),
+            workouts = normalizedWorkouts,
+            trainingProfile = normalizedTrainingProfile,
             customExercises = normalizedCustomExercises,
             stepLog = normalizedSteps,
             foodLogs = normalizedFoods,

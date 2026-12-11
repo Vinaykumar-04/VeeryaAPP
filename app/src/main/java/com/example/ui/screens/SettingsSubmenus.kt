@@ -49,14 +49,17 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +84,7 @@ import com.example.data.TodoTask
 import com.example.data.WarriorRewardRank
 import com.example.data.WellnessLog
 import com.example.firebase.ProfileConstraints
+import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.AppIconSwitcherCard
 import com.example.ui.components.CustomPreferencesStudioCard
 import com.example.ui.components.GlassOpticsLabSection
@@ -105,9 +109,11 @@ import com.example.ui.components.WidgetStudioCard
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import com.example.update.AppUpdateInfo
 import com.google.firebase.auth.FirebaseAuth
 import androidx.compose.material.icons.filled.Link
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -218,6 +224,18 @@ internal fun ProfileIdentitySubmenuContent(
 
     var titleDraft by remember(customization.customHomeTitle) { mutableStateOf(customization.customHomeTitle) }
     var mottoDraft by remember(customization.customHomeMotto) { mutableStateOf(customization.customHomeMotto) }
+
+    LaunchedEffect(titleDraft, mottoDraft) {
+        if (titleDraft != customization.customHomeTitle || mottoDraft != customization.customHomeMotto) {
+            delay(350L)
+            onUpdateCustomization { c ->
+                c.copy(
+                    customHomeTitle = titleDraft,
+                    customHomeMotto = mottoDraft
+                )
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Avatar & Account Card
@@ -397,11 +415,7 @@ internal fun ProfileIdentitySubmenuContent(
         LumaBentoCard(contentPadding = PaddingValues(16.dp)) {
             StyledTextField(
                 value = titleDraft,
-                onValueChange = {
-                    val trimmed = it.take(40)
-                    titleDraft = trimmed
-                    onUpdateCustomization { c -> c.copy(customHomeTitle = trimmed) }
-                },
+                onValueChange = { titleDraft = it.take(40) },
                 label = "Workspace Title",
                 placeholder = displayName.substringBefore(" ").ifBlank { "Veerya" },
                 modifier = Modifier
@@ -411,11 +425,7 @@ internal fun ProfileIdentitySubmenuContent(
             Spacer(modifier = Modifier.height(12.dp))
             StyledTextField(
                 value = mottoDraft,
-                onValueChange = {
-                    val trimmed = it.take(64)
-                    mottoDraft = trimmed
-                    onUpdateCustomization { c -> c.copy(customHomeMotto = trimmed) }
-                },
+                onValueChange = { mottoDraft = it.take(64) },
                 label = "Subtitle Motto",
                 placeholder = "Let's continue your Charya's",
                 modifier = Modifier
@@ -692,14 +702,14 @@ internal fun ProAndRewardsSubmenuContent(
                         Text(
                             text = if (threshold == 0) "Start" else "$threshold XP",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isCurrent) vc.accent else vc.foreground.copy(alpha = 0.65f)
+                            color = if (isCurrent) readableAccentText(vc.accent, vc.isDark) else vc.foreground.copy(alpha = 0.65f)
                         )
                     }
                 }
             }
         }
 
-        // 3. Daily Smart AI Quota & Rewarded Ad Controls
+        // 3. Daily Smart AI Quota
         SectionHeading(title = "Daily Smart Quota")
         LumaBentoCard(contentPadding = PaddingValues(16.dp)) {
             Row(
@@ -726,10 +736,10 @@ internal fun ProAndRewardsSubmenuContent(
                             color = vc.foreground
                         )
                         Text(
-                            text = if (isPro) {
-                                "AI Split Generator & Meal Estimator unlocked"
-                            } else {
-                                "Watch a short video to earn +2 bonus uses today"
+                            text = when {
+                                isPro -> "AI Split Generator & Meal Estimator unlocked"
+                                VeeryaRewardedAdManager.ADS_ENABLED -> "Watch a short video to earn +2 bonus uses today"
+                                else -> "Resets daily at midnight · Upgrade for unlimited AI"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = vc.foreground.copy(alpha = 0.65f)
@@ -740,17 +750,31 @@ internal fun ProAndRewardsSubmenuContent(
 
             if (!isPro) {
                 Spacer(modifier = Modifier.height(12.dp))
-                IosSecondaryButton(
-                    text = "Earn +2 Bonus Uses (Video)",
-                    icon = Icons.Filled.PlayCircle,
-                    onClick = {
-                        haptics.tap()
-                        onOpenSmartLimitSheet()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_rewarded_ad_bonus_button")
-                )
+                if (VeeryaRewardedAdManager.ADS_ENABLED) {
+                    IosSecondaryButton(
+                        text = "Earn +2 Bonus Uses (Video)",
+                        icon = Icons.Filled.PlayCircle,
+                        onClick = {
+                            haptics.tap()
+                            onOpenSmartLimitSheet()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_rewarded_ad_bonus_button")
+                    )
+                } else {
+                    IosSecondaryButton(
+                        text = "Upgrade to Veerya Pro",
+                        icon = Icons.Filled.WorkspacePremium,
+                        onClick = {
+                            haptics.tap()
+                            onOpenPaywall("Unlimited Smart Uses")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_smart_quota_upgrade_button")
+                    )
+                }
             }
         }
     }
@@ -1493,22 +1517,27 @@ internal fun AppearanceThemeSubmenuContent(
                 onClick = {
                     haptics.tap()
                     onThemeChange("dark")
+                    val defaults = AppCustomization()
                     onUpdateCustomization { current ->
-                        AppCustomization(
-                            customThemeSlots = current.customThemeSlots,
-                            customHomeTitle = current.customHomeTitle,
-                            customHomeMotto = current.customHomeMotto,
-                            profilePhotoPath = current.profilePhotoPath,
-                            everyThreeHourAlertsEnabled = current.everyThreeHourAlertsEnabled,
-                            rhythmIntervalHours = current.rhythmIntervalHours,
-                            quietHoursStartHour = current.quietHoursStartHour,
-                            quietHoursEndHour = current.quietHoursEndHour,
-                            widgetTopPriority = current.widgetTopPriority,
-                            foodRemindersEnabled = current.foodRemindersEnabled,
-                            stepAlertsEnabled = current.stepAlertsEnabled,
-                            foodReminderHour = current.foodReminderHour,
-                            stepReminderHour = current.stepReminderHour,
-                            stepMilestoneAlertDate = current.stepMilestoneAlertDate
+                        current.copy(
+                            accentKey = defaults.accentKey,
+                            customAccentHex = defaults.customAccentHex,
+                            themePresetKey = defaults.themePresetKey,
+                            zenMode = defaults.zenMode,
+                            glassStyle = defaults.glassStyle,
+                            glassRefraction = defaults.glassRefraction,
+                            glassDepth = defaults.glassDepth,
+                            glassDispersion = defaults.glassDispersion,
+                            glassFrost = defaults.glassFrost,
+                            ambientGlowEnabled = defaults.ambientGlowEnabled,
+                            minimalTextMode = defaults.minimalTextMode,
+                            textScaleKey = defaults.textScaleKey,
+                            cornerStyle = defaults.cornerStyle,
+                            compactDensity = defaults.compactDensity,
+                            widgetSurfaceStyle = defaults.widgetSurfaceStyle,
+                            widgetAccentKey = defaults.widgetAccentKey,
+                            widgetCustomHex = defaults.widgetCustomHex,
+                            widgetOpacity = defaults.widgetOpacity
                         )
                     }
                 }
@@ -1534,6 +1563,7 @@ internal fun HealthDataSubmenuContent(
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     var showLinkGuestSheet by remember { mutableStateOf(false) }
+    var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     var guestLinkedLocally by remember { mutableStateOf(false) }
     val isAnonymousGuest = remember(guestLinkedLocally) {
         val user = FirebaseAuth.getInstance().currentUser
@@ -1667,7 +1697,7 @@ internal fun HealthDataSubmenuContent(
                 showChevron = false,
                 onClick = {
                     haptics.warning()
-                    onSignOut()
+                    showSignOutConfirmDialog = true
                 },
                 modifier = Modifier.testTag("settings_sign_out_button")
             )
@@ -1694,6 +1724,58 @@ internal fun HealthDataSubmenuContent(
                 onShowMessage(message)
             },
             onDismiss = { showLinkGuestSheet = false }
+        )
+    }
+
+    if (showSignOutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirmDialog = false },
+            containerColor = vc.surfaceElevated,
+            titleContentColor = vc.foreground,
+            textContentColor = vc.muted,
+            title = {
+                Text(
+                    text = "Sign Out?",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Your cloud-synced workouts, routines, and logs remain safe on your account. You can sign back in anytime.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutConfirmDialog = false
+                        haptics.warning()
+                        onSignOut()
+                    },
+                    modifier = Modifier.testTag("settings_confirm_sign_out_button")
+                ) {
+                    Text(
+                        text = "Sign Out",
+                        color = vc.dangerText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        haptics.tap()
+                        showSignOutConfirmDialog = false
+                    },
+                    modifier = Modifier.testTag("settings_cancel_sign_out_button")
+                ) {
+                    Text(
+                        text = "Cancel",
+                        color = vc.foreground
+                    )
+                }
+            }
         )
     }
 }

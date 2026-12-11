@@ -33,7 +33,10 @@ import com.example.data.TrainingProfile
 import com.example.data.VeeryaRepository
 import com.example.data.WarriorRewardRank
 import com.example.data.WellnessLog
+import com.example.data.WorkoutActivityCategory
+import com.example.data.WorkoutConstraints
 import com.example.data.WorkoutLog
+import com.example.data.WorkoutSessionSummaryData
 import kotlin.math.roundToInt
 import com.example.firebase.PendingAccountSetup
 import com.example.firebase.ProfileConstraints
@@ -101,6 +104,7 @@ data class VeeryaUiState(
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
     val tapasyaUnlocked: Boolean = false,
+    val lastChecklistClearBonusDate: String = "",
     val todoRemindersEnabled: Boolean = true,
     val habits: List<Habit> = emptyList(),
     val workouts: List<WorkoutLog> = emptyList(),
@@ -139,7 +143,8 @@ data class VeeryaUiState(
     val awaitingTrialPaymentVerification: Boolean = false,
     val isAuthenticated: Boolean = true,
     val isAnonymousUser: Boolean = false,
-    val isLocalGuest: Boolean = false
+    val isLocalGuest: Boolean = false,
+    val activeWorkoutSessionSummary: WorkoutSessionSummaryData? = null
 ) {
     val isProEffective: Boolean
         get() = proState.isProEffective
@@ -161,6 +166,15 @@ data class VeeryaUiState(
 
     val dailySmartAllowanceToday: Int
         get() = proState.dailyAllowanceTotalFor(DateUtils.localDateKey())
+
+    val todayCaloriesBurned: Int
+        get() {
+            val today = DateUtils.localDateKey()
+            val bw = customization.bodyWeightKg
+            return workouts
+                .filter { it.date == today }
+                .sumOf { TrainingIntelligence.effectiveCaloriesForLog(it, bw) }
+        }
 }
 
 class VeeryaViewModel(
@@ -337,6 +351,7 @@ class VeeryaViewModel(
                     todoTasks = saved.todoTasks,
                     todoXp = saved.todoXp,
                     tapasyaUnlocked = saved.tapasyaUnlocked,
+                    lastChecklistClearBonusDate = saved.lastChecklistClearBonusDate,
                     todoRemindersEnabled = saved.todoRemindersEnabled,
                     workouts = saved.workouts,
                     wellnessLogs = mergedWellnessLogs,
@@ -1307,6 +1322,7 @@ class VeeryaViewModel(
             todoTasks = state.todoTasks,
             todoXp = state.todoXp,
             tapasyaUnlocked = state.tapasyaUnlocked,
+            lastChecklistClearBonusDate = state.lastChecklistClearBonusDate,
             todoRemindersEnabled = state.todoRemindersEnabled,
             workouts = state.workouts,
             wellnessLogs = state.wellnessLogs,
@@ -1337,7 +1353,8 @@ class VeeryaViewModel(
         val calorieTarget = state.nutritionGoal?.targetCalories ?: 2200
         val todayWellness = state.wellnessLogs.firstOrNull { it.date == today }
         val waterLiters = todayWellness?.effectiveWaterLiters ?: 0.0
-        val waterTargetLiters = todayWellness?.effectiveWaterTargetLiters ?: 3.0
+        val waterTargetLiters = todayWellness?.effectiveWaterTargetLiters
+            ?: state.customization.dailyWaterTargetLiters.coerceIn(0.5, 10.0)
 
         val custom = state.customization
         val effectiveWidgetAccentKey = if (custom.widgetAccentKey == AppCustomization.WIDGET_ACCENT_MATCH_APP) {
@@ -1448,7 +1465,8 @@ class VeeryaViewModel(
         val snapshot = VeeryaWidgetStore.readSnapshot(appContext)
         var changed = false
 
-        val currentSteps = if (state.stepLog.date == today) state.stepLog.steps else 0
+        val rolledOverMidnight = state.stepLog.date != today
+        val currentSteps = if (rolledOverMidnight) 0 else state.stepLog.steps
         if (snapshot.dateKey == today && snapshot.steps > currentSteps) {
             val safeSteps = snapshot.steps.coerceIn(0, ProfileConstraints.MAX_DAILY_STEPS)
             val updated = state.stepLog.copy(date = today, steps = safeSteps)
@@ -1456,18 +1474,24 @@ class VeeryaViewModel(
             _uiState.update { it.copy(stepLog = updated) }
             scheduleCloudStepSync(today, safeSteps, updated.target, "manual")
             changed = true
+        } else if (rolledOverMidnight) {
+            val resetLog = state.stepLog.copy(date = today, steps = 0)
+            stepTracker.anchorManualSteps(0)
+            _uiState.update { it.copy(stepLog = resetLog) }
+            changed = true
         }
 
         val todayWellness = state.wellnessLogs.firstOrNull { it.date == today }
         val currentWater = todayWellness?.effectiveWaterLiters ?: 0.0
         if (snapshot.dateKey == today && snapshot.waterLiters > currentWater + 0.01) {
             val safeWater = ((snapshot.waterLiters.coerceIn(0.0, 12.0)) * 100.0).roundToInt() / 100.0
+            val defaultWaterTarget = state.customization.dailyWaterTargetLiters.coerceIn(0.5, 10.0)
             val base = todayWellness ?: WellnessLog(
                 date = today,
-                sleepHours = 7.5,
+                sleepHours = state.customization.sleepTargetHours,
                 waterGlasses = 0,
                 mood = "Good",
-                waterTargetLiters = snapshot.waterTargetLiters
+                waterTargetLiters = snapshot.waterTargetLiters.coerceIn(0.5, 10.0).takeIf { it != 3.0 } ?: defaultWaterTarget
             )
             val merged = base.copy(
                 date = today,
@@ -1498,34 +1522,45 @@ class VeeryaViewModel(
         val completedIds = VeeryaWidgetStore.consumeWidgetCompletedTaskIds(appContext)
         if (completedIds.isEmpty()) return
 
-        var newlyCompletedCount = 0
+        var newlyAwardedCount = 0
         val now = System.currentTimeMillis()
+        val today = DateUtils.localDateKey()
         val updatedTasks = state.todoTasks.map { task ->
             if (task.id in completedIds && !task.completed) {
-                newlyCompletedCount += 1
-                task.copy(completed = true, completedAtEpochMs = now)
+                if (!task.xpAwarded) newlyAwardedCount += 1
+                task.copy(completed = true, completedAtEpochMs = now, xpAwarded = true)
             } else {
                 task
             }
         }
-        if (newlyCompletedCount == 0) return
+        val anyCompletedChange = updatedTasks != state.todoTasks
+        if (!anyCompletedChange) return
 
         val remainingPending = updatedTasks.count { !it.completed }
         val clearedAll = updatedTasks.isNotEmpty() && remainingPending == 0
-        val earnedXp = (newlyCompletedCount * WarriorRewardRank.XP_PER_TASK) +
-            if (clearedAll) WarriorRewardRank.XP_CLEAR_ALL_BONUS else 0
+        val grantClearBonus = clearedAll && state.lastChecklistClearBonusDate != today
+        val earnedXp = (newlyAwardedCount * WarriorRewardRank.XP_PER_TASK) +
+            if (grantClearBonus) WarriorRewardRank.XP_CLEAR_ALL_BONUS else 0
         val newXp = state.todoXp + earnedXp
         val newRank = WarriorRewardRank.rankForXp(newXp)
 
-        _uiState.update { it.copy(todoTasks = updatedTasks, todoXp = newXp) }
+        _uiState.update {
+            it.copy(
+                todoTasks = updatedTasks,
+                todoXp = newXp,
+                lastChecklistClearBonusDate = if (grantClearBonus) today else it.lastChecklistClearBonusDate
+            )
+        }
         persistCurrent()
 
-        triggerCelebration(
-            title = if (clearedAll) "All Tasks Conquered · +$earnedXp XP" else "Widget Task Done · +$earnedXp XP",
-            subtitle = "Rank: $newRank · $newXp XP total",
-            section = "Checklist Reward",
-            badge = if (clearedAll) CelebrationBadge.TROPHY else CelebrationBadge.CHECK
-        )
+        if (earnedXp > 0) {
+            triggerCelebration(
+                title = if (grantClearBonus) "All Tasks Conquered · +$earnedXp XP" else "Widget Task Done · +$earnedXp XP",
+                subtitle = "Rank: $newRank · $newXp XP total",
+                section = "Checklist Reward",
+                badge = if (grantClearBonus) CelebrationBadge.TROPHY else CelebrationBadge.CHECK
+            )
+        }
     }
 
     fun updateCustomization(transform: (AppCustomization) -> AppCustomization) {
@@ -1818,11 +1853,18 @@ class VeeryaViewModel(
         val stateBefore = _uiState.value
         val target = stateBefore.todoTasks.firstOrNull { it.id == id } ?: return
         val markingComplete = !target.completed
+        val today = DateUtils.localDateKey()
+        val xpDeltaForTask = when {
+            markingComplete && !target.xpAwarded -> WarriorRewardRank.XP_PER_TASK
+            !markingComplete && target.xpAwarded -> -WarriorRewardRank.XP_PER_TASK
+            else -> 0
+        }
         val updatedTasks = stateBefore.todoTasks.map { task ->
             if (task.id == id) {
                 task.copy(
                     completed = markingComplete,
-                    completedAtEpochMs = if (markingComplete) System.currentTimeMillis() else null
+                    completedAtEpochMs = if (markingComplete) System.currentTimeMillis() else null,
+                    xpAwarded = markingComplete
                 )
             } else {
                 task
@@ -1830,33 +1872,32 @@ class VeeryaViewModel(
         }
         val remainingPending = updatedTasks.count { !it.completed }
         val clearedAllNow = markingComplete && updatedTasks.isNotEmpty() && remainingPending == 0
-        val rewardXp = if (markingComplete) {
-            WarriorRewardRank.XP_PER_TASK + if (clearedAllNow) WarriorRewardRank.XP_CLEAR_ALL_BONUS else 0
-        } else {
-            0
-        }
-        val newTotalXp = stateBefore.todoXp + rewardXp
+        val grantClearBonus = clearedAllNow && stateBefore.lastChecklistClearBonusDate != today
+        val clearBonusXp = if (grantClearBonus) WarriorRewardRank.XP_CLEAR_ALL_BONUS else 0
+        val totalAwarded = (xpDeltaForTask.coerceAtLeast(0)) + clearBonusXp
+        val newTotalXp = (stateBefore.todoXp + xpDeltaForTask + clearBonusXp).coerceAtLeast(0)
         val newRank = WarriorRewardRank.rankForXp(newTotalXp)
 
         _uiState.update { state ->
             state.copy(
                 todoTasks = updatedTasks,
-                todoXp = newTotalXp
+                todoXp = newTotalXp,
+                lastChecklistClearBonusDate = if (grantClearBonus) today else state.lastChecklistClearBonusDate
             )
         }
         persistCurrent()
 
-        if (markingComplete) {
-            if (clearedAllNow) {
+        if (markingComplete && totalAwarded > 0) {
+            if (grantClearBonus) {
                 triggerCelebration(
-                    title = "All Tasks Conquered · +$rewardXp XP",
+                    title = "All Tasks Conquered · +$totalAwarded XP",
                     subtitle = "Rank: $newRank · $newTotalXp XP total",
                     section = "Checklist Reward",
                     badge = CelebrationBadge.TROPHY
                 )
             } else {
                 triggerCelebration(
-                    title = "Task Complete · +$rewardXp XP",
+                    title = "Task Complete · +$totalAwarded XP",
                     subtitle = "${target.title} · $newRank ($newTotalXp XP)",
                     section = "Checklist Reward",
                     badge = CelebrationBadge.CHECK
@@ -1868,6 +1909,14 @@ class VeeryaViewModel(
     fun deleteTodoTask(id: String) {
         _uiState.update { state ->
             state.copy(todoTasks = state.todoTasks.filterNot { it.id == id })
+        }
+        persistCurrent()
+    }
+
+    fun restoreTodoTask(task: TodoTask) {
+        _uiState.update { state ->
+            if (state.todoTasks.any { it.id == task.id }) state
+            else state.copy(todoTasks = listOf(task) + state.todoTasks)
         }
         persistCurrent()
     }
@@ -1902,6 +1951,14 @@ class VeeryaViewModel(
 
     fun deleteHabit(id: String) {
         _uiState.update { it.copy(habits = it.habits.filterNot { h -> h.id == id }) }
+        persistCurrent()
+    }
+
+    fun restoreHabit(habit: Habit) {
+        _uiState.update { state ->
+            if (state.habits.any { it.id == habit.id }) state
+            else state.copy(habits = state.habits + habit)
+        }
         persistCurrent()
     }
 
@@ -1961,6 +2018,17 @@ class VeeryaViewModel(
         }
     }
 
+    fun updateBodyWeightKg(weightKg: Double) {
+        val safeWeight = if (weightKg.isFinite()) {
+            weightKg.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
+        } else {
+            return
+        }
+        val rounded = kotlin.math.round(safeWeight * 10.0) / 10.0
+        updateCustomization { it.copy(bodyWeightKg = rounded) }
+        showStatus("Body weight updated to ${if (rounded % 1.0 == 0.0) rounded.toInt() else rounded} kg.")
+    }
+
     fun addWorkout(
         exercise: String,
         sets: Int,
@@ -1968,15 +2036,27 @@ class VeeryaViewModel(
         weight: Double,
         discipline: String = _uiState.value.trainingProfile.discipline,
         holdSeconds: Int = 0,
-        completedAllSets: Boolean = false
+        completedAllSets: Boolean = false,
+        durationMinutes: Int = 0,
+        activityCategory: String = WorkoutActivityCategory.STRENGTH
     ): Boolean {
         val clean = exercise.trim()
         if (clean.isEmpty()) return false
-        val currentIndex = TrainingIntelligence.buildExerciseRecordIndex(_uiState.value.workouts)
-        val safeWeight = weight.coerceAtLeast(0.0)
-        val safeReps = reps.coerceAtLeast(1)
-        val safeHold = holdSeconds.coerceAtLeast(0)
-        val beatPr = TrainingIntelligence.isNewPr(
+        val stateBefore = _uiState.value
+        val currentIndex = TrainingIntelligence.buildExerciseRecordIndex(stateBefore.workouts)
+        val safeWeight = if (weight.isFinite()) weight.coerceIn(0.0, 2000.0) else 0.0
+        val safeSets = sets.coerceIn(
+            WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+            WorkoutConstraints.MAX_SETS_PER_EXERCISE
+        )
+        val safeReps = reps.coerceIn(1, 500)
+        val safeHold = holdSeconds.coerceIn(0, 7200)
+        val safeCategory = if (activityCategory in WorkoutActivityCategory.ALL) {
+            activityCategory
+        } else {
+            WorkoutActivityCategory.STRENGTH
+        }
+        val beatPr = safeCategory == WorkoutActivityCategory.STRENGTH && TrainingIntelligence.isNewPr(
             exerciseName = clean,
             weightKg = safeWeight,
             reps = safeReps,
@@ -1987,18 +2067,34 @@ class VeeryaViewModel(
             discipline
         } else {
             TrainingIntelligence.inferDiscipline(
-                WorkoutLog("", DateUtils.localDateKey(), clean, sets, safeReps, safeWeight, "", safeHold)
+                WorkoutLog("", DateUtils.localDateKey(), clean, safeSets, safeReps, safeWeight, "", safeHold)
             )
         }
+        val effectiveDuration = TrainingIntelligence.estimateWorkoutDurationMinutes(
+            sets = safeSets,
+            holdSeconds = safeHold,
+            explicitDurationMinutes = durationMinutes,
+            activityCategory = safeCategory
+        )
+        val burnedKcal = TrainingIntelligence.calculateWorkoutCaloriesBurned(
+            bodyWeightKg = stateBefore.customization.bodyWeightKg,
+            durationMinutes = effectiveDuration,
+            sets = safeSets,
+            activityCategory = safeCategory,
+            discipline = resolvedDiscipline
+        )
         val workout = WorkoutLog(
             id = UUID.randomUUID().toString(),
             date = DateUtils.localDateKey(),
             exercise = clean,
-            sets = sets.coerceAtLeast(1),
+            sets = safeSets,
             reps = safeReps,
             weight = safeWeight,
             discipline = resolvedDiscipline,
-            holdSeconds = safeHold
+            holdSeconds = safeHold,
+            durationMinutes = effectiveDuration,
+            activityCategory = safeCategory,
+            caloriesBurned = burnedKcal
         )
         _uiState.update { state ->
             state.copy(
@@ -2028,6 +2124,14 @@ class VeeryaViewModel(
 
     fun deleteWorkout(id: String) {
         _uiState.update { it.copy(workouts = it.workouts.filterNot { w -> w.id == id }) }
+        persistCurrent()
+    }
+
+    fun restoreWorkout(log: WorkoutLog) {
+        _uiState.update { state ->
+            if (state.workouts.any { it.id == log.id }) state
+            else state.copy(workouts = listOf(log) + state.workouts)
+        }
         persistCurrent()
     }
 
@@ -2109,23 +2213,183 @@ class VeeryaViewModel(
         persistCurrent()
     }
 
-    fun advanceCompletedSplitDay() {
-        var nextDayNum = 1
+    fun logCustomWorkoutActivity(
+        name: String,
+        category: String,
+        sets: Int,
+        reps: Int,
+        weightKg: Double,
+        durationMinutes: Int,
+        saveForReuse: Boolean
+    ) {
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return
+        val stateBefore = _uiState.value
+        val safeCategory = if (category in WorkoutActivityCategory.ALL) category else WorkoutActivityCategory.SPORTS_CUSTOM
+        val isTimedCardioOnly = safeCategory != WorkoutActivityCategory.STRENGTH && sets <= 0
+        val safeSets = if (isTimedCardioOnly) {
+            0
+        } else {
+            sets.coerceIn(WorkoutConstraints.MIN_SETS_PER_EXERCISE, WorkoutConstraints.MAX_SETS_PER_EXERCISE)
+        }
+        val safeReps = if (isTimedCardioOnly) 0 else reps.coerceIn(1, 500)
+        val safeWeight = if (weightKg.isFinite()) weightKg.coerceIn(0.0, 2000.0) else 0.0
+        val effectiveDuration = TrainingIntelligence.estimateWorkoutDurationMinutes(
+            sets = safeSets.coerceAtLeast(1),
+            explicitDurationMinutes = durationMinutes,
+            activityCategory = safeCategory
+        )
+        val discipline = when (safeCategory) {
+            WorkoutActivityCategory.STRENGTH -> stateBefore.trainingProfile.discipline
+            else -> TrainingDiscipline.CALISTHENICS
+        }
+        val burnedKcal = TrainingIntelligence.calculateWorkoutCaloriesBurned(
+            bodyWeightKg = stateBefore.customization.bodyWeightKg,
+            durationMinutes = effectiveDuration,
+            sets = safeSets,
+            activityCategory = safeCategory,
+            discipline = discipline
+        )
+        val today = DateUtils.localDateKey()
+        val workoutLog = WorkoutLog(
+            id = UUID.randomUUID().toString(),
+            date = today,
+            exercise = clean,
+            sets = safeSets,
+            reps = safeReps,
+            weight = safeWeight,
+            discipline = discipline,
+            holdSeconds = 0,
+            durationMinutes = effectiveDuration,
+            activityCategory = safeCategory,
+            caloriesBurned = burnedKcal
+        )
+        val optionalTemplate = if (saveForReuse) {
+            CustomExerciseItem(
+                id = UUID.randomUUID().toString(),
+                name = clean,
+                discipline = discipline,
+                primaryMuscle = if (safeCategory == WorkoutActivityCategory.STRENGTH) "Full Body" else "Cardio",
+                equipmentType = if (safeWeight > 0.0) "Free Weights" else "Bodyweight",
+                defaultSets = safeSets.coerceIn(
+                    WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                    WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                ),
+                defaultReps = safeReps.coerceIn(1, 100),
+                defaultWeightKg = safeWeight
+            )
+        } else null
+
         _uiState.update { state ->
-            val count = state.trainingProfile.weeklySplit.size.coerceAtLeast(1)
-            val nextCompleted = (state.trainingProfile.lastCompletedSplitDay + 1) % count
-            nextDayNum = nextCompleted + 1
+            val updatedCustom = if (optionalTemplate != null &&
+                state.customExercises.none { it.name.equals(clean, ignoreCase = true) }
+            ) {
+                listOf(optionalTemplate) + state.customExercises
+            } else {
+                state.customExercises
+            }
             state.copy(
-                trainingProfile = state.trainingProfile.copy(lastCompletedSplitDay = nextCompleted)
+                workouts = listOf(workoutLog) + state.workouts,
+                customExercises = updatedCustom,
+                statusBanner = "Logged $clean · ~$burnedKcal kcal burned."
             )
         }
         persistCurrent()
-        triggerCelebration(
-            title = "Split Day Complete",
-            subtitle = "Ready for Day $nextDayNum next",
-            section = "Train",
-            badge = CelebrationBadge.WORKOUT
+    }
+
+    fun finishWorkoutSession(sessionTitle: String? = null, advanceSplitDay: Boolean = false) {
+        val stateBefore = _uiState.value
+        val today = DateUtils.localDateKey()
+        val bw = stateBefore.customization.bodyWeightKg
+        val todayLogged = stateBefore.workouts.filter { it.date == today }
+
+        val activeDay = TrainingIntelligence.nextScheduledSplitDay(stateBefore.trainingProfile)
+        val resolvedTitle = sessionTitle?.takeIf { it.isNotBlank() }
+            ?: activeDay?.dayTitle
+            ?: "Training Session"
+
+        val entriesForSummary = if (advanceSplitDay && activeDay != null && activeDay.exercises.isNotEmpty()) {
+            // Log any split exercises not already logged today so a morning custom activity never skips split credit
+            val loggedNamesLower = todayLogged.map { it.exercise.trim().lowercase() }.toSet()
+            val missingSplitExercises = activeDay.exercises.filter { ex ->
+                ex.name.trim().lowercase() !in loggedNamesLower
+            }
+            val generatedLogs = missingSplitExercises.map { ex ->
+                val clampedSets = ex.sets.coerceIn(
+                    WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                    WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                )
+                val duration = TrainingIntelligence.estimateWorkoutDurationMinutes(
+                    sets = clampedSets,
+                    holdSeconds = ex.holdSeconds,
+                    activityCategory = WorkoutActivityCategory.STRENGTH
+                )
+                val kcal = TrainingIntelligence.calculateWorkoutCaloriesBurned(
+                    bodyWeightKg = bw,
+                    durationMinutes = duration,
+                    sets = clampedSets,
+                    activityCategory = WorkoutActivityCategory.STRENGTH,
+                    discipline = activeDay.discipline
+                )
+                WorkoutLog(
+                    id = UUID.randomUUID().toString(),
+                    date = today,
+                    exercise = ex.name,
+                    sets = clampedSets,
+                    reps = ex.reps.coerceAtLeast(1),
+                    weight = 0.0,
+                    discipline = activeDay.discipline,
+                    holdSeconds = ex.holdSeconds.coerceAtLeast(0),
+                    durationMinutes = duration,
+                    activityCategory = WorkoutActivityCategory.STRENGTH,
+                    caloriesBurned = kcal
+                )
+            }
+            if (generatedLogs.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(workouts = generatedLogs + state.workouts)
+                }
+            }
+            generatedLogs + todayLogged
+        } else {
+            todayLogged
+        }
+
+        if (advanceSplitDay) {
+            _uiState.update { state ->
+                val count = state.trainingProfile.weeklySplit.size.coerceAtLeast(1)
+                val nextCompleted = (state.trainingProfile.lastCompletedSplitDay + 1) % count
+                state.copy(
+                    trainingProfile = state.trainingProfile.copy(lastCompletedSplitDay = nextCompleted)
+                )
+            }
+        }
+
+        if (entriesForSummary.isEmpty()) {
+            showStatus("Log at least one exercise or custom workout to view your Session Summary.")
+            return
+        }
+
+        val summary = TrainingIntelligence.buildSessionSummary(
+            sessionTitle = resolvedTitle,
+            entries = entriesForSummary,
+            bodyWeightKg = bw
         )
+        _uiState.update { state ->
+            state.copy(
+                activeWorkoutSessionSummary = summary,
+                statusBanner = "Session complete · ${summary.totalCaloriesBurned} kcal burned synced to Fuel."
+            )
+        }
+        persistCurrent()
+    }
+
+    fun dismissWorkoutSessionSummary() {
+        _uiState.update { it.copy(activeWorkoutSessionSummary = null) }
+    }
+
+    fun advanceCompletedSplitDay() {
+        finishWorkoutSession(advanceSplitDay = true)
     }
 
     fun swapSplitExercise(dayNumber: Int, exerciseIndex: Int) {
@@ -2212,23 +2476,43 @@ class VeeryaViewModel(
     ) {
         if (exercises.isEmpty()) return
         val today = DateUtils.localDateKey()
+        val bw = _uiState.value.customization.bodyWeightKg
         val newLogs = exercises.map { ex ->
+            val clampedSets = ex.sets.coerceIn(
+                WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                WorkoutConstraints.MAX_SETS_PER_EXERCISE
+            )
+            val duration = TrainingIntelligence.estimateWorkoutDurationMinutes(
+                sets = clampedSets,
+                holdSeconds = ex.holdSeconds.coerceAtLeast(0),
+                activityCategory = WorkoutActivityCategory.STRENGTH
+            )
+            val kcal = TrainingIntelligence.calculateWorkoutCaloriesBurned(
+                bodyWeightKg = bw,
+                durationMinutes = duration,
+                sets = clampedSets,
+                activityCategory = WorkoutActivityCategory.STRENGTH,
+                discipline = discipline
+            )
             WorkoutLog(
                 id = UUID.randomUUID().toString(),
                 date = today,
                 exercise = ex.name.trim().ifEmpty { "Exercise" },
-                sets = ex.sets.coerceAtLeast(1),
+                sets = clampedSets,
                 reps = ex.reps.coerceAtLeast(1),
                 weight = ex.suggestedWeightKg.coerceAtLeast(0.0),
                 discipline = discipline,
-                holdSeconds = ex.holdSeconds.coerceAtLeast(0)
+                holdSeconds = ex.holdSeconds.coerceAtLeast(0),
+                durationMinutes = duration,
+                activityCategory = WorkoutActivityCategory.STRENGTH,
+                caloriesBurned = kcal
             )
         }
         _uiState.update {
             it.copy(
                 workouts = newLogs + it.workouts,
                 statusBanner = if (newLogs.size == 1) {
-                    "Logged ${newLogs.first().exercise}."
+                    "Logged ${newLogs.firstOrNull()?.exercise ?: "exercise"}."
                 } else {
                     "Logged ${newLogs.size} exercises to workout history."
                 }
@@ -2307,26 +2591,30 @@ class VeeryaViewModel(
         val today = DateUtils.localDateKey()
         val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
         val safeLiters = ((waterLiters.coerceIn(0.0, 12.0)) * 100.0).roundToInt() / 100.0
-        val safeTarget = ((waterTargetLiters.coerceIn(1.0, 10.0)) * 10.0).roundToInt() / 10.0
+        val safeTarget = ((waterTargetLiters.coerceIn(0.5, 10.0)) * 10.0).roundToInt() / 10.0
         val equivalentGlasses = (safeLiters / 0.25).roundToInt().coerceIn(0, 48)
         val base = existing ?: WellnessLog(
             date = today,
-            sleepHours = 7.5,
+            sleepHours = _uiState.value.customization.sleepTargetHours,
             waterGlasses = 0,
-            mood = "Good"
+            mood = "Good",
+            waterTargetLiters = safeTarget
         )
         val log = base.copy(
             date = today,
             sleepHours = ((sleepHours.coerceIn(0.0, 24.0)) * 10.0).roundToInt() / 10.0,
             waterGlasses = equivalentGlasses,
             mood = mood,
-            notes = notes.trim(),
+            notes = notes.trim().take(300),
             waterLiters = safeLiters,
             waterTargetLiters = safeTarget,
             bedtimeMinutes = bedtimeMinutes,
             wakeTimeMinutes = wakeTimeMinutes,
             sleepSource = sleepSource.ifBlank { "Manual" }
         )
+        _uiState.update { s ->
+            s.copy(customization = s.customization.copy(dailyWaterTargetLiters = safeTarget))
+        }
         upsertTodayWellness(log)
         if (safeLiters > 0.0) {
             VeeryaWidgetStore.recordCategoryLogged(appContext, RhythmCategory.HYDRATION.name)
@@ -2335,15 +2623,18 @@ class VeeryaViewModel(
 
     fun logWaterPour(deltaLiters: Double, targetLiters: Double? = null) {
         val today = DateUtils.localDateKey()
-        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val state = _uiState.value
+        val existing = state.wellnessLogs.firstOrNull { it.date == today }
         val prevLiters = existing?.effectiveWaterLiters ?: 0.0
-        val resolvedTarget = (targetLiters ?: existing?.effectiveWaterTargetLiters ?: 3.0).coerceIn(1.0, 10.0)
+        val defaultTarget = state.customization.dailyWaterTargetLiters.coerceIn(0.5, 10.0)
+        val resolvedTarget = (targetLiters ?: existing?.effectiveWaterTargetLiters ?: defaultTarget).coerceIn(0.5, 10.0)
         val nextLiters = (((prevLiters + deltaLiters).coerceIn(0.0, 12.0)) * 100.0).roundToInt() / 100.0
         val base = existing ?: WellnessLog(
             date = today,
-            sleepHours = 7.5,
+            sleepHours = state.customization.sleepTargetHours,
             waterGlasses = 0,
-            mood = "Good"
+            mood = "Good",
+            waterTargetLiters = resolvedTarget
         )
         val log = base.copy(
             date = today,
@@ -2359,14 +2650,16 @@ class VeeryaViewModel(
 
     fun updateWaterTargetLiters(targetLiters: Double) {
         val today = DateUtils.localDateKey()
-        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
-        val safeTarget = ((targetLiters.coerceIn(1.0, 10.0)) * 10.0).roundToInt() / 10.0
+        val state = _uiState.value
+        val existing = state.wellnessLogs.firstOrNull { it.date == today }
+        val safeTarget = ((targetLiters.coerceIn(0.5, 10.0)) * 10.0).roundToInt() / 10.0
         val currentLiters = existing?.effectiveWaterLiters ?: 0.0
         val base = existing ?: WellnessLog(
             date = today,
-            sleepHours = 7.5,
+            sleepHours = state.customization.sleepTargetHours,
             waterGlasses = 0,
-            mood = "Good"
+            mood = "Good",
+            waterTargetLiters = safeTarget
         )
         val log = base.copy(
             date = today,
@@ -2374,6 +2667,9 @@ class VeeryaViewModel(
             waterLiters = currentLiters,
             waterTargetLiters = safeTarget
         )
+        _uiState.update { s ->
+            s.copy(customization = s.customization.copy(dailyWaterTargetLiters = safeTarget))
+        }
         upsertTodayWellness(log)
     }
 
@@ -2384,14 +2680,17 @@ class VeeryaViewModel(
         sourceLabel: String
     ) {
         val today = DateUtils.localDateKey()
-        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val state = _uiState.value
+        val existing = state.wellnessLogs.firstOrNull { it.date == today }
         val currentLiters = existing?.effectiveWaterLiters ?: 0.0
-        val currentTarget = existing?.effectiveWaterTargetLiters ?: 3.0
+        val currentTarget = existing?.effectiveWaterTargetLiters
+            ?: state.customization.dailyWaterTargetLiters.coerceIn(0.5, 10.0)
         val base = existing ?: WellnessLog(
             date = today,
-            sleepHours = 7.5,
+            sleepHours = state.customization.sleepTargetHours,
             waterGlasses = 0,
-            mood = "Good"
+            mood = "Good",
+            waterTargetLiters = currentTarget
         )
         val log = base.copy(
             date = today,
@@ -2409,12 +2708,14 @@ class VeeryaViewModel(
 
     fun applySyncedWatchVitals(vitals: com.example.health.SyncedWatchVitals) {
         val today = DateUtils.localDateKey()
-        val existing = _uiState.value.wellnessLogs.firstOrNull { it.date == today }
+        val state = _uiState.value
+        val existing = state.wellnessLogs.firstOrNull { it.date == today }
         val currentLiters = existing?.effectiveWaterLiters ?: 0.0
-        val currentTarget = existing?.effectiveWaterTargetLiters ?: 3.0
+        val currentTarget = existing?.effectiveWaterTargetLiters
+            ?: state.customization.dailyWaterTargetLiters.coerceIn(0.5, 10.0)
         val base = existing ?: WellnessLog(
             date = today,
-            sleepHours = vitals.sleepHours ?: 7.5,
+            sleepHours = vitals.sleepHours ?: state.customization.sleepTargetHours,
             waterGlasses = (currentLiters / 0.25).roundToInt().coerceIn(0, 48),
             mood = "Good",
             waterLiters = currentLiters,
@@ -2626,6 +2927,14 @@ class VeeryaViewModel(
         persistCurrent()
     }
 
+    fun restoreGoal(goal: LearningGoal) {
+        _uiState.update { state ->
+            if (state.goals.any { it.id == goal.id }) state
+            else state.copy(goals = listOf(goal) + state.goals)
+        }
+        persistCurrent()
+    }
+
     fun saveSteps(steps: Int, target: Int) {
         val today = DateUtils.localDateKey()
         val prevLog = _uiState.value.stepLog
@@ -2684,10 +2993,10 @@ class VeeryaViewModel(
             id = UUID.randomUUID().toString(),
             date = today,
             name = clean,
-            calories = calories.coerceAtLeast(0),
-            protein = protein.coerceAtLeast(0),
-            carbs = carbs.coerceAtLeast(0),
-            fats = fats.coerceAtLeast(0),
+            calories = calories.coerceIn(0, 25000),
+            protein = protein.coerceIn(0, 1000),
+            carbs = carbs.coerceIn(0, 2000),
+            fats = fats.coerceIn(0, 1000),
             mealType = mealType
         )
         VeeryaWidgetStore.recordCategoryLogged(appContext, RhythmCategory.MEAL.name)
@@ -2717,6 +3026,14 @@ class VeeryaViewModel(
 
     fun deleteFood(id: String) {
         _uiState.update { it.copy(foodLogs = it.foodLogs.filterNot { f -> f.id == id }) }
+        persistCurrent()
+    }
+
+    fun restoreFood(entry: FoodLog) {
+        _uiState.update { state ->
+            if (state.foodLogs.any { it.id == entry.id }) state
+            else state.copy(foodLogs = listOf(entry) + state.foodLogs)
+        }
         persistCurrent()
     }
 
@@ -2887,13 +3204,17 @@ class VeeryaViewModel(
                     completedTasks = empty.completedTasks,
                     todoTasks = empty.todoTasks,
                     todoXp = empty.todoXp,
+                    tapasyaUnlocked = empty.tapasyaUnlocked,
+                    lastChecklistClearBonusDate = "",
                     workouts = empty.workouts,
                     wellnessLogs = empty.wellnessLogs,
                     goals = empty.goals,
                     stepLog = empty.stepLog,
                     foodLogs = empty.foodLogs,
                     nutritionGoal = empty.nutritionGoal,
+                    trainingProfile = empty.trainingProfile,
                     customExercises = empty.customExercises,
+                    activeWorkoutSessionSummary = null,
                     aiWorkoutState = AiWorkoutState.Idle,
                     aiFoodState = AiFoodState.Idle,
                     statusBanner = "All personal data cleared."

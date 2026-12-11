@@ -4,10 +4,11 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -61,6 +63,7 @@ import com.example.notifications.VeeryaNotificationManager
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.ClaudeSerifFontFamily
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 
 @Composable
 fun ChecklistCard(
@@ -75,6 +78,7 @@ fun ChecklistCard(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
     val context = LocalContext.current
 
     var showAddSheet by remember { mutableStateOf(false) }
@@ -198,7 +202,7 @@ fun ChecklistCard(
                             Text(
                                 text = "2h",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (remindersEnabled) vc.accent else vc.muted
+                                color = if (remindersEnabled) readableAccentText(vc.accent, vc.isDark) else vc.muted
                             )
                         }
                     }
@@ -266,7 +270,7 @@ fun ChecklistCard(
                         Text(
                             text = "Add",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = vc.accent
+                            color = readableAccentText(vc.accent, vc.isDark)
                         )
                     }
                 }
@@ -280,21 +284,26 @@ fun ChecklistCard(
                         )
                     }
                     orderedTasks.forEach { task ->
+                        key(task.id) {
+                        val debouncedToggle = rememberDebouncedAction(300L) {
+                            triggerTactileTickHaptic(
+                                haptics = haptics,
+                                platformHaptics = platformHaptics,
+                                nowChecked = !task.completed,
+                                isMilestone = !task.completed && pendingCount <= 1
+                            )
+                            onToggleTask(task.id)
+                        }
+                        val debouncedDelete = rememberDebouncedAction(350L) {
+                            haptics.tap()
+                            onDeleteTask(task.id)
+                        }
                         TodoTaskRow(
                             task = task,
-                            onToggle = {
-                                if (!task.completed) {
-                                    if (pendingCount <= 1) haptics.milestone() else haptics.success()
-                                } else {
-                                    haptics.tap()
-                                }
-                                onToggleTask(task.id)
-                            },
-                            onDelete = {
-                                haptics.tap()
-                                onDeleteTask(task.id)
-                            }
+                            onToggle = debouncedToggle,
+                            onDelete = debouncedDelete
                         )
+                        }
                     }
                 }
 
@@ -342,63 +351,51 @@ private fun TodoTaskRow(
     onDelete: () -> Unit
 ) {
     val vc = VeeryaTheme.colors
-    val checkScale by animateFloatAsState(
-        targetValue = if (task.completed) 1.06f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "todo_check_scale"
-    )
-    val checkBg by animateColorAsState(
-        targetValue = if (task.completed) vc.green else Color.Transparent,
-        label = "todo_check_bg"
-    )
-    val checkBorder by animateColorAsState(
-        targetValue = if (task.completed) vc.green else vc.muted.copy(alpha = 0.55f),
-        label = "todo_check_border"
+    val tickMotion = rememberTactileTickMotion(
+        checked = task.completed,
+        dimmedAlpha = 0.62f,
+        label = "todo_task_${task.id}"
     )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = tickMotion.rowScale
+                scaleY = tickMotion.rowScale
+            }
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (task.completed) vc.glassTop.copy(alpha = 0.35f) else vc.glassTop.copy(alpha = 0.65f)
             )
             .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(16.dp))
             .clickable(onClick = onToggle)
-            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
             .testTag("todo_row_${task.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .graphicsLayer {
-                    scaleX = checkScale
-                    scaleY = checkScale
-                }
-                .clip(CircleShape)
-                .background(checkBg)
-                .border(BorderStroke(1.5.dp, checkBorder), CircleShape)
-                .testTag("todo_toggle_${task.id}"),
-            contentAlignment = Alignment.Center
-        ) {
-            if (task.completed) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = "Completed",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
+        TactileTickBadge(
+            checked = task.completed,
+            motion = tickMotion,
+            checkedContainerColor = vc.green,
+            uncheckedContainerColor = Color.Transparent,
+            checkedBorderColor = vc.green,
+            uncheckedBorderColor = vc.muted.copy(alpha = 0.55f),
+            checkedIconTint = Color.White,
+            badgeSize = 28.dp,
+            haloContainerSize = 38.dp,
+            iconSize = 16.dp,
+            borderWidth = 1.5.dp,
+            contentDescription = if (task.completed) "Completed" else "Complete ${task.title}",
+            modifier = Modifier.testTag("todo_toggle_${task.id}")
+        )
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer { alpha = tickMotion.contentAlpha },
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -422,7 +419,11 @@ private fun TodoTaskRow(
             }
         }
 
-        if (!task.completed) {
+        AnimatedVisibility(
+            visible = !task.completed,
+            enter = fadeIn() + scaleIn(initialScale = 0.8f),
+            exit = fadeOut() + scaleOut(targetScale = 0.75f)
+        ) {
             Text(
                 text = "+25",
                 style = MaterialTheme.typography.labelSmall.copy(
@@ -437,7 +438,8 @@ private fun TodoTaskRow(
         IconButton(
             onClick = onDelete,
             modifier = Modifier
-                .size(36.dp)
+                .minimumInteractiveComponentSize()
+                .size(40.dp)
                 .testTag("todo_delete_${task.id}")
         ) {
             Icon(
@@ -492,13 +494,14 @@ private fun AddTodoTaskSheet(
                     .testTag("todo_note_input")
             )
             Spacer(modifier = Modifier.height(4.dp))
+            val debouncedSave = rememberDebouncedAction(350L) {
+                haptics.tap()
+                onSave(title.trim(), note.trim())
+            }
             PrimaryAccentButton(
                 text = "Add to Checklist",
                 enabled = title.trim().isNotEmpty(),
-                onClick = {
-                    haptics.tap()
-                    onSave(title.trim(), note.trim())
-                },
+                onClick = debouncedSave,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("todo_save_button")

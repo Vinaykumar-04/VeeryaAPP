@@ -191,8 +191,8 @@ fun ProLockedFeatureCard(
     val haptics = LocalVeeryaHaptics.current
     val gradient = Brush.linearGradient(
         colors = listOf(
-            if (vc.isDark) Color(0xFF1A0D12) else CrimsonAccent.copy(alpha = 0.08f),
-            if (vc.isDark) Color(0xFF0D0D12) else vc.surfaceElevated
+            if (vc.isDark) Color(0xFF0A0A0D) else CrimsonAccent.copy(alpha = 0.08f),
+            if (vc.isDark) Color.Black else vc.surfaceElevated
         )
     )
 
@@ -202,7 +202,7 @@ fun ProLockedFeatureCard(
             .clip(RoundedCornerShape(24.dp))
             .background(gradient)
             .border(
-                BorderStroke(1.dp, CrimsonAccent.copy(alpha = 0.35f)),
+                BorderStroke(1.dp, CrimsonAccent.copy(alpha = 0.50f)),
                 RoundedCornerShape(24.dp)
             )
             .clickable {

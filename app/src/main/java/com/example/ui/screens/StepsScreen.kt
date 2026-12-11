@@ -63,8 +63,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.graphics.graphicsLayer
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StyledTextField
+import com.example.ui.components.rememberDebouncedAction
+import com.example.ui.components.sanitizeBoundedDigits
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.max
@@ -85,6 +88,7 @@ fun StepsScreen(
     val haptics = LocalVeeryaHaptics.current
     var stepsInput by remember { mutableStateOf(stepLog.steps.toString()) }
     var targetInput by remember { mutableStateOf(stepLog.target.toString()) }
+    var validationError by remember { mutableStateOf<String?>(null) }
     var permissionDeniedOnce by remember { mutableStateOf(false) }
 
     val activityPermissionLauncher = rememberLauncherForActivityResult(
@@ -210,6 +214,7 @@ fun StepsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val readableQuickAccent = readableAccentText(vc.accent, vc.isDark)
                 listOf(250, 500, 1000).forEach { delta ->
                     val interactionSource = remember { MutableInteractionSource() }
                     val pressed by interactionSource.collectIsPressedAsState()
@@ -221,6 +226,16 @@ fun StepsScreen(
                         ),
                         label = "step_quick_$delta"
                     )
+                    val debouncedQuickAdd = rememberDebouncedAction(300L) {
+                        val prevSteps = stepLog.steps
+                        val nextSteps = (prevSteps + delta).coerceAtMost(200_000)
+                        val halfTarget = safeTarget / 2
+                        val crossedMilestone = (prevSteps < halfTarget && nextSteps >= halfTarget) ||
+                            (prevSteps < safeTarget && nextSteps >= safeTarget)
+                        if (crossedMilestone) haptics.milestone() else haptics.select()
+                        validationError = null
+                        onSaveSteps(nextSteps, stepLog.target)
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -233,16 +248,9 @@ fun StepsScreen(
                             .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(14.dp))
                             .clickable(
                                 interactionSource = interactionSource,
-                                indication = null
-                            ) {
-                                val prevSteps = stepLog.steps
-                                val nextSteps = (prevSteps + delta).coerceAtMost(100000)
-                                val halfTarget = safeTarget / 2
-                                val crossedMilestone = (prevSteps < halfTarget && nextSteps >= halfTarget) ||
-                                    (prevSteps < safeTarget && nextSteps >= safeTarget)
-                                if (crossedMilestone) haptics.milestone() else haptics.select()
-                                onSaveSteps(nextSteps, stepLog.target)
-                            }
+                                indication = null,
+                                onClick = debouncedQuickAdd
+                            )
                             .minimumInteractiveComponentSize()
                             .testTag("steps_quick_add_$delta")
                             .padding(vertical = 10.dp),
@@ -251,7 +259,7 @@ fun StepsScreen(
                         Text(
                             text = "+${numberFmt.format(delta)}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = vc.accent,
+                            color = readableQuickAccent,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -408,7 +416,10 @@ fun StepsScreen(
                 ) {
                     StyledTextField(
                         value = stepsInput,
-                        onValueChange = { stepsInput = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = {
+                            stepsInput = sanitizeBoundedDigits(it, maxDigits = 6)
+                            validationError = null
+                        },
                         label = "Steps",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
@@ -417,7 +428,10 @@ fun StepsScreen(
                     )
                     StyledTextField(
                         value = targetInput,
-                        onValueChange = { targetInput = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = {
+                            targetInput = sanitizeBoundedDigits(it, maxDigits = 6)
+                            validationError = null
+                        },
                         label = "Daily Target",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
@@ -426,16 +440,41 @@ fun StepsScreen(
                     )
                 }
 
+                validationError?.let { err ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = vc.dangerText,
+                        modifier = Modifier.testTag("steps_validation_error")
+                    )
+                }
+
+                val debouncedSaveSteps = rememberDebouncedAction(350L) {
+                    val stepsVal = stepsInput.toIntOrNull()
+                    val targetVal = targetInput.toIntOrNull()
+                    when {
+                        stepsVal == null || stepsVal !in 0..200_000 -> {
+                            validationError = "Enter today's steps between 0 and 200,000."
+                            haptics.warning()
+                        }
+                        targetVal == null || targetVal !in 1_000..100_000 -> {
+                            validationError = "Daily step target must be between 1,000 and 100,000."
+                            haptics.warning()
+                        }
+                        else -> {
+                            validationError = null
+                            val crossedGoal = stepLog.steps < targetVal && stepsVal >= targetVal
+                            if (crossedGoal) haptics.milestone() else haptics.success()
+                            onSaveSteps(stepsVal, targetVal)
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(18.dp))
                 PrimaryAccentButton(
                     text = "Save Steps & Target",
-                    onClick = {
-                        val stepsVal = stepsInput.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                        val targetVal = targetInput.toIntOrNull()?.coerceIn(1000, 100000) ?: 10000
-                        val crossedGoal = stepLog.steps < targetVal && stepsVal >= targetVal
-                        if (crossedGoal) haptics.milestone() else haptics.success()
-                        onSaveSteps(stepsVal, targetVal)
-                    },
+                    onClick = debouncedSaveSteps,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("steps_save_button")

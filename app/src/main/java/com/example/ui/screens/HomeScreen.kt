@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -61,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -112,8 +114,11 @@ import com.example.ui.components.LumaSmoothAreaChart
 import com.example.ui.components.LumaWeekDayItem
 import com.example.ui.components.PillBadge
 import com.example.ui.components.SectionHeading
+import com.example.ui.components.TactileTickBadge
 import com.example.ui.components.TapasyaModeEasterEggCard
 import com.example.ui.components.TimeWindowEasterEggPill
+import com.example.ui.components.rememberTactileTickMotion
+import com.example.ui.components.triggerTactileTickHaptic
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.ClaudeSerifFontFamily
 import com.example.ui.theme.VeeryaTheme
@@ -190,21 +195,30 @@ fun HomeScreen(
     val haptics = LocalVeeryaHaptics.current
     val platformHaptics = LocalHapticFeedback.current
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
-    val todayCal = remember { DateUtils.todayCalendar() }
-    val todayKey = remember { DateUtils.localDateKey(todayCal) }
-    val todayDayJs = remember { DateUtils.dayOfWeekJs(todayCal) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var dayEpoch by remember { mutableIntStateOf(0) }
+    var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    var currentMinute by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MINUTE)) }
+
+    val todayCal = remember(dayEpoch) { DateUtils.todayCalendar() }
+    val todayKey = remember(dayEpoch) { DateUtils.localDateKey(todayCal) }
+    val todayDayJs = remember(dayEpoch) { DateUtils.dayOfWeekJs(todayCal) }
 
     var selectedDateKey by remember { mutableStateOf(todayKey) }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
-    var currentMinute by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MINUTE)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val now = Calendar.getInstance()
                 currentHour = now.get(Calendar.HOUR_OF_DAY)
                 currentMinute = now.get(Calendar.MINUTE)
+                val latestKey = DateUtils.localDateKey(now)
+                if (latestKey != todayKey) {
+                    if (selectedDateKey == todayKey) {
+                        selectedDateKey = latestKey
+                    }
+                    dayEpoch++
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -262,6 +276,11 @@ fun HomeScreen(
 
     val todaysLogs = remember(foodLogs, todayKey) { foodLogs.filter { it.date == todayKey } }
     val todaysCalories = todaysLogs.sumOf { it.calories }
+    val todayCaloriesBurned = remember(workouts, todayKey, customization.bodyWeightKg) {
+        workouts
+            .filter { it.date == todayKey }
+            .sumOf { TrainingIntelligence.effectiveCaloriesForLog(it, customization.bodyWeightKg) }
+    }
     val todaysProtein = todaysLogs.sumOf { it.protein }
     val todaysCarbs = todaysLogs.sumOf { it.carbs }
     val todaysFats = todaysLogs.sumOf { it.fats }
@@ -351,13 +370,19 @@ fun HomeScreen(
     }
 
     // Selected date events list
-    val selectedDateEvents = remember(selectedDateKey, workouts, foodLogs, habits, wellnessLogs, stepLog, todayKey) {
+    val selectedDateEvents = remember(selectedDateKey, workouts, foodLogs, habits, wellnessLogs, stepLog, todayKey, customization.bodyWeightKg) {
         buildList {
             workouts.filter { it.date == selectedDateKey }.forEach { w ->
+                val wBurn = TrainingIntelligence.effectiveCaloriesForLog(w, customization.bodyWeightKg)
+                val baseMeta = when {
+                    w.sets > 0 && w.reps > 0 -> "${w.sets}×${w.reps}" + if (w.weight > 0) " · ${w.weight.toInt()}" else ""
+                    w.durationMinutes > 0 -> "${w.durationMinutes}m"
+                    else -> w.activityCategory
+                }
                 add(
                     DayEventItem(
                         title = w.exercise,
-                        meta = "${w.sets}×${w.reps}" + if (w.weight > 0) " · ${w.weight.toInt()}" else "",
+                        meta = "$baseMeta · ${wBurn} kcal",
                         icon = Icons.Filled.FitnessCenter,
                         tint = vc.orange,
                         module = ModuleName.Train
@@ -725,8 +750,30 @@ fun HomeScreen(
                     color = vc.muted,
                     maxLines = 1
                 )
+                if (todayCaloriesBurned > 0) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.testTag("home_fuel_active_burn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocalFireDepartment,
+                            contentDescription = "Active burn",
+                            tint = vc.accent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "-${numberFmt.format(todayCaloriesBurned)} burned",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = com.example.ui.theme.readableAccentText(vc.accent, vc.isDark),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1030,6 +1077,7 @@ fun HomeScreen(
                             }
 
                             dashboardTasks.forEachIndexed { index, task ->
+                                key(task.id) {
                                 val done = task.name in completedTasks
                                 val taskTint = when (task.category) {
                                     ModuleName.Train -> vc.orange
@@ -1038,17 +1086,27 @@ fun HomeScreen(
                                     ModuleName.Wellness -> vc.rose
                                     else -> vc.accent
                                 }
+                                val tickMotion = rememberTactileTickMotion(
+                                    checked = done,
+                                    dimmedAlpha = 0.64f,
+                                    label = "home_ritual_${task.id}"
+                                )
 
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 54.dp)
+                                        .graphicsLayer {
+                                            scaleX = tickMotion.rowScale
+                                            scaleY = tickMotion.rowScale
+                                        }
                                         .padding(horizontal = 16.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .weight(1f)
+                                            .graphicsLayer { alpha = tickMotion.contentAlpha }
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable {
                                                 haptics.tap()
@@ -1072,65 +1130,37 @@ fun HomeScreen(
                                         )
                                     }
 
-                                    val checkScale by animateFloatAsState(
-                                        targetValue = if (done) 1.08f else 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium
-                                        ),
-                                        label = "home_ritual_scale_${task.id}"
-                                    )
-                                    val ringHalo by animateColorAsState(
-                                        targetValue = if (done) vc.accent.copy(alpha = 0.28f) else Color.Transparent,
-                                        animationSpec = tween(durationMillis = 320),
-                                        label = "home_ritual_halo_${task.id}"
-                                    )
-
-                                    Box(
+                                    TactileTickBadge(
+                                        checked = done,
+                                        motion = tickMotion,
+                                        checkedContainerColor = vc.accent,
+                                        uncheckedContainerColor = Color.Transparent,
+                                        checkedBorderColor = vc.accent,
+                                        uncheckedBorderColor = vc.border,
+                                        checkedIconTint = vc.onAccent,
+                                        badgeSize = 28.dp,
+                                        haloContainerSize = 48.dp,
+                                        iconSize = 15.dp,
+                                        borderWidth = 1.5.dp,
+                                        contentDescription = if (done) "Undo ${task.name}" else "Complete ${task.name}",
                                         modifier = Modifier
-                                            .size(48.dp)
                                             .clip(CircleShape)
-                                            .background(ringHalo)
                                             .testTag("task_toggle_${task.id}")
                                             .clickable {
-                                                if (done) {
-                                                    haptics.tap()
-                                                } else {
-                                                    val completesAll = (taskCount + 1) >= dashboardTasks.size
-                                                    if (completesAll) haptics.milestone() else haptics.success()
-                                                }
-                                                onToggleTask(task.name)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .graphicsLayer {
-                                                    scaleX = checkScale
-                                                    scaleY = checkScale
-                                                }
-                                                .clip(CircleShape)
-                                                .background(if (done) vc.accent else Color.Transparent)
-                                                .border(
-                                                    BorderStroke(1.5.dp, if (done) vc.accent else vc.border),
-                                                    CircleShape
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (done) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = "Undo ${task.name}",
-                                                    tint = vc.onAccent,
-                                                    modifier = Modifier.size(15.dp)
+                                                val completesAll = !done && (taskCount + 1) >= dashboardTasks.size
+                                                triggerTactileTickHaptic(
+                                                    haptics = haptics,
+                                                    platformHaptics = platformHaptics,
+                                                    nowChecked = !done,
+                                                    isMilestone = completesAll
                                                 )
+                                                onToggleTask(task.name)
                                             }
-                                        }
-                                    }
+                                    )
                                 }
                                 if (index < dashboardTasks.lastIndex) {
                                     IosHairlineDivider(insetStart = 62.dp)
+                                }
                                 }
                             }
                         }

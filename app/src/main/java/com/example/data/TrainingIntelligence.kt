@@ -564,8 +564,8 @@ object TrainingIntelligence {
 
     fun nextScheduledSplitDay(profile: TrainingProfile): SplitDayPlan? {
         if (profile.weeklySplit.isEmpty()) return null
-        val nextIndex = profile.lastCompletedSplitDay % profile.weeklySplit.size
-        return profile.weeklySplit.getOrNull(nextIndex) ?: profile.weeklySplit.first()
+        val nextIndex = profile.lastCompletedSplitDay.coerceAtLeast(0) % profile.weeklySplit.size
+        return profile.weeklySplit.getOrNull(nextIndex) ?: profile.weeklySplit.firstOrNull()
     }
 
     fun groupWorkoutsIntoSessions(
@@ -676,7 +676,15 @@ object TrainingIntelligence {
         }
 
         fun ex(name: String, sets: Int = setsBase, reps: Int = 10, hold: Int = 0, rest: Int = restBase, cue: String, swap: String) =
-            SplitExerciseItem(name, sets, reps, hold, rest, cue, swap)
+            SplitExerciseItem(
+                name = name,
+                sets = sets.coerceIn(WorkoutConstraints.MIN_SETS_PER_EXERCISE, WorkoutConstraints.MAX_SETS_PER_EXERCISE),
+                reps = reps,
+                holdSeconds = hold,
+                restSeconds = rest,
+                cue = cue,
+                swapOption = swap
+            )
 
         val dayTemplates: List<SplitDayPlan> = when {
             discipline == TrainingDiscipline.CALISTHENICS -> listOf(
@@ -1004,6 +1012,110 @@ object TrainingIntelligence {
             variationsPerSession = variationsTarget,
             planSummary = summary,
             weeklySplit = selectedDays
+        )
+    }
+
+    fun estimateWorkoutDurationMinutes(
+        sets: Int,
+        holdSeconds: Int = 0,
+        explicitDurationMinutes: Int = 0,
+        activityCategory: String = WorkoutActivityCategory.STRENGTH
+    ): Int {
+        if (explicitDurationMinutes > 0) return explicitDurationMinutes.coerceIn(1, 360)
+        val safeSets = sets.coerceIn(WorkoutConstraints.MIN_SETS_PER_EXERCISE, WorkoutConstraints.MAX_SETS_PER_EXERCISE)
+        return when {
+            holdSeconds > 0 -> (((holdSeconds + 60) * safeSets) / 60.0).roundToInt().coerceAtLeast(3)
+            activityCategory == WorkoutActivityCategory.CARDIO_HIIT -> (safeSets * 4).coerceAtLeast(10)
+            activityCategory == WorkoutActivityCategory.SPORTS_CUSTOM -> (safeSets * 5).coerceAtLeast(15)
+            else -> (safeSets * 3).coerceAtLeast(3)
+        }
+    }
+
+    /**
+     * Transparent MET-based calorie burn equation:
+     * Calories = EffectiveMET × BodyWeight(kg) × Duration(hours)
+     * Dynamically adjusted by completed set volume and activity intensity.
+     */
+    fun calculateWorkoutCaloriesBurned(
+        bodyWeightKg: Double,
+        durationMinutes: Int,
+        sets: Int,
+        activityCategory: String = WorkoutActivityCategory.STRENGTH,
+        discipline: String = TrainingDiscipline.HYPERTROPHY
+    ): Int {
+        val safeWeight = if (bodyWeightKg.isFinite()) {
+            bodyWeightKg.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
+        } else {
+            WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG
+        }
+        val effectiveDurationMin = estimateWorkoutDurationMinutes(
+            sets = sets.coerceAtLeast(1),
+            explicitDurationMinutes = durationMinutes,
+            activityCategory = activityCategory
+        )
+        val baseMet = WorkoutActivityCategory.metFor(activityCategory, discipline)
+        val clampedSets = sets.coerceIn(0, WorkoutConstraints.MAX_SETS_PER_EXERCISE)
+        val intensityFactor = when (activityCategory) {
+            WorkoutActivityCategory.STRENGTH -> 1.0 + ((clampedSets - 3).coerceAtLeast(0) * 0.05)
+            else -> if (effectiveDurationMin >= 30) 1.05 else 1.0
+        }
+        val durationHours = effectiveDurationMin / 60.0
+        return (baseMet * intensityFactor * safeWeight * durationHours).roundToInt().coerceAtLeast(1)
+    }
+
+    fun effectiveCaloriesForLog(log: WorkoutLog, bodyWeightKg: Double): Int {
+        if (log.caloriesBurned > 0) return log.caloriesBurned
+        val inferredCategory = log.activityCategory.ifBlank { WorkoutActivityCategory.STRENGTH }
+        val duration = estimateWorkoutDurationMinutes(
+            sets = log.sets.coerceAtLeast(1),
+            holdSeconds = log.holdSeconds,
+            explicitDurationMinutes = log.durationMinutes,
+            activityCategory = inferredCategory
+        )
+        return calculateWorkoutCaloriesBurned(
+            bodyWeightKg = bodyWeightKg,
+            durationMinutes = duration,
+            sets = log.sets,
+            activityCategory = inferredCategory,
+            discipline = log.discipline
+        )
+    }
+
+    fun buildSessionSummary(
+        sessionTitle: String,
+        entries: List<WorkoutLog>,
+        bodyWeightKg: Double
+    ): WorkoutSessionSummaryData {
+        val safeWeight = if (bodyWeightKg.isFinite()) {
+            bodyWeightKg.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
+        } else {
+            WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG
+        }
+        val totalCalories = entries.sumOf { effectiveCaloriesForLog(it, safeWeight) }
+        val totalDuration = entries.sumOf { log ->
+            estimateWorkoutDurationMinutes(
+                sets = log.sets.coerceAtLeast(1),
+                holdSeconds = log.holdSeconds,
+                explicitDurationMinutes = log.durationMinutes,
+                activityCategory = log.activityCategory.ifBlank { WorkoutActivityCategory.STRENGTH }
+            )
+        }
+        val totalSets = entries.sumOf { it.sets.coerceIn(0, WorkoutConstraints.MAX_SETS_PER_EXERCISE) }
+        val totalVolume = entries.sumOf { log ->
+            if (log.weight > 0.0 && log.sets > 0 && log.reps > 0) {
+                log.weight * log.sets * log.reps
+            } else {
+                0.0
+            }
+        }
+        return WorkoutSessionSummaryData(
+            sessionTitle = sessionTitle.ifBlank { "Training Session" },
+            totalCaloriesBurned = totalCalories,
+            totalDurationMinutes = totalDuration,
+            totalSetsCompleted = totalSets,
+            totalVolumeKg = totalVolume,
+            bodyWeightKgUsed = safeWeight,
+            entries = entries
         )
     }
 }

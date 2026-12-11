@@ -29,14 +29,17 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +63,7 @@ import com.example.data.PrTrophyItem
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
 import com.example.firebase.UserProfile
+import com.example.ui.components.BodyWeightEditorSheet
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconTile
 import com.example.ui.components.IosLargeTitleHeader
@@ -89,10 +93,13 @@ fun ProfileHubScreen(
     onReplayTutorial: () -> Unit,
     onReplayBrandReveal: () -> Unit,
     onSignOut: () -> Unit,
-    onOpenPaywall: (String?) -> Unit = {}
+    onOpenPaywall: (String?) -> Unit = {},
+    onUpdateBodyWeightKg: (Double) -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    var showBodyWeightSheet by remember { mutableStateOf(false) }
+    var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val profile: UserProfile? = uiState.userProfile
     val displayName = profile?.displayName?.ifBlank { "Veerya Member" } ?: "Veerya Member"
@@ -363,6 +370,27 @@ fun ProfileHubScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeading(title = "Workspace")
             LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
+                val bwKg = uiState.customization.bodyWeightKg
+                val bwUnit = uiState.customization.weightUnit
+                val bwText = remember(bwKg, bwUnit) {
+                    val v = if (bwUnit == "lbs") kotlin.math.round(bwKg * 2.20462 * 10.0) / 10.0 else bwKg
+                    val num = if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.1f", v)
+                    "$num $bwUnit"
+                }
+                IosListRow(
+                    title = "Body Weight",
+                    subtitle = "Used for MET workout calorie burn",
+                    leadingIcon = Icons.Filled.MonitorWeight,
+                    leadingTint = vc.accent,
+                    trailingText = bwText,
+                    showChevron = true,
+                    modifier = Modifier.testTag("profile_body_weight_row"),
+                    onClick = {
+                        haptics.tap()
+                        showBodyWeightSheet = true
+                    }
+                )
+                IosHairlineDivider(insetStart = 68.dp)
                 IosListRow(
                     title = "Settings",
                     leadingIcon = Icons.Filled.Settings,
@@ -418,7 +446,7 @@ fun ProfileHubScreen(
                     modifier = Modifier.testTag("more_sign_out_button"),
                     onClick = {
                         haptics.warning()
-                        onSignOut()
+                        showSignOutConfirmDialog = true
                     }
                 )
             }
@@ -429,7 +457,7 @@ fun ProfileHubScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF060606))
+                .background(Color.Black)
                 .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(22.dp))
                 .clickable {
                     haptics.select()
@@ -448,6 +476,67 @@ fun ProfileHubScreen(
                     .aspectRatio(1760f / 1120f)
             )
         }
+    }
+
+    if (showBodyWeightSheet) {
+        BodyWeightEditorSheet(
+            currentWeightKg = uiState.customization.bodyWeightKg,
+            weightUnit = uiState.customization.weightUnit,
+            onDismiss = { showBodyWeightSheet = false },
+            onSaveBodyWeightKg = onUpdateBodyWeightKg
+        )
+    }
+
+    if (showSignOutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirmDialog = false },
+            containerColor = vc.surfaceElevated,
+            titleContentColor = vc.foreground,
+            textContentColor = vc.muted,
+            title = {
+                Text(
+                    text = "Sign Out?",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Your cloud-synced progress remains safe on your account. You can sign back in anytime.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutConfirmDialog = false
+                        haptics.warning()
+                        onSignOut()
+                    },
+                    modifier = Modifier.testTag("profile_confirm_sign_out_button")
+                ) {
+                    Text(
+                        text = "Sign Out",
+                        color = vc.dangerText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        haptics.tap()
+                        showSignOutConfirmDialog = false
+                    },
+                    modifier = Modifier.testTag("profile_cancel_sign_out_button")
+                ) {
+                    Text(
+                        text = "Cancel",
+                        color = vc.foreground
+                    )
+                }
+            }
+        )
     }
 }
 

@@ -123,6 +123,7 @@ import com.example.ui.components.IosSegmentedControl
 import com.example.ui.components.LumaBentoCard
 import com.example.ui.components.PrimaryAccentButton
 import com.example.ui.components.StyledTextField
+import com.example.ui.components.rememberDebouncedAction
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.ClaudeSerifFontFamily
 import com.example.ui.theme.CrimsonAccent
@@ -504,9 +505,9 @@ private fun LoginScreen(
                             text = "“${warriorQuote.text}”",
                             fontFamily = ClaudeSerifFontFamily,
                             fontStyle = FontStyle.Italic,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = Color.White.copy(alpha = 0.46f),
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = Color.White.copy(alpha = 0.80f),
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -514,13 +515,13 @@ private fun LoginScreen(
                                 .padding(horizontal = 24.dp)
                                 .testTag("loading_warrior_quote")
                         )
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = warriorQuote.source.uppercase(Locale.US),
-                            fontSize = 8.5.sp,
-                            letterSpacing = 1.4.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = CrimsonAccentBright.copy(alpha = 0.56f),
+                            fontSize = 11.sp,
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CrimsonAccentBright.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center,
                             maxLines = 1
                         )
@@ -558,35 +559,36 @@ private fun LoginScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     // Primary Monochrome Action
+                                    val debouncedGoogleSignIn = rememberDebouncedAction(400L) {
+                                        if (isLoading || isGuestLoading) return@rememberDebouncedAction
+                                        haptics.tap()
+                                        errorMessage = null
+                                        infoMessage = null
+                                        isLoading = true
+                                        onGoogleSignInClicked(
+                                            context = context,
+                                            credentialManager = credentialManager,
+                                            onAuthSuccess = {
+                                                isLoading = false
+                                                haptics.success()
+                                                onAuthSuccess()
+                                            },
+                                            onAuthError = { msg ->
+                                                isLoading = false
+                                                haptics.warning()
+                                                errorMessage = msg
+                                            },
+                                            onAuthCancelled = {
+                                                isLoading = false
+                                            },
+                                            scope = scope
+                                        )
+                                    }
                                     GoogleAuthActionButton(
                                         label = "Continue with Google",
                                         isLoading = isLoading && !isGuestLoading && activePanel == "OPTIONS",
                                         testTag = "login_google_button",
-                                        onClick = {
-                                            if (isLoading || isGuestLoading) return@GoogleAuthActionButton
-                                            haptics.tap()
-                                            errorMessage = null
-                                            infoMessage = null
-                                            isLoading = true
-                                            onGoogleSignInClicked(
-                                                context = context,
-                                                credentialManager = credentialManager,
-                                                onAuthSuccess = {
-                                                    isLoading = false
-                                                    haptics.success()
-                                                    onAuthSuccess()
-                                                },
-                                                onAuthError = { msg ->
-                                                    isLoading = false
-                                                    haptics.warning()
-                                                    errorMessage = msg
-                                                },
-                                                onAuthCancelled = {
-                                                    isLoading = false
-                                                },
-                                                scope = scope
-                                            )
-                                        }
+                                        onClick = debouncedGoogleSignIn
                                     )
 
                                     if (activePanel == "OPTIONS") {
@@ -667,28 +669,29 @@ private fun LoginScreen(
                                         }
 
                                         // 4. Continue as Guest (Instant Firebase Anonymous Auth with resilient local offline guest fallback)
+                                        val debouncedGuestSignIn = rememberDebouncedAction(400L) {
+                                            if (isLoading || isGuestLoading) return@rememberDebouncedAction
+                                            haptics.tap()
+                                            errorMessage = null
+                                            infoMessage = null
+                                            isGuestLoading = true
+                                            signInAsGuest(
+                                                context = context,
+                                                onAuthSuccess = {
+                                                    isGuestLoading = false
+                                                    haptics.success()
+                                                    onAuthSuccess()
+                                                },
+                                                onLocalGuestFallback = { notice ->
+                                                    isGuestLoading = false
+                                                    haptics.tap()
+                                                    onLocalGuestFallback(notice)
+                                                },
+                                                scope = scope
+                                            )
+                                        }
                                         TextButton(
-                                            onClick = {
-                                                if (isLoading || isGuestLoading) return@TextButton
-                                                haptics.tap()
-                                                errorMessage = null
-                                                infoMessage = null
-                                                isGuestLoading = true
-                                                signInAsGuest(
-                                                    context = context,
-                                                    onAuthSuccess = {
-                                                        isGuestLoading = false
-                                                        haptics.success()
-                                                        onAuthSuccess()
-                                                    },
-                                                    onLocalGuestFallback = { notice ->
-                                                        isGuestLoading = false
-                                                        haptics.tap()
-                                                        onLocalGuestFallback(notice)
-                                                    },
-                                                    scope = scope
-                                                )
-                                            },
+                                            onClick = debouncedGuestSignIn,
                                             enabled = !isLoading && !isGuestLoading,
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
@@ -705,14 +708,14 @@ private fun LoginScreen(
                                                     text = "Entering as Guest…",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.82f)
+                                                    color = Color.White.copy(alpha = 0.85f)
                                                 )
                                             } else {
                                                 Text(
                                                     text = "Continue as Guest",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.65f)
+                                                    color = Color.White.copy(alpha = 0.85f)
                                                 )
                                             }
                                         }
@@ -739,43 +742,45 @@ private fun LoginScreen(
 
                                             Spacer(modifier = Modifier.height(12.dp))
 
+                                            val debouncedSendOtp = rememberDebouncedAction(400L) {
+                                                if (isLoading) return@rememberDebouncedAction
+                                                haptics.tap()
+                                                val digits = phoneInput.filter { it.isDigit() }
+                                                if (digits.length < 10) {
+                                                    errorMessage = "Enter a valid 10-digit phone number."
+                                                    return@rememberDebouncedAction
+                                                }
+                                                val formatted = buildE164Phone(selectedCountry.dial, digits)
+                                                errorMessage = null
+                                                infoMessage = null
+                                                isLoading = true
+                                                sendPhoneVerificationCode(
+                                                    context = context,
+                                                    phoneNumberRaw = formatted,
+                                                    resendToken = null,
+                                                    onCodeSent = { verId, token ->
+                                                        isLoading = false
+                                                        verificationId = verId
+                                                        resendToken = token
+                                                        resendCooldown = 30
+                                                        haptics.success()
+                                                        infoMessage = "Code sent to $formatted"
+                                                    },
+                                                    onAutoVerified = {
+                                                        isLoading = false
+                                                        haptics.success()
+                                                        onAuthSuccess()
+                                                    },
+                                                    onAuthError = { msg ->
+                                                        isLoading = false
+                                                        haptics.warning()
+                                                        errorMessage = msg
+                                                    },
+                                                    scope = scope
+                                                )
+                                            }
                                             Button(
-                                                onClick = {
-                                                    haptics.tap()
-                                                    val digits = phoneInput.filter { it.isDigit() }
-                                                    if (digits.length < 10) {
-                                                        errorMessage = "Enter a valid 10-digit phone number."
-                                                        return@Button
-                                                    }
-                                                    val formatted = buildE164Phone(selectedCountry.dial, digits)
-                                                    errorMessage = null
-                                                    infoMessage = null
-                                                    isLoading = true
-                                                    sendPhoneVerificationCode(
-                                                        context = context,
-                                                        phoneNumberRaw = formatted,
-                                                        resendToken = null,
-                                                        onCodeSent = { verId, token ->
-                                                            isLoading = false
-                                                            verificationId = verId
-                                                            resendToken = token
-                                                            resendCooldown = 30
-                                                            haptics.success()
-                                                            infoMessage = "Code sent to $formatted"
-                                                        },
-                                                        onAutoVerified = {
-                                                            isLoading = false
-                                                            haptics.success()
-                                                            onAuthSuccess()
-                                                        },
-                                                        onAuthError = { msg ->
-                                                            isLoading = false
-                                                            haptics.warning()
-                                                            errorMessage = msg
-                                                        },
-                                                        scope = scope
-                                                    )
-                                                },
+                                                onClick = debouncedSendOtp,
                                                 enabled = !isLoading,
                                                 shape = RoundedCornerShape(999.dp),
                                                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
@@ -899,46 +904,48 @@ private fun LoginScreen(
                                                     }
                                                 }
 
+                                                val debouncedEmailSubmit = rememberDebouncedAction(400L) {
+                                                    if (isLoading) return@rememberDebouncedAction
+                                                    haptics.tap()
+                                                    errorMessage = null
+                                                    infoMessage = null
+                                                    isLoading = true
+                                                    if (isEmailCreateMode) {
+                                                        createAccountWithEmailPassword(
+                                                            emailRaw = emailInput,
+                                                            password = passwordInput,
+                                                            onAuthSuccess = {
+                                                                isLoading = false
+                                                                haptics.success()
+                                                                onAuthSuccess()
+                                                            },
+                                                            onAuthError = { msg ->
+                                                                isLoading = false
+                                                                haptics.warning()
+                                                                errorMessage = msg
+                                                            },
+                                                            scope = scope
+                                                        )
+                                                    } else {
+                                                        signInWithEmailPassword(
+                                                            emailRaw = emailInput,
+                                                            password = passwordInput,
+                                                            onAuthSuccess = {
+                                                                isLoading = false
+                                                                haptics.success()
+                                                                onAuthSuccess()
+                                                            },
+                                                            onAuthError = { msg ->
+                                                                isLoading = false
+                                                                haptics.warning()
+                                                                errorMessage = msg
+                                                            },
+                                                            scope = scope
+                                                        )
+                                                    }
+                                                }
                                                 Button(
-                                                    onClick = {
-                                                        haptics.tap()
-                                                        errorMessage = null
-                                                        infoMessage = null
-                                                        isLoading = true
-                                                        if (isEmailCreateMode) {
-                                                            createAccountWithEmailPassword(
-                                                                emailRaw = emailInput,
-                                                                password = passwordInput,
-                                                                onAuthSuccess = {
-                                                                    isLoading = false
-                                                                    haptics.success()
-                                                                    onAuthSuccess()
-                                                                },
-                                                                onAuthError = { msg ->
-                                                                    isLoading = false
-                                                                    haptics.warning()
-                                                                    errorMessage = msg
-                                                                },
-                                                                scope = scope
-                                                            )
-                                                        } else {
-                                                            signInWithEmailPassword(
-                                                                emailRaw = emailInput,
-                                                                password = passwordInput,
-                                                                onAuthSuccess = {
-                                                                    isLoading = false
-                                                                    haptics.success()
-                                                                    onAuthSuccess()
-                                                                },
-                                                                onAuthError = { msg ->
-                                                                    isLoading = false
-                                                                    haptics.warning()
-                                                                    errorMessage = msg
-                                                                },
-                                                                scope = scope
-                                                            )
-                                                        }
-                                                    },
+                                                    onClick = debouncedEmailSubmit,
                                                     enabled = !isLoading,
                                                     shape = RoundedCornerShape(999.dp),
                                                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
@@ -1003,11 +1010,12 @@ private fun LoginScreen(
 
                                         Spacer(modifier = Modifier.height(18.dp))
 
+                                        val debouncedVerifyOtp = rememberDebouncedAction(400L) {
+                                            haptics.tap()
+                                            submitOtp(otpCode)
+                                        }
                                         Button(
-                                            onClick = {
-                                                haptics.tap()
-                                                submitOtp(otpCode)
-                                            },
+                                            onClick = debouncedVerifyOtp,
                                             enabled = !isLoading && otpCode.length == 6,
                                             shape = RoundedCornerShape(999.dp),
                                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
@@ -1166,7 +1174,7 @@ private fun LoginScreen(
     if (showForgotPasswordDialog) {
         AlertDialog(
             onDismissRequest = { showForgotPasswordDialog = false },
-            containerColor = Color(0xFF141418),
+            containerColor = Color(0xFF0A0A0D),
             titleContentColor = Color.White,
             textContentColor = Color.White.copy(alpha = 0.85f),
             title = {
@@ -1320,6 +1328,7 @@ private fun CreateAccountScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .imePadding()
                 .navigationBarsPadding(),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -1812,7 +1821,8 @@ private fun AuthStatusBanner(
             Text(
                 text = errorMessage,
                 style = MaterialTheme.typography.bodySmall,
-                color = vc.dangerText
+                color = if (vc.isDark) Color(0xFFFF6B73) else vc.dangerText,
+                fontWeight = FontWeight.Medium
             )
         }
         Spacer(modifier = Modifier.height(14.dp))

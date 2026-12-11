@@ -56,8 +56,10 @@ import com.example.ui.components.MinimalEmptyStateCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.ProLockedFeatureCard
 import com.example.ui.components.SectionHeading
+import com.example.ui.components.rememberActiveDateKey
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -103,9 +105,9 @@ fun InsightsScreen(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
-    val todayCal = remember { DateUtils.todayCalendar() }
-    val todayKey = remember { DateUtils.localDateKey(todayCal) }
-    val todayDayJs = remember { DateUtils.dayOfWeekJs(todayCal) }
+    val todayKey = rememberActiveDateKey()
+    val todayCal = remember(todayKey) { DateUtils.todayCalendar() }
+    val todayDayJs = remember(todayKey) { DateUtils.dayOfWeekJs(todayCal) }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
     val scheduledToday = habits.filter { DomainLogic.isScheduledToday(it.schedule, todayDayJs, includeWeekly = true) }
@@ -129,7 +131,7 @@ fun InsightsScreen(
     val completedGoals = goals.count { it.completed }
     val avgGoalProgress = if (goals.isNotEmpty()) (goals.sumOf { it.progress }.toFloat() / goals.size).roundToInt() else 0
 
-    val streak = remember(habits, workouts, wellnessLogs, goals, stepLog) {
+    val streak = remember(habits, workouts, wellnessLogs, goals, stepLog, todayCal) {
         DomainLogic.calculateOverallStreak(habits, workouts, wellnessLogs, goals, stepLog, todayCal)
     }
     val stepPct = min((stepLog.steps.toFloat() / stepLog.target.coerceAtLeast(1).toFloat()) * 100f, 100f).roundToInt()
@@ -232,7 +234,7 @@ fun InsightsScreen(
                         Text(
                             text = "7-DAY RHYTHM",
                             style = MaterialTheme.typography.labelMedium,
-                            color = vc.accent
+                            color = readableAccentText(vc.accent, vc.isDark)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -459,7 +461,7 @@ private fun WeeklySparkbarChart(points: List<DayRhythmPoint>) {
                     Text(
                         text = pt.dayLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (pt.isToday) vc.accent else vc.muted,
+                        color = if (pt.isToday) readableAccentText(vc.accent, vc.isDark) else vc.muted,
                         fontWeight = if (pt.isToday) FontWeight.Bold else FontWeight.Medium
                     )
                     Text(

@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,9 +50,11 @@ import com.example.data.ExerciseRecordInfo
 import com.example.data.ExerciseVariation
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
+import com.example.data.WorkoutConstraints
 import com.example.data.WorkoutExerciseGuide
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -100,7 +103,14 @@ fun TryAndLogExerciseSheet(
     }
 
     var isPlaying by remember { mutableStateOf(true) }
-    var setsCount by remember(activeTitle) { mutableIntStateOf(autoSets.coerceIn(1, 8)) }
+    var setsCount by remember(activeTitle) {
+        mutableIntStateOf(
+            autoSets.coerceIn(
+                WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                WorkoutConstraints.MAX_SETS_PER_EXERCISE
+            )
+        )
+    }
     var repsText by remember(activeTitle) { mutableStateOf(autoReps.toString()) }
     var holdSecondsText by remember(activeTitle) { mutableStateOf(autoHoldSec.toString()) }
     var weightText by remember(activeTitle, weightUnit) {
@@ -239,7 +249,8 @@ fun TryAndLogExerciseSheet(
                     },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
+                        .padding(4.dp)
+                        .minimumInteractiveComponentSize()
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(vc.background.copy(alpha = 0.78f))
@@ -293,7 +304,7 @@ fun TryAndLogExerciseSheet(
                         Text(
                             text = variant.label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (chosen) vc.accent else vc.muted,
+                            color = if (chosen) readableAccentText(vc.accent, vc.isDark) else vc.muted,
                             fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
@@ -377,7 +388,7 @@ fun TryAndLogExerciseSheet(
                             Text(
                                 text = "Skip",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = vc.accent,
+                                color = readableAccentText(vc.accent, vc.isDark),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -431,7 +442,7 @@ fun TryAndLogExerciseSheet(
                         Text(
                             text = "${totalRest}s",
                             style = MaterialTheme.typography.labelSmall,
-                            color = vc.accent
+                            color = readableAccentText(vc.accent, vc.isDark)
                         )
                     }
                 }
@@ -490,35 +501,43 @@ fun TryAndLogExerciseSheet(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Editable Sets / Reps (or Hold sec) / Weight Row
+        // Hard-capped 1..5 Set Stepper with MAX 5 SETS badge
+        SetCountStepperRow(
+            setsCount = setsCount,
+            minSets = WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+            maxSets = WorkoutConstraints.MAX_SETS_PER_EXERCISE,
+            onSetsChange = { updated ->
+                val clamped = updated.coerceIn(
+                    WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                    WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                )
+                setsCount = clamped
+                completedSetIndices = completedSetIndices.filter { it < clamped }.toSet()
+            },
+            testTagPrefix = "try_sets_stepper"
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Editable Reps (or Hold sec) / Weight Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            StyledTextField(
-                value = setsCount.toString(),
-                onValueChange = { raw ->
-                    val n = raw.filter { it.isDigit() }.toIntOrNull()
-                    if (n != null) setsCount = n.coerceIn(1, 8)
-                },
-                label = "Sets",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(0.85f)
-            )
             if (isHoldExercise) {
                 StyledTextField(
                     value = holdSecondsText,
-                    onValueChange = { holdSecondsText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { holdSecondsText = sanitizeIntInput(it, maxDigits = 4) },
                     label = "Hold (s)",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1.05f)
+                    modifier = Modifier.weight(1f)
                 )
             } else {
                 StyledTextField(
                     value = repsText,
-                    onValueChange = { repsText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { repsText = sanitizeIntInput(it, maxDigits = 3) },
                     label = "Reps",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
@@ -526,7 +545,7 @@ fun TryAndLogExerciseSheet(
             }
             StyledTextField(
                 value = weightText,
-                onValueChange = { weightText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                onValueChange = { weightText = sanitizeDecimalInput(it, maxWholeDigits = 4, maxFractionDigits = 1) },
                 label = "Weight ($weightUnit)",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1.15f)
@@ -535,6 +554,23 @@ fun TryAndLogExerciseSheet(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        val debouncedFinishAndLog = rememberDebouncedAction(350L) {
+            val finalSets = (completedSetIndices.size.takeIf { it > 0 } ?: setsCount).coerceIn(
+                WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                WorkoutConstraints.MAX_SETS_PER_EXERCISE
+            )
+            val completedAll = completedSetIndices.size >= setsCount
+            onFinishAndLog(
+                activeTitle,
+                finalSets,
+                currentReps,
+                currentWeightKg,
+                session.discipline,
+                currentHold,
+                completedAll
+            )
+        }
+
         PrimaryAccentButton(
             text = when {
                 willBeatPr -> "Finish & Lock New PR"
@@ -542,19 +578,7 @@ fun TryAndLogExerciseSheet(
                 else -> "Finish & Log Workout"
             },
             icon = if (willBeatPr) Icons.Filled.EmojiEvents else Icons.Filled.Check,
-            onClick = {
-                val finalSets = (completedSetIndices.size.takeIf { it > 0 } ?: setsCount).coerceAtLeast(1)
-                val completedAll = completedSetIndices.size >= setsCount
-                onFinishAndLog(
-                    activeTitle,
-                    finalSets,
-                    currentReps,
-                    currentWeightKg,
-                    session.discipline,
-                    currentHold,
-                    completedAll
-                )
-            },
+            onClick = debouncedFinishAndLog,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("try_finish_log_button")

@@ -85,7 +85,7 @@ fun InteractiveColorWheelStudio(
     val haptics = LocalVeeryaHaptics.current
 
     val initialColor = remember(currentHex) {
-        parseHexColorOrNull(currentHex) ?: Color(0xFFE81C25)
+        parseHexColorOrNull(currentHex) ?: Color(0xFFE50914)
     }
     val initialHsv = remember(initialColor) {
         FloatArray(3).also { AndroidColor.colorToHSV(initialColor.toArgb(), it) }
@@ -335,7 +335,7 @@ fun InteractiveColorWheelStudio(
                     }
                 },
                 label = "HEX",
-                placeholder = "#E81C25",
+                placeholder = "#E50914",
                 modifier = Modifier
                     .weight(1f)
                     .testTag("settings_hex_input")

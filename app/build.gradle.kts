@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -21,7 +23,7 @@ android {
         val distributionChannel = (project.findProperty("distribution") as? String ?: "direct").trim()
         val isPlayStoreDistribution = distributionChannel.equals("playStore", ignoreCase = true)
 
-        val localProps = java.util.Properties().apply {
+        val localProps = Properties().apply {
             val f = rootProject.file("local.properties")
             if (f.exists()) f.inputStream().use { load(it) }
         }

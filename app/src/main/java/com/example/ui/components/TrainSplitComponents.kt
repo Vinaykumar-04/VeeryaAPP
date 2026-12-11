@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -442,6 +445,7 @@ fun SmartTodaySplitCard(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
     val days = profile.weeklySplit
     if (days.isEmpty()) return
 
@@ -564,120 +568,140 @@ fun SmartTodaySplitCard(
             IosHairlineDivider(insetStart = 0.dp)
 
             activeDay.exercises.forEachIndexed { idx, ex ->
-                val normalizedKey = TrainingIntelligence.normalizeExerciseKey(ex.name)
-                val isDoneToday = normalizedKey in todayLoggedExerciseKeys
-                val history = recordIndex[normalizedKey]
-                val prescription = if (ex.holdSeconds > 0) {
-                    "${ex.sets} × ${ex.holdSeconds}s hold"
-                } else {
-                    "${ex.sets} × ${ex.reps} reps"
-                }
-                val prCompact = history?.let {
-                    when {
-                        it.bestHoldSeconds > 0 -> "PR ${it.bestHoldSeconds}s"
-                        it.bestWeightKg > 0.0 -> {
-                            val prVal = if (isLbs) (it.bestWeightKg * 2.20462).roundToInt() else it.bestWeightKg.roundToInt()
-                            "PR $prVal $weightUnit"
-                        }
-                        else -> "PR ${it.bestBodyweightReps} reps"
+                key(activeDay.dayNumber, ex.name, idx) {
+                    val normalizedKey = TrainingIntelligence.normalizeExerciseKey(ex.name)
+                    val isDoneToday = normalizedKey in todayLoggedExerciseKeys
+                    val tickMotion = rememberTactileTickMotion(
+                        checked = isDoneToday,
+                        dimmedAlpha = 0.65f,
+                        label = "split_ex_${activeDay.dayNumber}_$idx"
+                    )
+                    val history = recordIndex[normalizedKey]
+                    val prescription = if (ex.holdSeconds > 0) {
+                        "${ex.sets} × ${ex.holdSeconds}s hold"
+                    } else {
+                        "${ex.sets} × ${ex.reps} reps"
                     }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            haptics.select()
-                            onStartExercise(ex, activeDay.discipline)
+                    val prCompact = history?.let {
+                        when {
+                            it.bestHoldSeconds > 0 -> "PR ${it.bestHoldSeconds}s"
+                            it.bestWeightKg > 0.0 -> {
+                                val prVal = if (isLbs) (it.bestWeightKg * 2.20462).roundToInt() else it.bestWeightKg.roundToInt()
+                                "PR $prVal $weightUnit"
+                            }
+                            else -> "PR ${it.bestBodyweightReps} reps"
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = ex.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDoneToday) vc.muted else vc.foreground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (prCompact != null) "$prescription · $prCompact" else prescription,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isDoneToday) vc.green else vc.muted.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            onClick = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = tickMotion.rowScale
+                                scaleY = tickMotion.rowScale
+                            }
+                            .clickable {
                                 haptics.select()
-                                onOpenHowToDo(ex, activeDay.dayNumber, idx)
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            color = vc.surfaceField,
-                            border = BorderStroke(1.dp, vc.border),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("split_howto_ex_$idx")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = "How to do ${ex.name}",
-                                    tint = vc.muted,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "How to do",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = vc.foreground
-                                )
+                                onStartExercise(ex, activeDay.discipline)
                             }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer { alpha = tickMotion.contentAlpha },
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = ex.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isDoneToday) vc.muted else vc.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (prCompact != null) "$prescription · $prCompact" else prescription,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isDoneToday) vc.green else vc.muted.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        Surface(
-                            onClick = {
-                                if (!isDoneToday) {
-                                    haptics.success()
-                                    onMarkExerciseDone(ex, activeDay.discipline)
-                                } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                onClick = {
                                     haptics.select()
-                                    onStartExercise(ex, activeDay.discipline)
+                                    onOpenHowToDo(ex, activeDay.dayNumber, idx)
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = vc.surfaceField,
+                                border = BorderStroke(1.dp, vc.border),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("split_howto_ex_$idx")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = "How to do ${ex.name}",
+                                        tint = vc.muted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "How to do",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = vc.foreground
+                                    )
                                 }
-                            },
-                            shape = CircleShape,
-                            color = if (isDoneToday) vc.green else vc.accentSoft,
-                            border = BorderStroke(
-                                1.2.dp,
-                                if (isDoneToday) vc.green else vc.accent.copy(alpha = 0.55f)
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(40.dp)
-                                .testTag("split_done_ex_$idx")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = if (isDoneToday) "${ex.name} done" else "Mark ${ex.name} done",
-                                    tint = if (isDoneToday) Color.White else vc.accent,
-                                    modifier = Modifier.size(18.dp)
-                                )
                             }
+
+                            TactileTickBadge(
+                                checked = isDoneToday,
+                                motion = tickMotion,
+                                checkedContainerColor = vc.green,
+                                uncheckedContainerColor = vc.accentSoft,
+                                checkedBorderColor = vc.green,
+                                uncheckedBorderColor = vc.accent.copy(alpha = 0.55f),
+                                checkedIconTint = Color.White,
+                                showCheckWhenUnchecked = true,
+                                uncheckedIconTint = vc.accent,
+                                badgeSize = 38.dp,
+                                haloContainerSize = 48.dp,
+                                iconSize = 18.dp,
+                                borderWidth = 1.2.dp,
+                                contentDescription = if (isDoneToday) "${ex.name} done" else "Mark ${ex.name} done",
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (!isDoneToday) {
+                                            triggerTactileTickHaptic(
+                                                haptics = haptics,
+                                                platformHaptics = platformHaptics,
+                                                nowChecked = true,
+                                                isMilestone = (completedTodayCount + 1) >= activeDay.exercises.size
+                                            )
+                                            onMarkExerciseDone(ex, activeDay.discipline)
+                                        } else {
+                                            haptics.select()
+                                            onStartExercise(ex, activeDay.discipline)
+                                        }
+                                    }
+                                    .testTag("split_done_ex_$idx")
+                            )
                         }
                     }
-                }
-                if (idx < activeDay.exercises.lastIndex) {
-                    IosHairlineDivider(insetStart = 16.dp)
+                    if (idx < activeDay.exercises.lastIndex) {
+                        IosHairlineDivider(insetStart = 16.dp)
+                    }
                 }
             }
 

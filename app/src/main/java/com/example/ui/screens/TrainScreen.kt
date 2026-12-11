@@ -25,13 +25,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -40,15 +42,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,8 +77,11 @@ import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
 import com.example.data.TrainingProfile
 import com.example.data.WorkoutCatalog
+import com.example.data.WorkoutConstraints
 import com.example.data.WorkoutLog
 import com.example.ui.components.ActiveTrySession
+import com.example.ui.components.BodyWeightEditorSheet
+import com.example.ui.components.CustomWorkoutActivitySheet
 import com.example.ui.components.ExerciseLibraryTabContent
 import com.example.ui.components.ExerciseMotionCanvas
 import com.example.ui.components.HowToDoExerciseSheet
@@ -85,14 +100,21 @@ import com.example.ui.components.ProBadgeChip
 import com.example.ui.components.ProLockedFeatureCard
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.SectionHeading
+import com.example.ui.components.SetCountStepperRow
 import com.example.ui.components.SmartQuotaChip
 import com.example.ui.components.SmartTodaySplitCard
 import com.example.ui.components.StyledTextField
+import com.example.ui.components.TactileTickBadge
 import com.example.ui.components.TrainOnboardingWizard
 import com.example.ui.components.TryAndLogExerciseSheet
 import com.example.ui.components.WeeklyMuscleHeatMapCard
 import com.example.ui.components.WorkoutHistoryDrillDownContent
 import com.example.ui.components.WorkoutHistoryMenuRow
+import com.example.ui.components.rememberTactileTickMotion
+import com.example.ui.components.sanitizeDecimalInput
+import com.example.ui.components.sanitizeIntInput
+import com.example.ui.components.triggerTactileTickHaptic
+import com.example.ui.theme.readableAccentText
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
 import com.example.viewmodel.AiWorkoutState
@@ -109,8 +131,11 @@ fun TrainScreen(
     isGeneratingSplitPlan: Boolean,
     aiWorkoutState: AiWorkoutState,
     weightUnit: String = "kg",
+    bodyWeightKg: Double = WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG,
+    todayCaloriesBurned: Int = 0,
     dailyReadiness: DailyReadiness? = null,
     onOpenWellness: () -> Unit = {},
+    onUpdateBodyWeightKg: (Double) -> Unit = {},
     onCompleteOnboarding: (TrainingProfile) -> Unit,
     onSwitchDiscipline: (String) -> Unit,
     onUpdateVariationsPerSession: (Int) -> Unit = {},
@@ -119,6 +144,8 @@ fun TrainScreen(
     onGenerateWorkout: (focus: String, equipment: String, level: String, customNotes: String, discipline: String) -> Unit,
     onLogGeneratedExercises: (List<GeneratedExercise>, String) -> Unit,
     onAddWorkout: (exercise: String, sets: Int, reps: Int, weight: Double, discipline: String, holdSeconds: Int, completedAllSets: Boolean) -> Boolean,
+    onLogCustomWorkoutActivity: (name: String, category: String, sets: Int, reps: Int, weightKg: Double, durationMinutes: Int, saveForReuse: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onFinishWorkoutSession: (sessionTitle: String?) -> Unit = {},
     onDeleteWorkout: (String) -> Unit,
     customExercises: List<CustomExerciseItem> = emptyList(),
     onAddCustomExercise: (CustomExerciseItem) -> Unit = {},
@@ -130,6 +157,7 @@ fun TrainScreen(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
     val isLbs = weightUnit == "lbs"
 
     var showOnboardingWizard by remember { mutableStateOf(false) }
@@ -200,12 +228,14 @@ fun TrainScreen(
     }
 
     var exercise by remember { mutableStateOf("") }
-    var setsText by remember { mutableStateOf("3") }
+    var manualSetsCount by remember { mutableIntStateOf(WorkoutConstraints.DEFAULT_RECOMMENDED_SETS) }
     var repsText by remember { mutableStateOf(if (activeDiscipline == TrainingDiscipline.STRENGTH) "5" else "10") }
     var weightText by remember { mutableStateOf("0") }
     var holdText by remember { mutableStateOf("0") }
     var logDiscipline by remember(activeDiscipline) { mutableStateOf(activeDiscipline) }
     var showLogSheet by remember { mutableStateOf(false) }
+    var showCustomWorkoutSheet by remember { mutableStateOf(false) }
+    var showBodyWeightSheet by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
 
     var selectedTrainTab by remember { mutableStateOf(0) } // 0 = Today's Split, 1 = Exercise Library
@@ -217,14 +247,32 @@ fun TrainScreen(
         showWorkoutHistory = false
     }
 
-    val workoutSessions = remember(workouts, trainingProfile) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var dayEpoch by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                dayEpoch++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var lastSaveWorkoutAtMs by remember { mutableLongStateOf(0L) }
+
+    val workoutSessions = remember(workouts, trainingProfile, dayEpoch) {
         TrainingIntelligence.groupWorkoutsIntoSessions(workouts, trainingProfile)
     }
 
-    val todayKey = remember { DateUtils.localDateKey() }
-    val todayLoggedExerciseKeys = remember(workouts, todayKey) {
-        workouts
-            .filter { it.date == todayKey }
+    val todayKey = remember(dayEpoch) { DateUtils.localDateKey() }
+    val todayLoggedWorkouts = remember(workouts, todayKey) {
+        workouts.filter { it.date == todayKey }
+    }
+    val todayTotalSets = remember(todayLoggedWorkouts) {
+        todayLoggedWorkouts.sumOf { it.sets.coerceIn(0, WorkoutConstraints.MAX_SETS_PER_EXERCISE) }
+    }
+    val todayLoggedExerciseKeys = remember(todayLoggedWorkouts) {
+        todayLoggedWorkouts
             .flatMap { log ->
                 val matched = WorkoutCatalog.resolveMatch(log.exercise)
                 listOf(
@@ -237,12 +285,12 @@ fun TrainScreen(
     val recordIndex = remember(workouts) {
         TrainingIntelligence.buildExerciseRecordIndex(workouts)
     }
-    val weeklyHeatMap = remember(workouts) {
+    val weeklyHeatMap = remember(workouts, dayEpoch) {
         TrainingIntelligence.buildWeeklyMuscleHeatMap(workouts)
     }
 
     // 48-hour anatomical glow paired with weekly heat map
-    val (recentPrimaryMuscles, recentSecondaryMuscles) = remember(workouts) {
+    val (recentPrimaryMuscles, recentSecondaryMuscles) = remember(workouts, dayEpoch) {
         val todayCal = DateUtils.todayCalendar()
         val recentDates = buildSet {
             add(DateUtils.localDateKey(todayCal))
@@ -398,6 +446,166 @@ fun TrainScreen(
                 onOpenPaywall = onOpenPaywall
             )
         } else {
+        // QUICK ACTION BAR: "+ Add Custom Workout" & Editable Body Weight chip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                onClick = {
+                    haptics.select()
+                    showCustomWorkoutSheet = true
+                },
+                shape = RoundedCornerShape(16.dp),
+                color = vc.accentSoft,
+                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("train_add_custom_workout_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add Custom Workout",
+                        tint = readableAccentText(vc.accent, vc.isDark),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Add Custom Workout",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = readableAccentText(vc.accent, vc.isDark),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                onClick = {
+                    haptics.tap()
+                    showBodyWeightSheet = true
+                },
+                shape = RoundedCornerShape(16.dp),
+                color = vc.surfaceElevated,
+                border = BorderStroke(1.dp, vc.border),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("train_body_weight_chip")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MonitorWeight,
+                        contentDescription = "Edit body weight",
+                        tint = vc.muted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = formatWeightFromKg(bodyWeightKg),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = vc.foreground,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // ACTIVE SESSION SUMMARY & FINISH WORKOUT TRIGGER (Visible whenever workouts logged today)
+        if (todayLoggedWorkouts.isNotEmpty()) {
+            val activeSplitTitle = remember(trainingProfile) {
+                TrainingIntelligence.nextScheduledSplitDay(trainingProfile)?.dayTitle
+            }
+            LumaBentoCard(
+                accentHighlight = true,
+                contentPadding = PaddingValues(14.dp),
+                modifier = Modifier.testTag("train_active_session_bar")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        IosIconTile(
+                            icon = Icons.Filled.LocalFireDepartment,
+                            backgroundColor = vc.accent,
+                            size = 38.dp,
+                            iconSize = 19.dp
+                        )
+                        Column {
+                            Text(
+                                text = "Today · ~$todayCaloriesBurned kcal burned",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = vc.foreground,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${todayLoggedWorkouts.size} logged · $todayTotalSets sets · ${formatWeightFromKg(bodyWeightKg)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = vc.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Surface(
+                        onClick = {
+                            haptics.milestone()
+                            onFinishWorkoutSession(activeSplitTitle)
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = vc.accent,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 44.dp)
+                            .testTag("train_finish_workout_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Flag,
+                                contentDescription = "Finish Workout",
+                                tint = vc.onAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Finish Workout",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = vc.onAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // LIVE READINESS PILL (Links smartwatch recovery straight into today's session intensity)
         if (dailyReadiness != null) {
             val readinessTint = when {
@@ -755,114 +963,137 @@ fun TrainScreen(
                         IosHairlineDivider(insetStart = 0.dp)
 
                         plan.exercises.forEachIndexed { idx, ex ->
-                            val matched = remember(ex.name) {
-                                WorkoutCatalog.resolveMatch(ex.name)
-                            }
-                            val activePrimary = matched.variation.primaryOverride ?: matched.guide.primaryMuscles
-                            val activeSecondary = matched.variation.secondaryOverride ?: matched.guide.secondaryMuscles
-                            val isDoneToday = TrainingIntelligence.normalizeExerciseKey(ex.name) in todayLoggedExerciseKeys ||
-                                TrainingIntelligence.normalizeExerciseKey(matched.variation.fullName) in todayLoggedExerciseKeys
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 70.dp)
-                                    .clickable {
-                                        haptics.select()
-                                        activeTrySession = ActiveTrySession(
-                                            guide = matched.guide,
-                                            initialVariation = matched.variation,
-                                            customTitle = if (matched.exactMatch) null else ex.name,
-                                            initialSets = ex.sets.coerceAtLeast(1),
-                                            initialReps = ex.reps.coerceAtLeast(1),
-                                            initialWeightKg = ex.suggestedWeightKg.coerceAtLeast(0.0),
-                                            initialRestSeconds = ex.restSeconds.coerceIn(20, 240),
-                                            discipline = activeDiscipline,
-                                            initialHoldSeconds = ex.holdSeconds.coerceAtLeast(matched.variation.defaultHoldSeconds)
-                                        )
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                MuscleSilhouetteDiagram(
-                                    primaryMuscles = activePrimary,
-                                    secondaryMuscles = activeSecondary,
-                                    showViewLabel = false,
-                                    modifier = Modifier.size(width = 44.dp, height = 60.dp)
+                            key(ex.name, idx) {
+                                val matched = remember(ex.name) {
+                                    WorkoutCatalog.resolveMatch(ex.name)
+                                }
+                                val activePrimary = matched.variation.primaryOverride ?: matched.guide.primaryMuscles
+                                val activeSecondary = matched.variation.secondaryOverride ?: matched.guide.secondaryMuscles
+                                val isDoneToday = TrainingIntelligence.normalizeExerciseKey(ex.name) in todayLoggedExerciseKeys ||
+                                    TrainingIntelligence.normalizeExerciseKey(matched.variation.fullName) in todayLoggedExerciseKeys
+                                val tickMotion = rememberTactileTickMotion(
+                                    checked = isDoneToday,
+                                    dimmedAlpha = 0.65f,
+                                    label = "train_ai_ex_$idx"
                                 )
 
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${idx + 1}. ${ex.name}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (isDoneToday) vc.muted else vc.foreground
-                                    )
-                                    val detailPart = when {
-                                        ex.holdSeconds > 0 -> "${ex.sets} × ${ex.holdSeconds}s hold"
-                                        ex.suggestedWeightKg > 0.0 -> "${ex.sets} × ${ex.reps} · ${formatWeightFromKg(ex.suggestedWeightKg)}"
-                                        else -> "${ex.sets} × ${ex.reps} · Bodyweight"
-                                    }
-                                    Text(
-                                        text = "$detailPart · ${ex.restSeconds}s rest",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isDoneToday) vc.green else vc.accent
-                                    )
-                                    if (ex.notes.isNotBlank()) {
-                                        Text(
-                                            text = ex.notes,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = vc.muted,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    onClick = {
-                                        if (!isDoneToday) {
-                                            haptics.success()
-                                            onLogGeneratedExercises(listOf(ex), activeDiscipline)
-                                        } else {
-                                            haptics.tap()
-                                        }
-                                    },
+                                Row(
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(44.dp)
-                                        .testTag("train_log_ai_exercise_$idx"),
-                                    shape = CircleShape,
-                                    color = if (isDoneToday) vc.green else vc.accentSoft,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isDoneToday) vc.green else vc.accent.copy(alpha = 0.45f)
-                                    )
+                                        .fillMaxWidth()
+                                        .heightIn(min = 70.dp)
+                                        .graphicsLayer {
+                                            scaleX = tickMotion.rowScale
+                                            scaleY = tickMotion.rowScale
+                                        }
+                                        .clickable {
+                                            haptics.select()
+                                            activeTrySession = ActiveTrySession(
+                                                guide = matched.guide,
+                                                initialVariation = matched.variation,
+                                                customTitle = if (matched.exactMatch) null else ex.name,
+                                                initialSets = ex.sets.coerceAtLeast(1),
+                                                initialReps = ex.reps.coerceAtLeast(1),
+                                                initialWeightKg = ex.suggestedWeightKg.coerceAtLeast(0.0),
+                                                initialRestSeconds = ex.restSeconds.coerceIn(20, 240),
+                                                discipline = activeDiscipline,
+                                                initialHoldSeconds = ex.holdSeconds.coerceAtLeast(matched.variation.defaultHoldSeconds)
+                                            )
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = if (isDoneToday) "${ex.name} done" else "Mark ${ex.name} done",
-                                            tint = if (isDoneToday) vc.onAccent else vc.accent,
-                                            modifier = Modifier.size(20.dp)
+                                    MuscleSilhouetteDiagram(
+                                        primaryMuscles = activePrimary,
+                                        secondaryMuscles = activeSecondary,
+                                        showViewLabel = false,
+                                        modifier = Modifier.size(width = 44.dp, height = 60.dp)
+                                    )
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .graphicsLayer { alpha = tickMotion.contentAlpha }
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}. ${ex.name}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (isDoneToday) vc.muted else vc.foreground
                                         )
+                                        val detailPart = when {
+                                            ex.holdSeconds > 0 -> "${ex.sets} × ${ex.holdSeconds}s hold"
+                                            ex.suggestedWeightKg > 0.0 -> "${ex.sets} × ${ex.reps} · ${formatWeightFromKg(ex.suggestedWeightKg)}"
+                                            else -> "${ex.sets} × ${ex.reps} · Bodyweight"
+                                        }
+                                        Text(
+                                            text = "$detailPart · ${ex.restSeconds}s rest",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isDoneToday) vc.green else readableAccentText(vc.accent, vc.isDark)
+                                        )
+                                        if (ex.notes.isNotBlank()) {
+                                            Text(
+                                                text = ex.notes,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = vc.muted,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
+
+                                    TactileTickBadge(
+                                        checked = isDoneToday,
+                                        motion = tickMotion,
+                                        checkedContainerColor = vc.green,
+                                        uncheckedContainerColor = vc.accentSoft,
+                                        checkedBorderColor = vc.green,
+                                        uncheckedBorderColor = vc.accent.copy(alpha = 0.45f),
+                                        checkedIconTint = vc.onAccent,
+                                        showCheckWhenUnchecked = true,
+                                        uncheckedIconTint = vc.accent,
+                                        badgeSize = 40.dp,
+                                        haloContainerSize = 48.dp,
+                                        iconSize = 20.dp,
+                                        borderWidth = 1.dp,
+                                        contentDescription = if (isDoneToday) "${ex.name} done" else "Mark ${ex.name} done",
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                if (!isDoneToday) {
+                                                    triggerTactileTickHaptic(
+                                                        haptics = haptics,
+                                                        platformHaptics = platformHaptics,
+                                                        nowChecked = true
+                                                    )
+                                                    onLogGeneratedExercises(listOf(ex), activeDiscipline)
+                                                } else {
+                                                    triggerTactileTickHaptic(
+                                                        haptics = haptics,
+                                                        platformHaptics = platformHaptics,
+                                                        nowChecked = false
+                                                    )
+                                                }
+                                            }
+                                            .testTag("train_log_ai_exercise_$idx")
+                                    )
                                 }
-                            }
-                            if (idx < plan.exercises.lastIndex) {
-                                IosHairlineDivider(insetStart = 66.dp)
+                                if (idx < plan.exercises.lastIndex) {
+                                    IosHairlineDivider(insetStart = 66.dp)
+                                }
                             }
                         }
 
                         if (plan.exercises.isNotEmpty()) {
+                            val debouncedCompleteAll = com.example.ui.components.rememberDebouncedAction(350L) {
+                                haptics.success()
+                                onLogGeneratedExercises(plan.exercises, activeDiscipline)
+                            }
                             Box(modifier = Modifier.padding(16.dp)) {
                                 PrimaryAccentButton(
                                     text = "Complete All (${plan.exercises.size})",
                                     icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                    onClick = {
-                                        haptics.success()
-                                        onLogGeneratedExercises(plan.exercises, activeDiscipline)
-                                    },
+                                    onClick = debouncedCompleteAll,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("train_log_all_ai_button")
@@ -942,7 +1173,9 @@ fun TrainScreen(
                     )
                 },
                 onSwapExercise = onSwapSplitExercise,
-                onCompleteDay = onAdvanceSplitDay,
+                onCompleteDay = com.example.ui.components.rememberDebouncedAction(350L) {
+                    onAdvanceSplitDay()
+                },
                 modifier = Modifier.testTag("train_smart_today_card")
             )
         } else {
@@ -1196,7 +1429,10 @@ fun TrainScreen(
                 Surface(
                     onClick = {
                         haptics.select()
-                        setsText = matchedPrior.lastSets.toString()
+                        manualSetsCount = matchedPrior.lastSets.coerceIn(
+                            WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                            WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                        )
                         repsText = matchedPrior.lastReps.toString()
                         holdText = matchedPrior.lastHoldSeconds.toString()
                         val displayW = if (isLbs) {
@@ -1208,10 +1444,11 @@ fun TrainScreen(
                     },
                     shape = RoundedCornerShape(999.dp),
                     color = vc.amber.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, vc.amber.copy(alpha = 0.5f))
+                    border = BorderStroke(1.dp, vc.amber.copy(alpha = 0.5f)),
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -1225,37 +1462,41 @@ fun TrainScreen(
                             text = fillLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = vc.amber,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+            SetCountStepperRow(
+                setsCount = manualSetsCount,
+                minSets = WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                maxSets = WorkoutConstraints.MAX_SETS_PER_EXERCISE,
+                onSetsChange = { manualSetsCount = it },
+                testTagPrefix = "train_manual_sets_stepper"
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 StyledTextField(
-                    value = setsText,
-                    onValueChange = { setsText = it.filter { ch -> ch.isDigit() } },
-                    label = "Sets",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(0.9f)
-                )
-                StyledTextField(
                     value = repsText,
-                    onValueChange = { repsText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { repsText = sanitizeIntInput(it, maxDigits = 3) },
                     label = "Reps",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(0.9f)
+                    modifier = Modifier.weight(0.95f)
                 )
                 StyledTextField(
                     value = weightText,
-                    onValueChange = { weightText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    onValueChange = { weightText = sanitizeDecimalInput(it, maxWholeDigits = 4, maxFractionDigits = 1) },
                     label = "Weight ($weightUnit)",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1.2f)
+                    modifier = Modifier.weight(1.15f)
                 )
             }
 
@@ -1263,32 +1504,58 @@ fun TrainScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 StyledTextField(
                     value = holdText,
-                    onValueChange = { holdText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = { holdText = sanitizeIntInput(it, maxDigits = 4) },
                     label = "Isometric Hold Seconds (optional, e.g. 30 for L-Sit)",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
+            val parsedReps = repsText.toIntOrNull()
+            val parsedWeight = if (weightText.isBlank()) 0.0 else weightText.toDoubleOrNull()
+            val workoutValidationError = when {
+                exercise.trim().isNotEmpty() && (parsedReps == null || parsedReps <= 0) ->
+                    "Enter at least 1 rep."
+                exercise.trim().isNotEmpty() && (parsedWeight == null || !parsedWeight.isFinite() || parsedWeight < 0.0) ->
+                    "Enter a valid weight (0 for bodyweight)."
+                else -> null
+            }
+
+            if (workoutValidationError != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = workoutValidationError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = vc.dangerText,
+                    modifier = Modifier.testTag("train_validation_error")
+                )
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
             PrimaryAccentButton(
                 text = "Save Workout",
-                enabled = exercise.trim().isNotEmpty(),
+                enabled = exercise.trim().isNotEmpty() && workoutValidationError == null,
                 onClick = {
-                    val rawWeight = weightText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (nowMs - lastSaveWorkoutAtMs < 350L) return@PrimaryAccentButton
+                    lastSaveWorkoutAtMs = nowMs
+                    val rawWeight = (parsedWeight ?: 0.0).coerceIn(0.0, 2000.0)
                     val weightKg = if (isLbs) kotlin.math.round((rawWeight / 2.20462) * 10.0) / 10.0 else rawWeight
                     val beatPr = onAddWorkout(
                         exercise.trim(),
-                        setsText.toIntOrNull()?.coerceAtLeast(1) ?: 3,
-                        repsText.toIntOrNull()?.coerceAtLeast(1) ?: 10,
+                        manualSetsCount.coerceIn(
+                            WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                            WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                        ),
+                        (parsedReps ?: 10).coerceIn(1, 500),
                         weightKg,
                         logDiscipline,
-                        holdText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                        (holdText.toIntOrNull() ?: 0).coerceIn(0, 7200),
                         false
                     )
                     if (beatPr) haptics.milestone() else haptics.success()
                     exercise = ""
-                    setsText = "3"
+                    manualSetsCount = WorkoutConstraints.DEFAULT_RECOMMENDED_SETS
                     repsText = if (logDiscipline == TrainingDiscipline.STRENGTH) "5" else "10"
                     weightText = "0"
                     holdText = "0"
@@ -1300,6 +1567,26 @@ fun TrainScreen(
             )
         }
     }
+
+    if (showCustomWorkoutSheet) {
+        CustomWorkoutActivitySheet(
+            bodyWeightKg = bodyWeightKg,
+            weightUnit = weightUnit,
+            onDismiss = { showCustomWorkoutSheet = false },
+            onSaveCustomWorkout = { name, category, sets, reps, weightKg, durationMinutes, saveForReuse ->
+                onLogCustomWorkoutActivity(name, category, sets, reps, weightKg, durationMinutes, saveForReuse)
+            }
+        )
+    }
+
+    if (showBodyWeightSheet) {
+        BodyWeightEditorSheet(
+            currentWeightKg = bodyWeightKg,
+            weightUnit = weightUnit,
+            onDismiss = { showBodyWeightSheet = false },
+            onSaveBodyWeightKg = onUpdateBodyWeightKg
+        )
+    }
 }
 
 @Composable
@@ -1310,19 +1597,28 @@ private fun TrainSelectableChip(
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
+    val selectedLabelColor = readableAccentText(vc.accent, vc.isDark)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
         color = if (selected) vc.accentSoft else vc.surfaceField,
         border = BorderStroke(1.dp, if (selected) vc.accent else vc.border),
         modifier = modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 44.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) vc.accent else vc.muted,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) selectedLabelColor else vc.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

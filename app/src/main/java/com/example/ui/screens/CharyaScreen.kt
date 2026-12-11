@@ -18,13 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -37,12 +35,19 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,12 +76,10 @@ import com.example.ui.components.MinimalEmptyStateCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.PrimaryAccentButton
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -93,10 +96,14 @@ import com.example.ui.components.CharyaStreakMilestoneBanner
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StyledTextField
+import com.example.ui.components.TactileTickBadge
+import com.example.ui.components.rememberTactileTickMotion
+import com.example.ui.components.triggerTactileTickHaptic
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.PureOledBlack
 import com.example.ui.theme.TapasyaGold
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -125,10 +132,25 @@ fun CharyaScreen(
     var weeklyTarget by remember { mutableIntStateOf(3) }
     var selectedDays by remember { mutableStateOf(listOf(1, 2, 3, 4, 5)) }
     var showAddSheet by remember { mutableStateOf(false) }
+    var lastToggleAtMs by remember { mutableLongStateOf(0L) }
+    var lastDeleteAtMs by remember { mutableLongStateOf(0L) }
+    var lastSaveAtMs by remember { mutableLongStateOf(0L) }
 
-    val todayCal = remember { DateUtils.todayCalendar() }
-    val todayKey = remember { DateUtils.localDateKey(todayCal) }
-    val todayDayJs = remember { DateUtils.dayOfWeekJs(todayCal) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var dayEpoch by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                dayEpoch++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val todayCal = remember(dayEpoch) { DateUtils.todayCalendar() }
+    val todayKey = remember(dayEpoch) { DateUtils.localDateKey(todayCal) }
+    val todayDayJs = remember(dayEpoch) { DateUtils.dayOfWeekJs(todayCal) }
 
     val todayHabits = habits.filter { DomainLogic.isScheduledToday(it.schedule, todayDayJs, includeWeekly = false) }
     val weeklyHabits = habits.filter { it.schedule.isWeekly }
@@ -382,15 +404,16 @@ fun CharyaScreen(
             if (habits.isEmpty()) {
                 MinimalEmptyStateCard(
                     icon = Icons.Filled.TrackChanges,
-                    title = "No Rituals Yet",
-                    subtitle = "Create a daily, weekly, or custom-day ritual to anchor your routine.",
-                    actionLabel = "Add First Routine",
+                    title = "Forge Your Daily Charya",
+                    subtitle = "Anchor your day with one non-negotiable ritual—streaks, gold milestones, and XP begin on tap 1.",
+                    actionLabel = "Create First Routine",
                     onAction = { showAddSheet = true },
                     actionTestTag = "charya_empty_add_button"
                 )
             } else {
                 LumaBentoCard(contentPadding = PaddingValues(vertical = 4.dp)) {
                     habits.forEachIndexed { index, habit ->
+                        key(habit.id) {
                         val isWeekly = habit.schedule.isWeekly
                         val isDoneToday = todayKey in habit.completions
                         val weeklyCount = DomainLogic.getWeeklyCount(habit, todayCal)
@@ -412,72 +435,62 @@ fun CharyaScreen(
                             !isTodayScheduled
                         }
 
-                        val checkScale by animateFloatAsState(
-                            targetValue = if (isDoneToday) 1.06f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "habit_check_scale_${habit.id}"
-                        )
-                        val ringGlow by animateColorAsState(
-                            targetValue = if (isDoneToday) vc.accent.copy(alpha = 0.28f) else Color.Transparent,
-                            animationSpec = tween(durationMillis = 320),
-                            label = "habit_ring_glow_${habit.id}"
+                        val tickMotion = rememberTactileTickMotion(
+                            checked = isDoneToday,
+                            dimmedAlpha = 0.64f,
+                            label = "charya_habit_${habit.id}"
                         )
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 64.dp)
+                                .graphicsLayer {
+                                    scaleX = tickMotion.rowScale
+                                    scaleY = tickMotion.rowScale
+                                }
                                 .testTag("habit_card_${habit.id}")
                                 .clickable(enabled = !disableToggle) {
-                                    if (isDoneToday) {
-                                        haptics.tap()
-                                    } else {
-                                        val completesAllToday = !isWeekly &&
-                                            todayHabits.isNotEmpty() &&
-                                            (completedToday + 1) >= todayHabits.size
-                                        if (completesAllToday) haptics.milestone() else haptics.success()
-                                    }
+                                    val nowMs = SystemClock.elapsedRealtime()
+                                    if (nowMs - lastToggleAtMs < 300L) return@clickable
+                                    lastToggleAtMs = nowMs
+                                    val completesAllToday = !isDoneToday && !isWeekly &&
+                                        todayHabits.isNotEmpty() &&
+                                        (completedToday + 1) >= todayHabits.size
+                                    triggerTactileTickHaptic(
+                                        haptics = haptics,
+                                        platformHaptics = platformHaptics,
+                                        nowChecked = !isDoneToday,
+                                        isMilestone = completesAllToday
+                                    )
                                     onToggleHabit(habit.id)
                                 }
                                 .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(ringGlow),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .graphicsLayer {
-                                            scaleX = checkScale
-                                            scaleY = checkScale
-                                        }
-                                        .clip(CircleShape)
-                                        .background(if (isDoneToday) vc.accent else vc.surfaceField)
-                                        .border(
-                                            BorderStroke(1.dp, if (isDoneToday) vc.accent else vc.border),
-                                            CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isDoneToday) Icons.Filled.Check else categoryIcon(habit.category),
-                                        contentDescription = if (isDoneToday) "Completed" else "Toggle ${habit.title}",
-                                        tint = if (isDoneToday) Color.White else vc.muted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
+                            TactileTickBadge(
+                                checked = isDoneToday,
+                                motion = tickMotion,
+                                checkedContainerColor = vc.accent,
+                                uncheckedContainerColor = vc.surfaceField,
+                                checkedBorderColor = vc.accent,
+                                uncheckedBorderColor = vc.border,
+                                checkedIconTint = Color.White,
+                                uncheckedIcon = categoryIcon(habit.category),
+                                uncheckedIconTint = vc.muted,
+                                badgeSize = 38.dp,
+                                haloContainerSize = 48.dp,
+                                iconSize = 18.dp,
+                                borderWidth = 1.dp,
+                                contentDescription = if (isDoneToday) "Completed" else "Toggle ${habit.title}"
+                            )
 
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .graphicsLayer { alpha = tickMotion.contentAlpha }
+                            ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -506,6 +519,9 @@ fun CharyaScreen(
 
                             IconButton(
                                 onClick = {
+                                    val nowMs = SystemClock.elapsedRealtime()
+                                    if (nowMs - lastDeleteAtMs < 350L) return@IconButton
+                                    lastDeleteAtMs = nowMs
                                     haptics.warning()
                                     onDeleteHabit(habit.id)
                                 },
@@ -523,6 +539,7 @@ fun CharyaScreen(
 
                         if (index < habits.lastIndex) {
                             IosHairlineDivider(insetStart = 66.dp)
+                        }
                         }
                     }
                 }
@@ -603,7 +620,7 @@ fun CharyaScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Completions per week", style = MaterialTheme.typography.bodyLarge, color = vc.foreground)
-                    Text("$weeklyTarget×", style = MaterialTheme.typography.titleMedium, color = vc.accent)
+                    Text("$weeklyTarget×", style = MaterialTheme.typography.titleMedium, color = readableAccentText(vc.accent, vc.isDark))
                 }
                 Slider(
                     value = weeklyTarget.toFloat(),
@@ -659,7 +676,7 @@ fun CharyaScreen(
                     Text(
                         text = "Select at least one day.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = vc.red
+                        color = vc.dangerText
                     )
                 }
             }
@@ -672,6 +689,9 @@ fun CharyaScreen(
                 text = "Save Routine",
                 enabled = canSubmit,
                 onClick = {
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (nowMs - lastSaveAtMs < 350L) return@PrimaryAccentButton
+                    lastSaveAtMs = nowMs
                     val schedule = when (scheduleType) {
                         HabitSchedule.TYPE_WEEKLY -> HabitSchedule.weekly(weeklyTarget)
                         HabitSchedule.TYPE_SELECTED_DAYS -> HabitSchedule.selectedDays(selectedDays)

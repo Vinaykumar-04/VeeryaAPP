@@ -49,6 +49,33 @@ data class Habit(
     val completions: List<String> = emptyList() // YYYY-MM-DD
 )
 
+object WorkoutConstraints {
+    const val MIN_SETS_PER_EXERCISE = 1
+    const val MAX_SETS_PER_EXERCISE = 5
+    const val DEFAULT_RECOMMENDED_SETS = 3
+    const val DEFAULT_BODY_WEIGHT_KG = 61.0
+    const val MIN_BODY_WEIGHT_KG = 30.0
+    const val MAX_BODY_WEIGHT_KG = 250.0
+}
+
+object WorkoutActivityCategory {
+    const val STRENGTH = "Strength"
+    const val CARDIO_HIIT = "Cardio / HIIT"
+    const val SPORTS_CUSTOM = "Sports / Custom"
+
+    val ALL = listOf(STRENGTH, CARDIO_HIIT, SPORTS_CUSTOM)
+
+    fun metFor(category: String, discipline: String = ""): Double = when (category) {
+        CARDIO_HIIT -> 8.5
+        SPORTS_CUSTOM -> 6.5
+        else -> when (discipline) {
+            TrainingDiscipline.STRENGTH -> 6.0
+            TrainingDiscipline.CALISTHENICS -> 5.8
+            else -> 5.5
+        }
+    }
+}
+
 @Serializable
 data class WorkoutLog(
     val id: String,
@@ -58,7 +85,20 @@ data class WorkoutLog(
     val reps: Int,
     val weight: Double = 0.0,
     val discipline: String = "",
-    val holdSeconds: Int = 0
+    val holdSeconds: Int = 0,
+    val durationMinutes: Int = 0,
+    val activityCategory: String = WorkoutActivityCategory.STRENGTH,
+    val caloriesBurned: Int = 0
+)
+
+data class WorkoutSessionSummaryData(
+    val sessionTitle: String,
+    val totalCaloriesBurned: Int,
+    val totalDurationMinutes: Int,
+    val totalSetsCompleted: Int,
+    val totalVolumeKg: Double,
+    val bodyWeightKgUsed: Double,
+    val entries: List<WorkoutLog>
 )
 
 @Serializable
@@ -68,7 +108,7 @@ data class CustomExerciseItem(
     val discipline: String = TrainingDiscipline.HYPERTROPHY,
     val primaryMuscle: String = "Chest",
     val equipmentType: String = "Dumbbells",
-    val defaultSets: Int = 3,
+    val defaultSets: Int = WorkoutConstraints.DEFAULT_RECOMMENDED_SETS,
     val defaultReps: Int = 10,
     val defaultWeightKg: Double = 0.0,
     val cues: List<String> = emptyList(),
@@ -107,7 +147,7 @@ data class WellnessLog(
         get() = (waterLiters ?: (waterGlasses * 0.25)).coerceAtLeast(0.0)
 
     val effectiveWaterTargetLiters: Double
-        get() = waterTargetLiters.coerceIn(1.0, 10.0)
+        get() = waterTargetLiters.coerceIn(0.5, 10.0)
 
     val hasMorningCheckIn: Boolean
         get() = morningEnergy != null || muscleSoreness != null || stressLevel != null
@@ -215,7 +255,7 @@ data class CustomThemeSlot(
     val name: String,
     val isSaved: Boolean = false,
     val darkTheme: Boolean = true,
-    val accentHex: String = "#E81C25",
+    val accentHex: String = "#E50914",
     val glassFrost: Float = 0.0f,
     val cornerStyle: String = AppCustomization.CORNER_BALANCED,
     val textScaleKey: String = AppCustomization.TEXT_SCALE_STANDARD,
@@ -234,7 +274,7 @@ data class CustomThemeSlot(
 @Serializable
 data class AppCustomization(
     val accentKey: String = ACCENT_CRIMSON,
-    val customAccentHex: String = "#E81C25",
+    val customAccentHex: String = "#E50914",
     val themePresetKey: String = PRESET_CRIMSON_WARRIOR,
     val customThemeSlots: List<CustomThemeSlot> = defaultCustomThemeSlots(),
     val zenMode: Boolean = false,
@@ -255,7 +295,9 @@ data class AppCustomization(
     val customHomeMotto: String = "",
     val homeCardOrder: List<String> = DEFAULT_HOME_CARD_ORDER,
     val weightUnit: String = "kg",
+    val bodyWeightKg: Double = WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG,
     val hydrationUnit: String = "L",
+    val dailyWaterTargetLiters: Double = 3.0,
     val use24HourClock: Boolean = false,
     val defaultWaterPourMl: Int = 250,
     val sleepTargetHours: Double = 8.0,
@@ -274,7 +316,7 @@ data class AppCustomization(
     val stepMilestoneAlertDate: String = "",
     val widgetSurfaceStyle: String = WIDGET_SURFACE_GLASS,
     val widgetAccentKey: String = WIDGET_ACCENT_MATCH_APP,
-    val widgetCustomHex: String = "#E81C25",
+    val widgetCustomHex: String = "#E50914",
     val widgetOpacity: Float = 0.94f,
     val widgetCustomLabel: String = "",
     val widgetTopPriority: String = WIDGET_PRIORITY_HYDRATION,
@@ -326,7 +368,17 @@ data class AppCustomization(
             customHomeMotto = customHomeMotto.trim().take(64),
             homeCardOrder = orderedHomeCards(),
             weightUnit = if (weightUnit in ALLOWED_WEIGHT_UNITS) weightUnit else "kg",
+            bodyWeightKg = if (bodyWeightKg.isFinite()) {
+                bodyWeightKg.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
+            } else {
+                WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG
+            },
             hydrationUnit = if (hydrationUnit in ALLOWED_HYDRATION_UNITS) hydrationUnit else "L",
+            dailyWaterTargetLiters = if (dailyWaterTargetLiters.isFinite()) {
+                kotlin.math.round(dailyWaterTargetLiters.coerceIn(0.5, 10.0) * 10.0) / 10.0
+            } else {
+                3.0
+            },
             defaultWaterPourMl = defaultWaterPourMl.coerceIn(100, 1000),
             sleepTargetHours = sleepTargetHours.coerceIn(5.0, 11.0),
             restingHrBaselineBpm = restingHrBaselineBpm.coerceIn(40, 95),
@@ -456,7 +508,7 @@ data class AppCustomization(
         }
 
         fun normalizeHexOrDefault(raw: String?): String {
-            return normalizeHexOrNull(raw) ?: "#E81C25"
+            return normalizeHexOrNull(raw) ?: "#E50914"
         }
     }
 }
@@ -556,7 +608,8 @@ data class TodoTask(
     val note: String = "",
     val completed: Boolean = false,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
-    val completedAtEpochMs: Long? = null
+    val completedAtEpochMs: Long? = null,
+    val xpAwarded: Boolean = false
 )
 
 object WarriorRewardRank {
@@ -595,6 +648,7 @@ data class PersistedWorkspace(
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
     val tapasyaUnlocked: Boolean = false,
+    val lastChecklistClearBonusDate: String = "",
     val todoRemindersEnabled: Boolean = true,
     val workouts: List<WorkoutLog> = emptyList(),
     val customExercises: List<CustomExerciseItem> = emptyList(),

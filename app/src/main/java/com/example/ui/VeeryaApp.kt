@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,8 +40,11 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
@@ -49,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,8 +80,10 @@ import com.example.ui.components.ExploreHubSheet
 import com.example.ui.components.ForceUpdateBlockingDialog
 import com.example.ui.components.GlossyGlassOpticalOverlay
 import com.example.monetization.VeeryaRewardedAdManager
+import com.example.ui.components.PostWorkoutSummaryModal
 import com.example.ui.components.SmartLimitRewardSheet
 import com.example.ui.components.TargetCelebrationOverlay
+import com.example.ui.components.rememberActiveDateKey
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.screens.CharyaScreen
 import com.example.ui.screens.GrowScreen
@@ -91,8 +98,11 @@ import com.example.ui.screens.TutorialScreen
 import com.example.ui.screens.VeeryaProPaywallScreen
 import com.example.ui.screens.WellnessScreen
 import com.example.ui.screens.findActivity
+import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import com.example.viewmodel.VeeryaViewModel
+import kotlinx.coroutines.launch
 
 private enum class LumaDockTab(
     val label: String,
@@ -127,11 +137,28 @@ fun VeeryaApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = LocalVeeryaHaptics.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val activeDateKey = rememberActiveDateKey()
     val isWideLayout = widthSizeClass != WindowWidthSizeClass.Compact
     var showProfileHub by remember { mutableStateOf(false) }
     var showExploreSheet by remember { mutableStateOf(false) }
     var showAacharyaSheet by remember { mutableStateOf(false) }
     var lastOriginLabel by remember { mutableStateOf("Profile") }
+
+    val showUndoDeleteSnackbar: (String, () -> Unit) -> Unit = { message, onUndo ->
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "UNDO",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                haptics.select()
+                onUndo()
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -293,7 +320,7 @@ fun VeeryaApp(
                     .fillMaxSize()
                     .widthIn(max = 700.dp)
             ) { targetKey ->
-                val todayKeyForReadiness = DateUtils.localDateKey()
+                val todayKeyForReadiness = activeDateKey
                 val todayReadiness = remember(
                     uiState.wellnessLogs,
                     uiState.workouts,
@@ -338,7 +365,15 @@ fun VeeryaApp(
                             onToggleTask = viewModel::toggleTask,
                             onAddTodoTask = viewModel::addTodoTask,
                             onToggleTodoTask = viewModel::toggleTodoTask,
-                            onDeleteTodoTask = viewModel::deleteTodoTask,
+                            onDeleteTodoTask = { id ->
+                                val removed = uiState.todoTasks.firstOrNull { it.id == id }
+                                viewModel.deleteTodoTask(id)
+                                if (removed != null) {
+                                    showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
+                                        viewModel.restoreTodoTask(removed)
+                                    }
+                                }
+                            },
                             onToggleTodoReminders = viewModel::setTodoRemindersEnabled,
                             onToggleTheme = viewModel::toggleTheme,
                             onOpenTutorial = viewModel::openTutorial,
@@ -363,6 +398,7 @@ fun VeeryaApp(
                             .fillMaxWidth()
                             .verticalScroll(scrollState)
                             .statusBarsPadding()
+                            .imePadding()
                             .padding(horizontal = 16.dp)
                             .padding(top = 12.dp, bottom = 120.dp)
                             .navigationBarsPadding()
@@ -376,7 +412,8 @@ fun VeeryaApp(
                                 onReplayTutorial = viewModel::openTutorial,
                                 onReplayBrandReveal = onReplayBrandReveal,
                                 onSignOut = onSignOut,
-                                onOpenPaywall = viewModel::openPaywall
+                                onOpenPaywall = viewModel::openPaywall,
+                                onUpdateBodyWeightKg = viewModel::updateBodyWeightKg
                             )
                         } else {
                             when (uiState.activePage) {
@@ -384,7 +421,15 @@ fun VeeryaApp(
                                 ModuleName.Charya -> CharyaScreen(
                                     habits = uiState.habits,
                                     onAddHabit = viewModel::addHabit,
-                                    onDeleteHabit = viewModel::deleteHabit,
+                                    onDeleteHabit = { id ->
+                                        val removed = uiState.habits.firstOrNull { it.id == id }
+                                        viewModel.deleteHabit(id)
+                                        if (removed != null) {
+                                            showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
+                                                viewModel.restoreHabit(removed)
+                                            }
+                                        }
+                                    },
                                     onToggleHabit = viewModel::toggleHabit
                                 )
                                 ModuleName.Train -> TrainScreen(
@@ -393,8 +438,11 @@ fun VeeryaApp(
                                     isGeneratingSplitPlan = uiState.isGeneratingSplitPlan,
                                     aiWorkoutState = uiState.aiWorkoutState,
                                     weightUnit = uiState.customization.weightUnit,
+                                    bodyWeightKg = uiState.customization.bodyWeightKg,
+                                    todayCaloriesBurned = uiState.todayCaloriesBurned,
                                     dailyReadiness = todayReadiness,
                                     onOpenWellness = { selectTab(LumaDockTab.Wellness) },
+                                    onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
                                     onCompleteOnboarding = viewModel::completeTrainingOnboarding,
                                     onSwitchDiscipline = viewModel::switchTrainingDiscipline,
                                     onUpdateVariationsPerSession = viewModel::updateVariationsPerSession,
@@ -402,8 +450,22 @@ fun VeeryaApp(
                                     onSwapSplitExercise = viewModel::swapSplitExercise,
                                     onGenerateWorkout = viewModel::generateAiWorkout,
                                     onLogGeneratedExercises = viewModel::logGeneratedExercises,
-                                    onAddWorkout = viewModel::addWorkout,
-                                    onDeleteWorkout = viewModel::deleteWorkout,
+                                    onAddWorkout = { ex, s, r, w, d, h, c ->
+                                        viewModel.addWorkout(ex, s, r, w, d, h, c)
+                                    },
+                                    onLogCustomWorkoutActivity = viewModel::logCustomWorkoutActivity,
+                                    onFinishWorkoutSession = { title ->
+                                        viewModel.finishWorkoutSession(sessionTitle = title, advanceSplitDay = false)
+                                    },
+                                    onDeleteWorkout = { id ->
+                                        val removed = uiState.workouts.firstOrNull { it.id == id }
+                                        viewModel.deleteWorkout(id)
+                                        if (removed != null) {
+                                            showUndoDeleteSnackbar("Removed \"${removed.exercise.take(28)}\"") {
+                                                viewModel.restoreWorkout(removed)
+                                            }
+                                        }
+                                    },
                                     customExercises = uiState.customExercises,
                                     onAddCustomExercise = viewModel::addCustomExercise,
                                     onDeleteCustomExercise = viewModel::deleteCustomExercise,
@@ -419,8 +481,20 @@ fun VeeryaApp(
                                     onCalculateFoodAi = viewModel::calculateFoodNutritionWithAi,
                                     onClearAiFoodState = viewModel::clearAiFoodState,
                                     onAddFood = viewModel::addFood,
-                                    onDeleteFood = viewModel::deleteFood,
+                                    onDeleteFood = { id ->
+                                        val removed = uiState.foodLogs.firstOrNull { it.id == id }
+                                        viewModel.deleteFood(id)
+                                        if (removed != null) {
+                                            showUndoDeleteSnackbar("Removed \"${removed.name.take(28)}\"") {
+                                                viewModel.restoreFood(removed)
+                                            }
+                                        }
+                                    },
                                     onUpdateGoal = viewModel::updateNutritionGoal,
+                                    todayCaloriesBurned = uiState.todayCaloriesBurned,
+                                    bodyWeightKg = uiState.customization.bodyWeightKg,
+                                    weightUnit = uiState.customization.weightUnit,
+                                    onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
                                     isPro = uiState.isProEffective,
                                     remainingSmartUsesToday = uiState.remainingSmartUsesToday,
                                     dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
@@ -455,7 +529,15 @@ fun VeeryaApp(
                                     goals = uiState.goals,
                                     onAddGoal = viewModel::addGoal,
                                     onUpdateGoal = viewModel::updateGoal,
-                                    onDeleteGoal = viewModel::deleteGoal,
+                                    onDeleteGoal = { id ->
+                                        val removed = uiState.goals.firstOrNull { it.id == id }
+                                        viewModel.deleteGoal(id)
+                                        if (removed != null) {
+                                            showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
+                                                viewModel.restoreGoal(removed)
+                                            }
+                                        }
+                                    },
                                     backLabel = lastOriginLabel,
                                     onBack = navigateBackFromSubModule
                                 )
@@ -533,7 +615,20 @@ fun VeeryaApp(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 90.dp, start = 16.dp, end = 16.dp)
-        )
+        ) { snackbarData ->
+            val vc = VeeryaTheme.colors
+            Snackbar(
+                snackbarData = snackbarData,
+                shape = RoundedCornerShape(16.dp),
+                containerColor = if (vc.isDark) Color.Black else vc.surfaceElevated,
+                contentColor = if (vc.isDark) Color.White else vc.foreground,
+                actionColor = readableAccentText(CrimsonAccent, vc.isDark),
+                modifier = Modifier.border(
+                    BorderStroke(1.dp, if (vc.isDark) Color.White.copy(alpha = 0.24f) else vc.border),
+                    RoundedCornerShape(16.dp)
+                )
+            )
+        }
 
         LumaFloatingPillDock(
             activeTab = activeTab,
@@ -557,6 +652,7 @@ fun VeeryaApp(
                 isActivatingTrial = uiState.isActivatingTrial,
                 trialErrorMessage = uiState.trialErrorMessage,
                 awaitingTrialPaymentVerification = uiState.awaitingTrialPaymentVerification,
+                isGuestUser = uiState.isLocalGuest || uiState.isAnonymousUser,
                 onDismissTrialError = viewModel::clearTrialError,
                 onStartRazorpayTrialCheckout = viewModel::startRazorpayTrialCheckout,
                 onActivateFreeTrial = viewModel::activateSevenDayTrial,
@@ -615,6 +711,15 @@ fun VeeryaApp(
             isJoining = uiState.isJoiningAacharyaWaitlist,
             onJoinWaitlist = viewModel::joinAacharyaWaitlist,
             onDismiss = { showAacharyaSheet = false }
+        )
+    }
+
+    val workoutSummary = uiState.activeWorkoutSessionSummary
+    if (workoutSummary != null) {
+        PostWorkoutSummaryModal(
+            summary = workoutSummary,
+            weightUnit = uiState.customization.weightUnit,
+            onDismiss = viewModel::dismissWorkoutSessionSummary
         )
     }
 }

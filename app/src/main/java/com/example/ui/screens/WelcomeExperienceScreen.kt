@@ -41,7 +41,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -80,7 +79,10 @@ import com.example.ui.components.AmbientBackground
 import com.example.ui.components.LinearAccentProgress
 import com.example.ui.components.LumaArcGauge
 import com.example.ui.components.LumaSegmentedProgressBar
+import com.example.ui.components.TactileTickBadge
 import com.example.ui.components.VeeryaFullScreen3DStage
+import com.example.ui.components.rememberTactileTickMotion
+import com.example.ui.components.triggerTactileTickHaptic
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.ClaudeSerifFontFamily
 import com.example.ui.theme.CrimsonAccent
@@ -700,7 +702,6 @@ private fun WelcomeInteractiveSystemPage(
                                 habitStates = habitStates,
                                 onToggleHabit = { index ->
                                     habitStates[index] = !habitStates[index]
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             )
 
@@ -806,6 +807,8 @@ private fun CharyaInteractivePreview(
     onToggleHabit: (Int) -> Unit
 ) {
     val vc = VeeryaTheme.colors
+    val veeryaHaptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
     val habits = remember {
         listOf(
             "05:30 Cold Exposure" to "NERVOUS SYSTEM RESET",
@@ -856,10 +859,19 @@ private fun CharyaInteractivePreview(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             habits.forEachIndexed { idx, (title, tag) ->
                 val done = habitStates.getOrElse(idx) { false }
+                val tickMotion = rememberTactileTickMotion(
+                    checked = done,
+                    dimmedAlpha = 0.64f,
+                    label = "welcome_habit_$idx"
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
+                        .graphicsLayer {
+                            scaleX = tickMotion.rowScale
+                            scaleY = tickMotion.rowScale
+                        }
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (done) Color(0xFF15090B) else Color(0xFF0E0E12))
                         .border(
@@ -867,12 +879,25 @@ private fun CharyaInteractivePreview(
                             RoundedCornerShape(12.dp)
                         )
                         .testTag("welcome_preview_habit_$idx")
-                        .clickable { onToggleHabit(idx) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .clickable {
+                            val nowChecked = !done
+                            triggerTactileTickHaptic(
+                                haptics = veeryaHaptics,
+                                platformHaptics = platformHaptics,
+                                nowChecked = nowChecked,
+                                isMilestone = nowChecked && (completedCount + 1) >= habits.size
+                            )
+                            onToggleHabit(idx)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer { alpha = tickMotion.contentAlpha }
+                    ) {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
@@ -887,26 +912,21 @@ private fun CharyaInteractivePreview(
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (done) CrimsonAccent else Color.Transparent)
-                            .border(
-                                BorderStroke(1.5.dp, if (done) CrimsonAccent else Color(0x40FFFFFF)),
-                                RoundedCornerShape(7.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (done) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = "Completed",
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    TactileTickBadge(
+                        checked = done,
+                        motion = tickMotion,
+                        checkedContainerColor = CrimsonAccent,
+                        uncheckedContainerColor = Color.Transparent,
+                        checkedBorderColor = CrimsonAccent,
+                        uncheckedBorderColor = Color(0x40FFFFFF),
+                        checkedIconTint = Color.White,
+                        badgeSize = 26.dp,
+                        haloContainerSize = 36.dp,
+                        iconSize = 16.dp,
+                        borderWidth = 1.5.dp,
+                        shape = RoundedCornerShape(7.dp),
+                        contentDescription = if (done) "Completed" else "Complete $title"
+                    )
                 }
             }
         }

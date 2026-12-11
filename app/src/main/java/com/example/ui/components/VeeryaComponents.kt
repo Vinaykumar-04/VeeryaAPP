@@ -384,7 +384,7 @@ fun LumaBentoCard(
             Brush.linearGradient(
                 colors = listOf(
                     vc.glassTop,
-                    Color(0xFF0A0B11).copy(alpha = (vc.glassBottom.alpha + 0.04f).coerceAtMost(0.32f)),
+                    PureOledBlack.copy(alpha = (vc.glassBottom.alpha + 0.04f).coerceAtMost(0.45f)),
                     vc.glassBottom
                 ),
                 start = Offset(0f, 0f),
@@ -1614,11 +1614,13 @@ fun PillBadge(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null
 ) {
+    val vc = VeeryaTheme.colors
+    val readableText = com.example.ui.theme.readableAccentText(accentColor, vc.isDark)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
         color = accentColor.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.34f)),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
@@ -1631,18 +1633,65 @@ fun PillBadge(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = readableText,
                     modifier = Modifier.size(13.dp)
                 )
             }
             Text(
                 text = text.uppercase(),
                 style = MaterialTheme.typography.labelMedium,
-                color = accentColor
+                color = readableText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
+
+/**
+ * Sanitizes positive decimal inputs to allow at most one decimal point and bounded digits,
+ * preventing multi-decimal crash/fallback edge cases like "75.5.2" or "...".
+ */
+fun sanitizeDecimalInput(
+    raw: String,
+    maxWholeDigits: Int = 4,
+    maxFractionDigits: Int = 1
+): String {
+    val cleaned = StringBuilder()
+    var seenDot = false
+    var wholeCount = 0
+    var fracCount = 0
+    for (ch in raw) {
+        when {
+            ch.isDigit() -> {
+                if (!seenDot) {
+                    if (wholeCount < maxWholeDigits) {
+                        cleaned.append(ch)
+                        wholeCount++
+                    }
+                } else if (fracCount < maxFractionDigits) {
+                    cleaned.append(ch)
+                    fracCount++
+                }
+            }
+            ch == '.' && !seenDot && maxFractionDigits > 0 -> {
+                if (cleaned.isEmpty()) {
+                    cleaned.append('0')
+                    wholeCount = 1
+                }
+                cleaned.append('.')
+                seenDot = true
+            }
+        }
+    }
+    return cleaned.toString()
+}
+
+/**
+ * Sanitizes non-negative integer inputs to digits only with a safe upper digit cap.
+ */
+fun sanitizeIntInput(raw: String, maxDigits: Int = 5): String =
+    raw.filter { it.isDigit() }.take(maxDigits)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1658,11 +1707,11 @@ fun IosBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = if (vc.isDark) Color(0xFF0E0E11) else Color(0xFFFFFFFF),
+        containerColor = if (vc.isDark) PureOledBlack else Color(0xFFFFFFFF),
         contentColor = vc.foreground,
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        scrimColor = Color.Black.copy(alpha = 0.68f),
+        scrimColor = Color.Black.copy(alpha = 0.78f),
         dragHandle = {
             Box(
                 modifier = Modifier

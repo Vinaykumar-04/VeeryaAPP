@@ -347,7 +347,10 @@ class VeeryaAiService {
                 val canonicalName = if (matched.exactMatch) matched.variation.fullName else ex.name.trim()
                 ex.copy(
                     name = canonicalName.ifBlank { matched.variation.fullName },
-                    sets = ex.sets.coerceIn(1, 10),
+                    sets = ex.sets.coerceIn(
+                        com.example.data.WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                        com.example.data.WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                    ),
                     reps = ex.reps.coerceIn(1, 100),
                     suggestedWeightKg = ex.suggestedWeightKg.coerceAtLeast(0.0),
                     restSeconds = ex.restSeconds.coerceIn(15, 300),
@@ -411,7 +414,7 @@ class VeeryaAiService {
                 val canonicalSwap = if (swapMatched.exactMatch) swapMatched.variation.fullName else ex.swapOption.trim()
                 ex.copy(
                     name = canonicalName.ifBlank { matched.variation.fullName },
-                    sets = ex.sets.coerceIn(2, 6),
+                    sets = ex.sets.coerceIn(2, com.example.data.WorkoutConstraints.MAX_SETS_PER_EXERCISE),
                     reps = ex.reps.coerceIn(1, 35),
                     holdSeconds = ex.holdSeconds.coerceIn(0, 120),
                     restSeconds = ex.restSeconds.coerceIn(30, 240),

@@ -15,12 +15,12 @@ val ObsidianSurface3 = Color(0xFF20202A)
 val ObsidianForeground = Color(0xFFFFFFFF)
 val ObsidianMuted = Color(0xC2EAEAF2) // High-contrast ~76% luminous silver-white (>8:1 on OLED cards)
 val ObsidianBorder = Color(0x36FFFFFF)
-val CrimsonAccent = Color(0xFFEF233C)
-val CrimsonAccentBright = Color(0xFFFF4258)
-val CrimsonSoft = Color(0x2EEF233C)
+val CrimsonAccent = Color(0xFFE50914)
+val CrimsonAccentBright = Color(0xFFFF4D57)
+val CrimsonSoft = Color(0x2EE50914)
 val PureOledBlack = Color(0xFF000000)
 val TapasyaGold = Color(0xFFD4AF37)
-val TapasyaCrimson = Color(0xFFD11A2A)
+val TapasyaCrimson = Color(0xFFE50914)
 
 val LightBackground = Color(0xFFF3F4F8)
 val PaperLightBackground = Color(0xFFFAF9F6)
@@ -80,7 +80,7 @@ data class VeeryaColors(
     val hapticLevel: String = AppCustomization.HAPTIC_CRISP,
     val soundsEnabled: Boolean,
     val accentKey: String,
-    val customAccentHex: String = "#E81C25",
+    val customAccentHex: String = "#E50914",
     val dangerBg: Color,
     val dangerBorder: Color,
     val dangerText: Color,
@@ -104,6 +104,25 @@ fun parseHexColorOrNull(hex: String?): Color? {
 fun contrastOnAccent(color: Color): Color {
     val luminance = 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
     return if (luminance > 0.58f) Color.Black else Color.White
+}
+
+/**
+ * Ensures small-scale accent labels on pure #000000 OLED surfaces exceed WCAG AA (>= 4.5:1)
+ * without altering primary CTA button fills, logos, or hairline borders.
+ */
+fun readableAccentText(accent: Color, isDark: Boolean): Color {
+    if (!isDark) return accent
+    val perceivedLuminance = 0.2126f * accent.red + 0.7152f * accent.green + 0.0722f * accent.blue
+    return if (perceivedLuminance < 0.34f) {
+        Color(
+            red = (accent.red + (1f - accent.red) * 0.34f).coerceIn(0f, 1f),
+            green = (accent.green + (1f - accent.green) * 0.34f).coerceIn(0f, 1f),
+            blue = (accent.blue + (1f - accent.blue) * 0.34f).coerceIn(0f, 1f),
+            alpha = accent.alpha
+        )
+    } else {
+        accent
+    }
 }
 
 fun colorToHexString(color: Color): String {

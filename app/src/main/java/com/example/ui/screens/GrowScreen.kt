@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,10 +53,15 @@ import com.example.ui.components.LumaBentoCard
 import com.example.ui.components.MinimalEmptyStateCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.PrimaryAccentButton
+import androidx.compose.runtime.key
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StyledTextField
+import com.example.ui.components.rememberDebouncedAction
+import com.example.ui.components.rememberTactileTickMotion
+import com.example.ui.components.triggerTactileTickHaptic
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import kotlin.math.roundToInt
 
 @Composable
@@ -76,6 +88,7 @@ fun GrowScreen(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val platformHaptics = LocalHapticFeedback.current
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Personal Growth") }
     var showAddSheet by remember { mutableStateOf(false) }
@@ -147,7 +160,7 @@ fun GrowScreen(
                     Text(
                         text = "MASTERY PULSE",
                         style = MaterialTheme.typography.labelMedium,
-                        color = vc.accent
+                        color = readableAccentText(vc.accent, vc.isDark)
                     )
                     Text(
                         text = "$completedCount of ${goals.size} mastered",
@@ -197,10 +210,24 @@ fun GrowScreen(
             } else {
                 LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
                     goals.forEachIndexed { index, goal ->
+                        key(goal.id) {
                         val badgeColor = goalCategoryColor(goal.category)
+                        val tickMotion = rememberTactileTickMotion(
+                            checked = goal.completed,
+                            dimmedAlpha = 0.72f,
+                            label = "grow_goal_${goal.id}"
+                        )
+                        val debouncedDeleteGoal = rememberDebouncedAction(350L) {
+                            haptics.warning()
+                            onDeleteGoal(goal.id)
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = tickMotion.rowScale
+                                    scaleY = tickMotion.rowScale
+                                }
                                 .testTag("goal_card_${goal.id}")
                                 .padding(horizontal = 18.dp, vertical = 16.dp)
                         ) {
@@ -215,7 +242,11 @@ fun GrowScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         PillBadge(text = goal.category, accentColor = badgeColor)
-                                        if (goal.completed) {
+                                        AnimatedVisibility(
+                                            visible = goal.completed,
+                                            enter = fadeIn() + scaleIn(initialScale = 0.75f),
+                                            exit = fadeOut() + scaleOut(targetScale = 0.75f)
+                                        ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -239,15 +270,13 @@ fun GrowScreen(
                                     Text(
                                         text = goal.title,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = vc.foreground
+                                        color = vc.foreground,
+                                        modifier = Modifier.graphicsLayer { alpha = tickMotion.contentAlpha }
                                     )
                                 }
 
                                 IconButton(
-                                    onClick = {
-                                        haptics.warning()
-                                        onDeleteGoal(goal.id)
-                                    },
+                                    onClick = debouncedDeleteGoal,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("delete_goal_${goal.id}")
@@ -288,13 +317,19 @@ fun GrowScreen(
                                     goal.progress < 75 -> Triple(75, "Advance to 75%", false)
                                     else -> Triple(100, "Mark Complete (100%)", true)
                                 }
+                                val debouncedAdvance = rememberDebouncedAction(350L) {
+                                    triggerTactileTickHaptic(
+                                        haptics = haptics,
+                                        platformHaptics = platformHaptics,
+                                        nowChecked = true,
+                                        isMilestone = isFinal
+                                    )
+                                    onUpdateGoal(goal.id, nextStep)
+                                }
                                 if (isFinal) {
                                     PrimaryAccentButton(
                                         text = stepLabel,
-                                        onClick = {
-                                            haptics.milestone()
-                                            onUpdateGoal(goal.id, nextStep)
-                                        },
+                                        onClick = debouncedAdvance,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("advance_goal_${goal.id}")
@@ -302,10 +337,7 @@ fun GrowScreen(
                                 } else {
                                     IosSecondaryButton(
                                         text = stepLabel,
-                                        onClick = {
-                                            haptics.select()
-                                            onUpdateGoal(goal.id, nextStep)
-                                        },
+                                        onClick = debouncedAdvance,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("advance_goal_${goal.id}")
@@ -315,6 +347,7 @@ fun GrowScreen(
                         }
                         if (index < goals.lastIndex) {
                             IosHairlineDivider(insetStart = 18.dp)
+                        }
                         }
                     }
                 }
@@ -330,7 +363,7 @@ fun GrowScreen(
         ) {
             StyledTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = { if (it.length <= 80) title = it },
                 label = "Goal Title",
                 placeholder = "e.g. Learn Jetpack Compose, Read Atomic Habits",
                 modifier = Modifier.testTag("grow_title_input")
@@ -362,16 +395,18 @@ fun GrowScreen(
             }
 
             Spacer(modifier = Modifier.height(22.dp))
+            val debouncedSaveGoal = rememberDebouncedAction(350L) {
+                if (title.trim().isEmpty()) return@rememberDebouncedAction
+                haptics.success()
+                onAddGoal(title.trim(), category)
+                title = ""
+                category = "Personal Growth"
+                showAddSheet = false
+            }
             PrimaryAccentButton(
                 text = "Create Learning Goal",
                 enabled = title.trim().isNotEmpty(),
-                onClick = {
-                    haptics.success()
-                    onAddGoal(title.trim(), category)
-                    title = ""
-                    category = "Personal Growth"
-                    showAddSheet = false
-                },
+                onClick = debouncedSaveGoal,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("grow_save_button")

@@ -427,9 +427,9 @@ fun ExerciseLibraryTabContent(
                 )
             }
         }
-        val customItems = customExercises.map { item ->
+        val customItems = customExercises.mapNotNull { item ->
             val guide = ExerciseAnimationSpecs.customToGuide(item)
-            val variation = guide.variations.first()
+            val variation = guide.variations.firstOrNull() ?: return@mapNotNull null
             val discTag = when (item.discipline) {
                 TrainingDiscipline.STRENGTH -> "Strength"
                 TrainingDiscipline.CALISTHENICS -> "Calisthenics"
@@ -925,14 +925,25 @@ private fun AddCustomExerciseSheet(
         ) {
             StyledTextField(
                 value = setsText,
-                onValueChange = { setsText = it.filter { ch -> ch.isDigit() } },
-                label = "Default Sets",
+                onValueChange = { raw ->
+                    val cleaned = raw.filter { ch -> ch.isDigit() }.take(1)
+                    val parsed = cleaned.toIntOrNull()
+                    setsText = when {
+                        cleaned.isEmpty() -> ""
+                        parsed == null -> setsText
+                        else -> parsed.coerceIn(
+                            com.example.data.WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                            com.example.data.WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                        ).toString()
+                    }
+                },
+                label = "Default Sets (max 5)",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f)
             )
             StyledTextField(
                 value = repsText,
-                onValueChange = { repsText = it.filter { ch -> ch.isDigit() } },
+                onValueChange = { repsText = it.filter { ch -> ch.isDigit() }.take(3) },
                 label = "Default Reps",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f)
@@ -968,7 +979,11 @@ private fun AddCustomExerciseSheet(
                         discipline = discipline,
                         primaryMuscle = primaryMuscle,
                         equipmentType = equipment,
-                        defaultSets = (setsText.toIntOrNull() ?: 3).coerceIn(1, 12),
+                        defaultSets = (setsText.toIntOrNull() ?: com.example.data.WorkoutConstraints.DEFAULT_RECOMMENDED_SETS)
+                            .coerceIn(
+                                com.example.data.WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                                com.example.data.WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                            ),
                         defaultReps = (repsText.toIntOrNull() ?: 10).coerceIn(1, 100),
                         cues = listOfNotNull(cueText.trim().takeIf { it.isNotBlank() }),
                         mistakeToAvoid = avoidText.trim()

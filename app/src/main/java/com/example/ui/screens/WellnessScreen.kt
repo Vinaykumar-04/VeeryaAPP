@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import com.example.data.AppConstants
 import com.example.data.AppCustomization
-import com.example.data.DateUtils
 import com.example.data.TrainingIntelligence
 import com.example.data.WellnessLog
 import com.example.data.WorkoutLog
@@ -89,6 +89,10 @@ import com.example.ui.components.StyledTextField
 import com.example.ui.components.VagalPulseCheckCard
 import com.example.ui.components.VitalsOverviewCard
 import com.example.ui.components.VitalsSevenDaySparklineCard
+import com.example.ui.components.rememberActiveDateKey
+import com.example.ui.components.rememberDebouncedAction
+import com.example.ui.components.sanitizeBoundedDigits
+import com.example.ui.components.sanitizeSingleDecimalInput
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
 import kotlinx.coroutines.delay
@@ -128,7 +132,7 @@ fun WellnessScreen(
     val haptics = LocalVeeryaHaptics.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val today = remember { DateUtils.localDateKey() }
+    val today = rememberActiveDateKey()
     val existingToday = logs.firstOrNull { it.date == today }
 
     val readiness = remember(
@@ -161,18 +165,21 @@ fun WellnessScreen(
 
     // Hydration state
     val currentWaterLiters = existingToday?.effectiveWaterLiters ?: 0.0
-    val currentWaterTarget = existingToday?.effectiveWaterTargetLiters ?: 3.0
+    val currentWaterTarget = existingToday?.effectiveWaterTargetLiters
+        ?: customization.dailyWaterTargetLiters.coerceIn(0.5, 10.0)
     var selectedPourMl by remember(customization.defaultWaterPourMl) {
         mutableIntStateOf(customization.defaultWaterPourMl)
     }
     var showCustomPourInput by remember { mutableStateOf(false) }
     var customPourMlText by remember { mutableStateOf("350") }
+    var customPourError by remember { mutableStateOf<String?>(null) }
     var showCustomGoalInput by remember { mutableStateOf(false) }
     var customGoalText by remember(currentWaterTarget) {
         mutableStateOf(String.format(Locale.US, "%.1f", currentWaterTarget))
     }
+    var customGoalError by remember { mutableStateOf<String?>(null) }
     var pourPulseKey by remember { mutableIntStateOf(0) }
-    var lastPourDeltaLiters by remember { mutableDoubleStateOf(0.0) }
+    val pourUndoStack = remember(today) { mutableStateListOf<Double>() }
 
     // Sleep & Watch Vitals state
     var sleepHours by remember(existingToday?.sleepHours) { mutableDoubleStateOf(existingToday?.sleepHours ?: 7.5) }
@@ -392,15 +399,16 @@ fun WellnessScreen(
         }
     }
 
+    val parsedCustomPourMl = customPourMlText.toIntOrNull()
     val effectivePourMl = if (showCustomPourInput) {
-        (customPourMlText.toIntOrNull() ?: 250).coerceIn(50, 2000)
+        parsedCustomPourMl ?: 0
     } else {
         selectedPourMl
     }
-    val pourLabel = if (effectivePourMl >= 1000) {
-        String.format(Locale.US, "%.2f L", effectivePourMl / 1000.0)
-    } else {
-        "$effectivePourMl ml"
+    val pourLabel = when {
+        showCustomPourInput && (parsedCustomPourMl == null || parsedCustomPourMl !in 50..2000) -> "Custom ml"
+        effectivePourMl >= 1000 -> String.format(Locale.US, "%.2f L", effectivePourMl / 1000.0)
+        else -> "$effectivePourMl ml"
     }
 
     val sleepDisplay = if (sleepHours % 1.0 == 0.0) sleepHours.toInt().toString() else String.format(Locale.US, "%.1f", sleepHours)
@@ -596,20 +604,42 @@ fun WellnessScreen(
                     ) {
                         StyledTextField(
                             value = customGoalText,
-                            onValueChange = { customGoalText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = "Target Litres (e.g. 3.5)",
+                            onValueChange = {
+                                customGoalText = sanitizeSingleDecimalInput(it, maxWholeDigits = 2, maxFractionDigits = 2)
+                                customGoalError = null
+                            },
+                            label = "Target Litres (0.5 – 10.0)",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("water_custom_goal_input")
                         )
                         IosSecondaryButton(
                             text = "Set",
-                            onClick = {
-                                val parsed = customGoalText.toDoubleOrNull()?.coerceIn(1.0, 10.0) ?: 3.0
+                            onClick = rememberDebouncedAction(350L) {
+                                val parsed = customGoalText.toDoubleOrNull()
+                                if (parsed == null || parsed !in 0.5..10.0) {
+                                    customGoalError = "Enter a daily target between 0.5 and 10.0 L."
+                                    haptics.warning()
+                                    return@rememberDebouncedAction
+                                }
+                                customGoalError = null
                                 haptics.success()
                                 onUpdateWaterTarget(parsed)
                                 showCustomGoalInput = false
                             },
-                            modifier = Modifier.heightIn(min = 52.dp)
+                            modifier = Modifier
+                                .heightIn(min = 52.dp)
+                                .testTag("water_custom_goal_set_button")
+                        )
+                    }
+                    customGoalError?.let { err ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.dangerText,
+                            modifier = Modifier.testTag("water_custom_goal_error")
                         )
                     }
                 }
@@ -633,6 +663,7 @@ fun WellnessScreen(
                         onClick = {
                             haptics.select()
                             showCustomPourInput = false
+                            customPourError = null
                             selectedPourMl = 250
                         },
                         modifier = Modifier
@@ -645,6 +676,7 @@ fun WellnessScreen(
                         onClick = {
                             haptics.select()
                             showCustomPourInput = false
+                            customPourError = null
                             selectedPourMl = 500
                         },
                         modifier = Modifier
@@ -668,17 +700,66 @@ fun WellnessScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     StyledTextField(
                         value = customPourMlText,
-                        onValueChange = { customPourMlText = it.filter { ch -> ch.isDigit() }.take(4) },
-                        label = "Custom Pour (ml)",
+                        onValueChange = {
+                            customPourMlText = sanitizeBoundedDigits(it, maxDigits = 4)
+                            customPourError = null
+                        },
+                        label = "Custom Pour (50 – 2000 ml)",
                         placeholder = "e.g., 350 or 750",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("water_custom_pour_input")
                     )
+                    customPourError?.let { err ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.dangerText,
+                            modifier = Modifier.testTag("water_custom_pour_error")
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+
+                val debouncedWaterPour = rememberDebouncedAction(350L) {
+                    if (showCustomPourInput) {
+                        val customVal = customPourMlText.toIntOrNull()
+                        if (customVal == null || customVal !in 50..2000) {
+                            customPourError = "Enter a pour amount between 50 and 2000 ml."
+                            haptics.warning()
+                            return@rememberDebouncedAction
+                        }
+                        customPourError = null
+                    }
+                    val delta = effectivePourMl / 1000.0
+                    val beforeGoal = currentWaterLiters < currentWaterTarget
+                    val hitsGoal = beforeGoal && (currentWaterLiters + delta) >= currentWaterTarget
+                    if (hitsGoal) {
+                        haptics.milestone()
+                    } else {
+                        haptics.success()
+                    }
+                    pourUndoStack.add(delta)
+                    if (pourUndoStack.size > 40) {
+                        pourUndoStack.removeAt(0)
+                    }
+                    pourPulseKey += 1
+                    onLogWaterPour(delta, currentWaterTarget)
+                }
+
+                val debouncedUndoWater = rememberDebouncedAction(300L) {
+                    if (currentWaterLiters <= 0.0) return@rememberDebouncedAction
+                    haptics.tap()
+                    val undoDelta = if (pourUndoStack.isNotEmpty()) {
+                        pourUndoStack.removeAt(pourUndoStack.lastIndex)
+                    } else {
+                        0.25.coerceAtMost(currentWaterLiters)
+                    }
+                    onLogWaterPour(-undoDelta, currentWaterTarget)
+                }
 
                 // Smooth animated water pour CTA + quick undo
                 Row(
@@ -688,19 +769,7 @@ fun WellnessScreen(
                 ) {
                     AnimatedWaterPourButton(
                         pourLabel = pourLabel,
-                        onPour = {
-                            val delta = effectivePourMl / 1000.0
-                            val beforeGoal = currentWaterLiters < currentWaterTarget
-                            val hitsGoal = beforeGoal && (currentWaterLiters + delta) >= currentWaterTarget
-                            if (hitsGoal) {
-                                haptics.milestone()
-                            } else {
-                                haptics.success()
-                            }
-                            lastPourDeltaLiters = delta
-                            pourPulseKey += 1
-                            onLogWaterPour(delta, currentWaterTarget)
-                        },
+                        onPour = debouncedWaterPour,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -711,11 +780,7 @@ fun WellnessScreen(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(vc.surfaceField)
                                 .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(18.dp))
-                                .clickable {
-                                    haptics.tap()
-                                    val undoDelta = if (lastPourDeltaLiters > 0.0) lastPourDeltaLiters else 0.25
-                                    onLogWaterPour(-undoDelta, currentWaterTarget)
-                                }
+                                .clickable(onClick = debouncedUndoWater)
                                 .testTag("wellness_undo_water_button")
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center
@@ -775,7 +840,9 @@ fun WellnessScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 LinearAccentProgress(
-                    progressFraction = (sleepHours / 8.0).toFloat(),
+                    progressFraction = (sleepHours / customization.sleepTargetHours.coerceAtLeast(1.0))
+                        .toFloat()
+                        .coerceIn(0f, 1f),
                     color = vc.indigo,
                     height = 7.dp
                 )
@@ -924,7 +991,7 @@ fun WellnessScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 StyledTextField(
                     value = notes,
-                    onValueChange = { notes = it },
+                    onValueChange = { notes = it.take(300) },
                     label = "Daily Reflection",
                     placeholder = "Energy level, recovery, gratitude...",
                     singleLine = false,
@@ -934,23 +1001,25 @@ fun WellnessScreen(
                         .testTag("wellness_notes_input")
                 )
 
+                val debouncedSaveCheckIn = rememberDebouncedAction(350L) {
+                    haptics.success()
+                    onSaveLog(
+                        sleepHours,
+                        currentWaterLiters,
+                        currentWaterTarget,
+                        mood,
+                        notes.trim(),
+                        bedtimeMinutes,
+                        wakeMinutes,
+                        sleepSource
+                    )
+                    savedFeedback = true
+                }
+
                 Spacer(modifier = Modifier.height(14.dp))
                 PrimaryAccentButton(
                     text = if (savedFeedback) "Check-In Saved ✓" else "Save Check-In",
-                    onClick = {
-                        haptics.success()
-                        onSaveLog(
-                            sleepHours,
-                            currentWaterLiters,
-                            currentWaterTarget,
-                            mood,
-                            notes,
-                            bedtimeMinutes,
-                            wakeMinutes,
-                            sleepSource
-                        )
-                        savedFeedback = true
-                    },
+                    onClick = debouncedSaveCheckIn,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("wellness_save_button")
@@ -972,13 +1041,14 @@ fun WellnessScreen(
                     title = "No Check-Ins Yet",
                     subtitle = "Save your sleep, hydration, and daily reflection to start your trend.",
                     actionLabel = "Save Today's Check-In",
-                    onAction = {
+                    onAction = rememberDebouncedAction(350L) {
+                        haptics.success()
                         onSaveLog(
                             sleepHours,
                             currentWaterLiters,
                             currentWaterTarget,
                             mood,
-                            notes,
+                            notes.trim(),
                             bedtimeMinutes,
                             wakeMinutes,
                             sleepSource

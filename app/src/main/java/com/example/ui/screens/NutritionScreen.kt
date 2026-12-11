@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.TrackChanges
@@ -45,12 +46,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,8 +89,11 @@ import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.SmartQuotaChip
 import com.example.ui.components.StyledTextField
+import com.example.ui.components.sanitizeDecimalInput
+import com.example.ui.components.sanitizeIntInput
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
+import com.example.ui.theme.readableAccentText
 import com.example.viewmodel.AiFoodState
 import java.text.NumberFormat
 import java.util.Locale
@@ -113,6 +124,10 @@ fun NutritionScreen(
     onAddFood: (name: String, calories: Int, protein: Int, carbs: Int, fats: Int, mealType: String) -> Unit,
     onDeleteFood: (String) -> Unit,
     onUpdateGoal: (NutritionGoal) -> Unit,
+    todayCaloriesBurned: Int = 0,
+    bodyWeightKg: Double = com.example.data.WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG,
+    weightUnit: String = "kg",
+    onUpdateBodyWeightKg: (Double) -> Unit = {},
     isPro: Boolean = false,
     remainingSmartUsesToday: Int = 3,
     dailySmartAllowanceToday: Int = 3,
@@ -120,7 +135,19 @@ fun NutritionScreen(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
-    val today = remember { DateUtils.localDateKey() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var dayEpoch by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                dayEpoch++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var lastAddFoodAtMs by remember { mutableLongStateOf(0L) }
+    val today = remember(dayEpoch) { DateUtils.localDateKey() }
     val todaysLogs = remember(foodLogs, today) { foodLogs.filter { it.date == today } }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
@@ -269,6 +296,82 @@ fun NutritionScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Active Burn & Net Calorie Balance strip (tracked separately from food target)
+                val netCalories = (totalCalories - todayCaloriesBurned).coerceAtLeast(0)
+                val burnReadable = readableAccentText(vc.accent, vc.isDark)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(vc.surfaceField)
+                        .border(
+                            BorderStroke(
+                                1.dp,
+                                if (todayCaloriesBurned > 0) vc.accent.copy(alpha = 0.45f) else vc.border
+                            ),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("fuel_active_burn_strip"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = "EATEN",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vc.muted
+                        )
+                        Text(
+                            text = "${numberFmt.format(totalCalories)} kcal",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = vc.foreground,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocalFireDepartment,
+                            contentDescription = "Active burn",
+                            tint = if (todayCaloriesBurned > 0) vc.accent else vc.muted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "ACTIVE BURN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = vc.muted
+                            )
+                            Text(
+                                text = if (todayCaloriesBurned > 0) "-${numberFmt.format(todayCaloriesBurned)} kcal" else "0 kcal",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (todayCaloriesBurned > 0) burnReadable else vc.muted,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.testTag("fuel_active_burn_value")
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "NET BALANCE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vc.muted
+                        )
+                        Text(
+                            text = "${numberFmt.format(netCalories)} kcal",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = vc.foreground,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("fuel_net_balance_value")
+                        )
+                    }
+                }
             }
         } else {
             LumaBentoCard(
@@ -304,6 +407,40 @@ fun NutritionScreen(
                     onClick = { showPlanSheet = true },
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+            if (todayCaloriesBurned > 0) {
+                LumaBentoCard(
+                    accentHighlight = false,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("fuel_active_burn_no_plan_strip"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ACTIVE WORKOUT BURN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = vc.muted
+                            )
+                            Text(
+                                text = "-${numberFmt.format(todayCaloriesBurned)} kcal burned today",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = readableAccentText(vc.accent, vc.isDark),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "Net ${numberFmt.format(totalCalories - todayCaloriesBurned)} kcal",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = vc.foreground,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
 
@@ -362,11 +499,12 @@ fun NutritionScreen(
                                 if (selected) vc.accent else vc.border
                             ),
                             modifier = Modifier
-                                .heightIn(min = 38.dp)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 44.dp)
                                 .testTag("nutrition_meal_${meal.lowercase().replace(" ", "_")}")
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -374,13 +512,15 @@ fun NutritionScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (selected) vc.onAccent else vc.foreground,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
 
                     // Customizable extra meal chip
+                    val readableCustomAccent = readableAccentText(vc.accent, vc.isDark)
                     Surface(
                         onClick = {
                             haptics.tap()
@@ -388,26 +528,27 @@ fun NutritionScreen(
                         },
                         shape = RoundedCornerShape(999.dp),
                         color = vc.accentSoft,
-                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.4f)),
+                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .heightIn(min = 38.dp)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 44.dp)
                             .testTag("nutrition_add_custom_meal_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = "Add custom meal",
-                                tint = vc.accent,
+                                tint = readableCustomAccent,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "Custom",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = vc.accent,
+                                color = readableCustomAccent,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
@@ -418,7 +559,7 @@ fun NutritionScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 StyledTextField(
                     value = foodName,
-                    onValueChange = { foodName = it },
+                    onValueChange = { foodName = it.take(60) },
                     label = "Meal",
                     placeholder = "e.g. 2 boiled eggs, grilled chicken, rice",
                     modifier = Modifier.testTag("nutrition_food_name_input")
@@ -492,7 +633,9 @@ fun NutritionScreen(
                             }
                             IconButton(
                                 onClick = onClearAiFoodState,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
@@ -540,7 +683,7 @@ fun NutritionScreen(
                 ) {
                     StyledTextField(
                         value = caloriesText,
-                        onValueChange = { caloriesText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { caloriesText = sanitizeIntInput(it, maxDigits = 5) },
                         label = "Calories",
                         placeholder = "250",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -550,7 +693,7 @@ fun NutritionScreen(
                     )
                     StyledTextField(
                         value = proteinText,
-                        onValueChange = { proteinText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { proteinText = sanitizeIntInput(it, maxDigits = 4) },
                         label = "Protein (g)",
                         placeholder = "30",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -564,7 +707,7 @@ fun NutritionScreen(
                 ) {
                     StyledTextField(
                         value = carbsText,
-                        onValueChange = { carbsText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { carbsText = sanitizeIntInput(it, maxDigits = 4) },
                         label = "Carbs (g)",
                         placeholder = "25",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -572,7 +715,7 @@ fun NutritionScreen(
                     )
                     StyledTextField(
                         value = fatsText,
-                        onValueChange = { fatsText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { fatsText = sanitizeIntInput(it, maxDigits = 4) },
                         label = "Fats (g)",
                         placeholder = "10",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -580,20 +723,52 @@ fun NutritionScreen(
                     )
                 }
 
+                val parsedCalories = caloriesText.toIntOrNull()
+                val parsedProtein = if (proteinText.isBlank()) 0 else proteinText.toIntOrNull()
+                val parsedCarbs = if (carbsText.isBlank()) 0 else carbsText.toIntOrNull()
+                val parsedFats = if (fatsText.isBlank()) 0 else fatsText.toIntOrNull()
+                val mealValidationError = when {
+                    caloriesText.isNotBlank() && (parsedCalories == null || parsedCalories !in 0..5000) ->
+                        "Enter calories between 0 and 5,000 kcal per meal."
+                    proteinText.isNotBlank() && (parsedProtein == null || parsedProtein !in 0..300) ->
+                        "Enter realistic protein between 0 and 300g per meal."
+                    carbsText.isNotBlank() && (parsedCarbs == null || parsedCarbs !in 0..600) ->
+                        "Enter realistic carbs between 0 and 600g per meal."
+                    fatsText.isNotBlank() && (parsedFats == null || parsedFats !in 0..250) ->
+                        "Enter realistic fats between 0 and 250g per meal."
+                    foodName.trim().isNotEmpty() && caloriesText.isNotBlank() &&
+                        (parsedCalories ?: 0) == 0 && (parsedProtein ?: 0) == 0 &&
+                        (parsedCarbs ?: 0) == 0 && (parsedFats ?: 0) == 0 ->
+                        "Enter calories or at least one macro above 0."
+                    else -> null
+                }
+                if (mealValidationError != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = mealValidationError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = vc.dangerText,
+                        modifier = Modifier.testTag("nutrition_validation_error")
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(18.dp))
-                val canAdd = foodName.trim().isNotEmpty() && caloriesText.isNotBlank()
+                val canAdd = foodName.trim().isNotEmpty() && caloriesText.isNotBlank() && mealValidationError == null
                 PrimaryAccentButton(
                     text = "Add to $activeMeal",
                     icon = Icons.Filled.Add,
                     enabled = canAdd,
                     onClick = {
+                        val nowMs = SystemClock.elapsedRealtime()
+                        if (nowMs - lastAddFoodAtMs < 350L) return@PrimaryAccentButton
+                        lastAddFoodAtMs = nowMs
                         haptics.success()
                         onAddFood(
                             foodName.trim(),
-                            caloriesText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                            proteinText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                            carbsText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                            fatsText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                            (parsedCalories ?: 0).coerceIn(0, 5000),
+                            (parsedProtein ?: 0).coerceIn(0, 300),
+                            (parsedCarbs ?: 0).coerceIn(0, 600),
+                            (parsedFats ?: 0).coerceIn(0, 250),
                             activeMeal
                         )
                         foodName = ""
@@ -635,7 +810,8 @@ fun NutritionScreen(
             WeeklyNutritionSummary(
                 logs = foodLogs,
                 goal = nutritionGoal,
-                numberFmt = numberFmt
+                numberFmt = numberFmt,
+                dayEpoch = dayEpoch
             )
         }
     }
@@ -700,9 +876,12 @@ fun NutritionScreen(
     if (showPlanSheet) {
         PlanConfigBottomSheet(
             initialPlan = nutritionGoal?.plan ?: "Maintenance",
+            initialBodyWeightKg = bodyWeightKg,
+            weightUnit = weightUnit,
             onDismiss = { showPlanSheet = false },
-            onApply = { goal ->
+            onApply = { goal, updatedWeightKg ->
                 haptics.success()
+                onUpdateBodyWeightKg(updatedWeightKg)
                 onUpdateGoal(goal)
                 showPlanSheet = false
             }
@@ -744,6 +923,7 @@ private fun MealSectionCard(
     onDelete: (String) -> Unit
 ) {
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
     var expanded by remember { mutableStateOf(true) }
     val mealColor = when (meal) {
         "Breakfast" -> vc.amber
@@ -762,7 +942,11 @@ private fun MealSectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 58.dp)
-                .clickable { expanded = !expanded }
+                .testTag("meal_section_${meal.lowercase().replace(" ", "_")}")
+                .clickable {
+                    haptics.tap()
+                    expanded = !expanded
+                }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -844,11 +1028,12 @@ private fun MealSectionCard(
 private fun WeeklyNutritionSummary(
     logs: List<FoodLog>,
     goal: NutritionGoal?,
-    numberFmt: NumberFormat
+    numberFmt: NumberFormat,
+    dayEpoch: Int = 0
 ) {
     val vc = VeeryaTheme.colors
-    val todayCal = remember { DateUtils.todayCalendar() }
-    val last7Days = remember(logs) {
+    val todayCal = remember(dayEpoch) { DateUtils.todayCalendar() }
+    val last7Days = remember(logs, todayCal) {
         logs.filter { log ->
             val ago = DateUtils.daysAgo(log.date, todayCal)
             ago != null && ago in 0..6
@@ -856,19 +1041,20 @@ private fun WeeklyNutritionSummary(
     }
     if (last7Days.isEmpty()) return
 
-    val activeDays = last7Days.size
-    val avgCalories = (last7Days.values.sumOf { d -> d.sumOf { it.calories } } / 7.0).roundToInt()
-    val avgProtein = (last7Days.values.sumOf { d -> d.sumOf { it.protein } } / 7.0).roundToInt()
-    val avgCarbs = (last7Days.values.sumOf { d -> d.sumOf { it.carbs } } / 7.0).roundToInt()
-    val avgFats = (last7Days.values.sumOf { d -> d.sumOf { it.fats } } / 7.0).roundToInt()
+    val activeDays = last7Days.size.coerceAtLeast(1)
+    val divisor = activeDays.toDouble()
+    val avgCalories = (last7Days.values.sumOf { d -> d.sumOf { it.calories } } / divisor).roundToInt()
+    val avgProtein = (last7Days.values.sumOf { d -> d.sumOf { it.protein } } / divisor).roundToInt()
+    val avgCarbs = (last7Days.values.sumOf { d -> d.sumOf { it.carbs } } / divisor).roundToInt()
+    val avgFats = (last7Days.values.sumOf { d -> d.sumOf { it.fats } } / divisor).roundToInt()
     val adherence = ((activeDays / 7.0) * 100.0).roundToInt()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         EditorialSectionHeader(
             title = "7-Day Trends",
-            kicker = "FUEL CONSISTENCY",
+            kicker = "AVG ACROSS $activeDays LOGGED ${if (activeDays == 1) "DAY" else "DAYS"}",
             accentColor = vc.accent,
-            trailing = "$adherence% adherence"
+            trailing = "$activeDays/7 days · $adherence%"
         )
         LumaBentoCard(contentPadding = PaddingValues(18.dp)) {
             Row(
@@ -941,24 +1127,39 @@ private fun WeeklyStatTile(
 @Composable
 private fun PlanConfigBottomSheet(
     initialPlan: String,
+    initialBodyWeightKg: Double,
+    weightUnit: String,
     onDismiss: () -> Unit,
-    onApply: (NutritionGoal) -> Unit
+    onApply: (NutritionGoal, Double) -> Unit
 ) {
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
+    val isLbs = weightUnit == "lbs"
+    val initialWeightDisplay = remember(initialBodyWeightKg, isLbs) {
+        val v = if (isLbs) {
+            kotlin.math.round(initialBodyWeightKg * 2.20462 * 10.0) / 10.0
+        } else {
+            initialBodyWeightKg
+        }
+        if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.1f", v)
+    }
+
     var selectedPlan by remember { mutableStateOf(initialPlan) }
-    var weightText by remember { mutableStateOf("75") }
+    var weightText by remember(initialWeightDisplay) { mutableStateOf(initialWeightDisplay) }
     var bodyFatText by remember { mutableStateOf("18") }
 
-    val weightVal = weightText.toDoubleOrNull()?.coerceIn(30.0, 250.0) ?: 75.0
+    val rawDisplayWeight = weightText.toDoubleOrNull()
+    val rawWeightKg = rawDisplayWeight?.let { if (isLbs) it / 2.20462 else it }
+    val weightKgForCalc = rawWeightKg?.coerceIn(30.0, 250.0) ?: initialBodyWeightKg.coerceIn(30.0, 250.0)
     val bodyFatVal = bodyFatText.toDoubleOrNull()?.coerceIn(3.0, 50.0)
-    val preview = remember(selectedPlan, weightVal, bodyFatVal) {
-        DomainLogic.calculateNutritionTargets(selectedPlan, weightVal, bodyFatVal)
+    val preview = remember(selectedPlan, weightKgForCalc, bodyFatVal) {
+        DomainLogic.calculateNutritionTargets(selectedPlan, weightKgForCalc, bodyFatVal)
     }
 
     IosBottomSheet(
         onDismissRequest = onDismiss,
         title = "Nutrition Plan",
-        subtitle = "Personalize your daily calorie and macro targets"
+        subtitle = "Synced with your Profile & Train body weight"
     ) {
         LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
             planPresets.forEachIndexed { idx, preset ->
@@ -973,7 +1174,10 @@ private fun PlanConfigBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 58.dp)
-                        .clickable { selectedPlan = preset.key }
+                        .clickable {
+                            haptics.select()
+                            selectedPlan = preset.key
+                        }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1005,14 +1209,14 @@ private fun PlanConfigBottomSheet(
         ) {
             StyledTextField(
                 value = weightText,
-                onValueChange = { weightText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                label = "Weight (kg)",
+                onValueChange = { weightText = sanitizeDecimalInput(it, maxWholeDigits = 3, maxFractionDigits = 1) },
+                label = "Weight ($weightUnit)",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f)
             )
             StyledTextField(
                 value = bodyFatText,
-                onValueChange = { bodyFatText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                onValueChange = { bodyFatText = sanitizeDecimalInput(it, maxWholeDigits = 2, maxFractionDigits = 1) },
                 label = "Body Fat %",
                 placeholder = "Optional",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1020,9 +1224,33 @@ private fun PlanConfigBottomSheet(
             )
         }
 
+        val rawBodyFatVal = if (bodyFatText.isBlank()) null else bodyFatText.toDoubleOrNull()
+        val planValidationError = when {
+            rawWeightKg == null || !rawWeightKg.isFinite() || rawWeightKg !in 30.0..250.0 -> {
+                val rangeText = if (isLbs) "66 and 550 lbs" else "30 and 250 kg"
+                "Enter a valid body weight between $rangeText."
+            }
+            bodyFatText.isNotBlank() && (rawBodyFatVal == null || rawBodyFatVal !in 3.0..50.0) ->
+                "Body fat % must be between 3 and 50 (or leave blank)."
+            else -> null
+        }
+        if (planValidationError != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = planValidationError,
+                style = MaterialTheme.typography.bodySmall,
+                color = vc.dangerText,
+                modifier = Modifier.testTag("nutrition_plan_validation_error")
+            )
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
         LumaBentoCard(accentHighlight = true, contentPadding = PaddingValues(16.dp)) {
-            Text("ESTIMATED DAILY TARGETS", style = MaterialTheme.typography.labelMedium, color = vc.accent)
+            Text(
+                text = "ESTIMATED DAILY TARGETS",
+                style = MaterialTheme.typography.labelMedium,
+                color = readableAccentText(vc.accent, vc.isDark)
+            )
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1037,8 +1265,12 @@ private fun PlanConfigBottomSheet(
 
         Spacer(modifier = Modifier.height(20.dp))
         PrimaryAccentButton(
-            text = "Apply Plan",
-            onClick = { onApply(preview) },
+            text = "Apply Plan & Sync Weight",
+            enabled = planValidationError == null && rawWeightKg != null,
+            onClick = {
+                val syncedKg = kotlin.math.round((rawWeightKg ?: weightKgForCalc) * 10.0) / 10.0
+                onApply(preview, syncedKg)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("nutrition_apply_plan_button")

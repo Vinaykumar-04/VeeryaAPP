@@ -121,7 +121,7 @@ fun GuestAccountLinkSheet(
                 selectedOption = activeTab.label,
                 onSelect = { label ->
                     haptics.select()
-                    activeTab = LinkMethodTab.entries.first { it.label == label }
+                    activeTab = LinkMethodTab.entries.firstOrNull { it.label == label } ?: activeTab
                     errorMessage = null
                     infoMessage = null
                     collisionMessage = null
@@ -130,9 +130,10 @@ fun GuestAccountLinkSheet(
                 testTagPrefix = "guest_link_tab"
             )
 
-            if (!errorMessage.isNullOrBlank()) {
+            val activeError = errorMessage
+            if (!activeError.isNullOrBlank()) {
                 Text(
-                    text = errorMessage!!,
+                    text = activeError,
                     style = MaterialTheme.typography.bodySmall,
                     color = vc.red,
                     modifier = Modifier
@@ -144,9 +145,10 @@ fun GuestAccountLinkSheet(
                 )
             }
 
-            if (!infoMessage.isNullOrBlank()) {
+            val activeInfo = infoMessage
+            if (!activeInfo.isNullOrBlank()) {
                 Text(
-                    text = infoMessage!!,
+                    text = activeInfo,
                     style = MaterialTheme.typography.bodySmall,
                     color = vc.green,
                     modifier = Modifier
@@ -158,7 +160,8 @@ fun GuestAccountLinkSheet(
             }
 
             // Explicit FirebaseAuthUserCollisionException recovery banner
-            if (!collisionMessage.isNullOrBlank() && collisionSignInAction != null) {
+            val activeCollision = collisionMessage
+            if (!activeCollision.isNullOrBlank() && collisionSignInAction != null) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -187,7 +190,7 @@ fun GuestAccountLinkSheet(
                         )
                     }
                     Text(
-                        text = collisionMessage!!,
+                        text = activeCollision,
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.foreground.copy(alpha = 0.8f)
                     )

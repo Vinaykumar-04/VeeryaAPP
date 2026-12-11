@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.AppCustomization
 import com.example.data.AppIconBackground
-import com.example.data.DateUtils
 import com.example.data.FoodLog
 import com.example.data.NutritionGoal
 import com.example.data.ProEntitlementState
@@ -65,6 +64,7 @@ import com.example.ui.components.PrimaryAccentButton
 import com.example.ui.components.ProTrialPillBadge
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.SectionHeading
+import com.example.ui.components.rememberActiveDateKey
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
 import com.example.update.AppUpdateInfo
@@ -177,7 +177,7 @@ fun SettingsScreen(
     val primaryGoal = userProfile?.primaryGoal?.ifBlank { "Discipline" } ?: "Discipline"
     val stepTarget = stepLog.target
 
-    val todayKey = remember { DateUtils.localDateKey() }
+    val todayKey = rememberActiveDateKey()
     val todaysMeals = remember(foodLogs, todayKey) { foodLogs.filter { it.date == todayKey } }
     val todaysCalories = todaysMeals.sumOf { it.calories }
     val todaysProtein = todaysMeals.sumOf { it.protein }

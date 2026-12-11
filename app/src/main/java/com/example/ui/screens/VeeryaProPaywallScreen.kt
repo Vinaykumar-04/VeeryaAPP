@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,8 +90,10 @@ import com.example.monetization.UpiPaymentOutcome
 import com.example.monetization.VeeryaDirectCheckoutManager
 import com.example.monetization.VeeryaProPlanId
 import com.example.ui.components.GlossyGlassOpticalOverlay
+import com.example.ui.components.GuestAccountLinkSheet
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.CrimsonAccent
+import com.example.ui.theme.CrimsonAccentBright
 
 private enum class CheckoutChannel {
     DIRECT_UPI_RAZORPAY,
@@ -148,6 +151,7 @@ fun VeeryaProPaywallScreen(
     isActivatingTrial: Boolean = false,
     trialErrorMessage: String? = null,
     awaitingTrialPaymentVerification: Boolean = false,
+    isGuestUser: Boolean = false,
     onDismissTrialError: () -> Unit = {},
     onStartRazorpayTrialCheckout: (Activity) -> Unit = {},
     onActivateFreeTrial: (String) -> Unit = {},
@@ -163,6 +167,9 @@ fun VeeryaProPaywallScreen(
     val activity = remember(context) { context.findActivity() }
     val haptics = LocalVeeryaHaptics.current
     val canStartInstantTrial = !proActive && !trialUsed
+    var showGuestLinkSheet by remember { mutableStateOf(false) }
+    var guestLinkedInPaywall by remember { mutableStateOf(false) }
+    val effectiveIsGuest = isGuestUser && !guestLinkedInPaywall
 
     val directEnabled = VeeryaDirectCheckoutManager.isEnabled
     val playBillingEnabled = BuildConfig.PLAY_BILLING_ENABLED
@@ -216,8 +223,8 @@ fun VeeryaProPaywallScreen(
 
     BackHandler(onBack = onDismiss)
 
-    val obsidianBg = Color(0xFF070709)
-    val cardSurface = Color(0xFF111116)
+    val obsidianBg = Color(0xFF000000)
+    val cardSurface = Color(0xFF0D0D11)
     val selectedOffer = billingCatalog.offers[selectedPlan]
         ?: BillingCatalogState.defaultOfferDisplays().getValue(selectedPlan)
 
@@ -245,6 +252,7 @@ fun VeeryaProPaywallScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .imePadding()
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -430,6 +438,51 @@ fun VeeryaProPaywallScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Guest Account Protection Notice before paid checkout
+                if (effectiveIsGuest) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black)
+                            .border(
+                                BorderStroke(1.dp, CrimsonAccentBright.copy(alpha = 0.72f)),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(14.dp)
+                            .testTag("paywall_guest_link_banner"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Link Account Before Checkout",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "You're currently in Guest mode. Link Google, Email, or Phone first so your ₹10 Pass or Veerya Pro license binds permanently to your account.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFD6D6E0)
+                        )
+                        TextButton(
+                            onClick = {
+                                haptics.select()
+                                showGuestLinkSheet = true
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("paywall_guest_link_cta_button")
+                        ) {
+                            Text(
+                                text = "Link Account Now →",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CrimsonAccentBright,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -875,14 +928,14 @@ fun VeeryaProPaywallScreen(
                                 onDismissTrialError()
                             },
                             modifier = Modifier
-                                .size(36.dp)
+                                .minimumInteractiveComponentSize()
                                 .testTag("paywall_dismiss_trial_error_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "Dismiss trial error",
-                                tint = Color.White.copy(alpha = 0.75f),
-                                modifier = Modifier.size(16.dp)
+                                tint = Color.White.copy(alpha = 0.82f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -890,6 +943,11 @@ fun VeeryaProPaywallScreen(
 
                 Button(
                     onClick = {
+                        if (effectiveIsGuest) {
+                            haptics.warning()
+                            showGuestLinkSheet = true
+                            return@Button
+                        }
                         haptics.success()
                         if (canStartInstantTrial) {
                             if (activity != null) {
@@ -928,7 +986,7 @@ fun VeeryaProPaywallScreen(
                         )
                     } else {
                         Text(
-                            text = primaryCtaText,
+                            text = if (effectiveIsGuest) "Link Account to Unlock Pro" else primaryCtaText,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
@@ -938,6 +996,8 @@ fun VeeryaProPaywallScreen(
 
                 Text(
                     text = when {
+                        effectiveIsGuest ->
+                            "Link your account in seconds so purchases and Pro entitlements sync safely."
                         canStartInstantTrial ->
                             "Full Pro access for 7 days • One-time ₹10 pass, no auto-debit"
                         selectedChannel == CheckoutChannel.DIRECT_UPI_RAZORPAY ->
@@ -962,7 +1022,11 @@ fun VeeryaProPaywallScreen(
                             TextButton(
                                 onClick = {
                                     haptics.tap()
-                                    manualTrialVerifyExpanded = true
+                                    if (effectiveIsGuest) {
+                                        showGuestLinkSheet = true
+                                    } else {
+                                        manualTrialVerifyExpanded = true
+                                    }
                                 },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -979,7 +1043,11 @@ fun VeeryaProPaywallScreen(
                         TextButton(
                             onClick = {
                                 haptics.tap()
-                                launchSelectedPaidCheckout()
+                                if (effectiveIsGuest) {
+                                    showGuestLinkSheet = true
+                                } else {
+                                    launchSelectedPaidCheckout()
+                                }
                             },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -996,6 +1064,17 @@ fun VeeryaProPaywallScreen(
                 }
             }
         }
+    }
+
+    if (showGuestLinkSheet) {
+        GuestAccountLinkSheet(
+            onLinkedSuccess = { message ->
+                showGuestLinkSheet = false
+                guestLinkedInPaywall = true
+                onShowMessage(message)
+            },
+            onDismiss = { showGuestLinkSheet = false }
+        )
     }
 }
 

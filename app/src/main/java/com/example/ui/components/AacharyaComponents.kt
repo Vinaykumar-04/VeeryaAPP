@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -304,9 +305,10 @@ fun AacharyaComingSoonSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF0A0A0F),
+        containerColor = Color.Black,
         contentColor = Color.White,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        scrimColor = Color.Black.copy(alpha = 0.78f),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -321,6 +323,7 @@ fun AacharyaComingSoonSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(top = 8.dp, bottom = 24.dp)
@@ -348,10 +351,11 @@ fun AacharyaComingSoonSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        val readableBadgeTint = com.example.ui.theme.readableAccentText(accent, isDark = true)
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint = accent,
+                            tint = readableBadgeTint,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
@@ -359,7 +363,7 @@ fun AacharyaComingSoonSheet(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = accent,
+                            color = readableBadgeTint,
                             letterSpacing = 0.8.sp
                         )
                     }
