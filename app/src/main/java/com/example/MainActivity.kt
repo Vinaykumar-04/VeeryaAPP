@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
                         GuestSessionStore.isLocalGuest(this@MainActivity)
                 )
             }
+            var activeBrandCustomization by remember { mutableStateOf(com.example.data.AppCustomization()) }
+            var activeTapasyaUnlocked by remember { mutableStateOf(false) }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 VeeryaRootNavigation(
@@ -94,12 +96,18 @@ class MainActivity : ComponentActivity() {
                     pendingDeepLinkModule = pendingDeepLinkModule.value,
                     onConsumeDeepLink = { pendingDeepLinkModule.value = null },
                     onThemeChanged = { isDark -> isDarkSystemBars = isDark },
+                    onBrandAppearanceChanged = { custom, tapasya ->
+                        activeBrandCustomization = custom
+                        activeTapasyaUnlocked = tapasya
+                    },
                     onReplayBrandReveal = { showLaunchReveal = true }
                 )
 
                 VeeryaLaunchRevealOverlay(
                     visible = showLaunchReveal,
                     onFinished = { showLaunchReveal = false },
+                    customization = activeBrandCustomization,
+                    tapasyaUnlocked = activeTapasyaUnlocked,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -124,6 +132,7 @@ private fun VeeryaRootNavigation(
     pendingDeepLinkModule: ModuleName?,
     onConsumeDeepLink: () -> Unit,
     onThemeChanged: (Boolean) -> Unit,
+    onBrandAppearanceChanged: (com.example.data.AppCustomization, Boolean) -> Unit,
     onReplayBrandReveal: () -> Unit
 ) {
     val context = LocalContext.current
@@ -206,6 +215,9 @@ private fun VeeryaRootNavigation(
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val isDark = uiState.theme != "light"
             LaunchedEffect(isDark) { onThemeChanged(isDark) }
+            LaunchedEffect(uiState.customization, uiState.tapasyaUnlocked) {
+                onBrandAppearanceChanged(uiState.customization, uiState.tapasyaUnlocked)
+            }
 
             VeeryaCharyaTheme(
                 darkTheme = isDark,

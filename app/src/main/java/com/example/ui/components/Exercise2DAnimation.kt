@@ -79,9 +79,9 @@ fun Exercise2DAnimation(
         if (!isPlaying) return@LaunchedEffect
         val safeTempo = tempoMultiplier.coerceIn(0.25f, 2.0f)
         val cycleDurationSec = if (archetype == MovementArchetype.CARDIO_STRIDE) {
-            1.15f / safeTempo
+            1.10f / safeTempo
         } else {
-            2.60f / safeTempo
+            1.85f / safeTempo
         }
         var lastFrameNs = 0L
         while (true) {
@@ -175,6 +175,32 @@ fun Exercise2DAnimation(
         }
 
         if (!compact) {
+            val eqLabel = buildString {
+                append(spec.equipmentType.label)
+                spec.secondaryEquipment?.let { sec ->
+                    if (sec != spec.equipmentType) {
+                        append(" · ")
+                        append(sec.label)
+                    }
+                }
+            }.uppercase()
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.Black.copy(alpha = 0.84f))
+                    .border(BorderStroke(1.dp, AnatomicalCardBorder), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = eqLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFD4D6DC)
+                )
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -185,7 +211,7 @@ fun Exercise2DAnimation(
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = if (tempoMultiplier < 0.75f) "0.5× SLOW-MO" else "1× NORMAL",
+                    text = if (tempoMultiplier < 0.75f) "0.5× SLOW-MO" else "1× · 1.8S LOOP",
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,

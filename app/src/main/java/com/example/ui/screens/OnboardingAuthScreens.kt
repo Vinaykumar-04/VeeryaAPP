@@ -103,9 +103,10 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.MahabharataQuotes
+import com.example.firebase.LoginUserMode
 import com.example.firebase.PendingAccountSetup
+import com.example.firebase.PendingOnboardingStore
 import com.example.firebase.ProfileConstraints
-import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.createAccountWithEmailPassword
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.sendPasswordReset
@@ -175,22 +176,13 @@ fun OnboardingAuthFlow(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var currentRoute by remember { mutableStateOf(AuthScreenRoute.Login) }
-    var isAutoSigningIn by remember { mutableStateOf(true) }
+    var isAutoSigningIn by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isAutoSigningIn = false
-                onPendingSetupPrepared(null)
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isAutoSigningIn = false
-            },
-            scope = scope
-        )
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+            onPendingSetupPrepared(null)
+            onAuthSuccess()
+        }
     }
 
     AnimatedContent(
@@ -248,6 +240,7 @@ private fun LoginScreen(
     val scope = rememberCoroutineScope()
 
     var introSettled by remember { mutableStateOf(false) }
+    var selectedUserMode by remember { mutableStateOf(LoginUserMode.EXISTING) }
     var activePanel by remember { mutableStateOf("OPTIONS") } // OPTIONS | PHONE | EMAIL
     var isLoading by remember { mutableStateOf(false) }
     var isGuestLoading by remember { mutableStateOf(false) }
@@ -273,9 +266,9 @@ private fun LoginScreen(
 
     val warriorQuote = remember { MahabharataQuotes.randomQuote() }
 
-    // Choreographed luxury app-loading pause before gliding the logo up to reveal sign-in
+    // Brief luxury brand reveal before presenting Existing / New User sign-in
     LaunchedEffect(Unit) {
-        delay(1550L)
+        delay(850L)
         introSettled = true
     }
 
@@ -349,9 +342,9 @@ private fun LoginScreen(
     // Smooth single-stage elevation from centered loading logo -> minimal sign-in layout
     val logoSize by animateDpAsState(
         targetValue = when {
-            !isReady -> 236.dp
-            verificationId != null || activePanel != "OPTIONS" -> 136.dp
-            else -> 184.dp
+            !isReady -> 176.dp
+            verificationId != null || activePanel != "OPTIONS" -> 108.dp
+            else -> 144.dp
         },
         animationSpec = tween(durationMillis = 720, easing = MinimalEase),
         label = "minimal_logo_size"
@@ -558,13 +551,86 @@ private fun LoginScreen(
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    // Primary Monochrome Action
+                                    // Existing User vs New User selector (Onboarding questions appear ONLY for New Users)
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color(0xFF0D0D0D),
+                                            border = BorderStroke(1.dp, Color(0xFF1F1F1F)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("login_user_type_selector")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                listOf(
+                                                    LoginUserMode.EXISTING to "Existing User",
+                                                    LoginUserMode.NEW to "New User"
+                                                ).forEach { (mode, label) ->
+                                                    val active = selectedUserMode == mode
+                                                    Surface(
+                                                        onClick = {
+                                                            haptics.select()
+                                                            selectedUserMode = mode
+                                                            isEmailCreateMode = mode == LoginUserMode.NEW
+                                                            errorMessage = null
+                                                            infoMessage = null
+                                                        },
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = if (active) CrimsonAccent else Color.Transparent,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 44.dp)
+                                                            .testTag(
+                                                                if (mode == LoginUserMode.EXISTING) "login_mode_existing_user"
+                                                                else "login_mode_new_user"
+                                                            )
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = label,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                                color = if (active) Color.White else Color(0xFF8E8E93)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Text(
+                                            text = if (selectedUserMode == LoginUserMode.NEW) {
+                                                "Quick profile & goal setup right after sign-in"
+                                            } else {
+                                                "Welcome back · Jump straight to your dashboard"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selectedUserMode == LoginUserMode.NEW) {
+                                                CrimsonAccentBright.copy(alpha = 0.90f)
+                                            } else {
+                                                Color(0xFF8E8E93)
+                                            },
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+
+                                    // Primary Google Sign-In Action
                                     val debouncedGoogleSignIn = rememberDebouncedAction(400L) {
                                         if (isLoading || isGuestLoading) return@rememberDebouncedAction
                                         haptics.tap()
                                         errorMessage = null
                                         infoMessage = null
                                         isLoading = true
+                                        PendingOnboardingStore.setPendingMode(context, selectedUserMode)
                                         onGoogleSignInClicked(
                                             context = context,
                                             credentialManager = credentialManager,
@@ -585,7 +651,11 @@ private fun LoginScreen(
                                         )
                                     }
                                     GoogleAuthActionButton(
-                                        label = "Continue with Google",
+                                        label = if (selectedUserMode == LoginUserMode.NEW) {
+                                            "Sign up with Google"
+                                        } else {
+                                            "Continue with Google"
+                                        },
                                         isLoading = isLoading && !isGuestLoading && activePanel == "OPTIONS",
                                         testTag = "login_google_button",
                                         onClick = debouncedGoogleSignIn
@@ -675,6 +745,7 @@ private fun LoginScreen(
                                             errorMessage = null
                                             infoMessage = null
                                             isGuestLoading = true
+                                            PendingOnboardingStore.setPendingMode(context, selectedUserMode)
                                             signInAsGuest(
                                                 context = context,
                                                 onAuthSuccess = {
@@ -754,6 +825,7 @@ private fun LoginScreen(
                                                 errorMessage = null
                                                 infoMessage = null
                                                 isLoading = true
+                                                PendingOnboardingStore.setPendingMode(context, selectedUserMode)
                                                 sendPhoneVerificationCode(
                                                     context = context,
                                                     phoneNumberRaw = formatted,
@@ -910,6 +982,10 @@ private fun LoginScreen(
                                                     errorMessage = null
                                                     infoMessage = null
                                                     isLoading = true
+                                                    PendingOnboardingStore.setPendingMode(
+                                                        context,
+                                                        if (isEmailCreateMode) LoginUserMode.NEW else selectedUserMode
+                                                    )
                                                     if (isEmailCreateMode) {
                                                         createAccountWithEmailPassword(
                                                             emailRaw = emailInput,

@@ -41,6 +41,119 @@ data class HabitSchedule(
 }
 
 @Serializable
+data class CharyaChecklistItem(
+    val id: String,
+    val text: String,
+    val isDone: Boolean = false
+)
+
+@Serializable
+data class CharyaDayPlan(
+    val dayNumber: Int,
+    val items: List<CharyaChecklistItem> = emptyList(),
+    val isCompleted: Boolean = false,
+    val completedDateKey: String? = null
+)
+
+object CharyaStarterTemplates {
+    data class TemplatePreset(
+        val id: String,
+        val label: String,
+        val day1Tasks: List<String>,
+        val nextDayTasks: List<String>
+    )
+
+    val PRESETS: List<TemplatePreset> = listOf(
+        TemplatePreset(
+            id = "ui_design",
+            label = "UI/UX Design",
+            day1Tasks = listOf(
+                "Learn UI basics: hierarchy, spacing & typography",
+                "Study UI/UX layout & color contrast rules",
+                "Practice recreating 1 clean mobile screen"
+            ),
+            nextDayTasks = listOf(
+                "Review yesterday's screen & tighten alignment",
+                "Build reusable button & card components",
+                "Design 1 interactive user flow from scratch"
+            )
+        ),
+        TemplatePreset(
+            id = "coding",
+            label = "Coding & Study",
+            day1Tasks = listOf(
+                "Review core concepts & take concise notes",
+                "Write code along with 1 focused tutorial",
+                "Solve 2 small practice exercises solo"
+            ),
+            nextDayTasks = listOf(
+                "Re-implement yesterday's concept from memory",
+                "Build 1 mini feature or debug edge cases",
+                "Summarize key takeaways in 3 bullet points"
+            )
+        ),
+        TemplatePreset(
+            id = "fitness",
+            label = "Fitness & Mobility",
+            day1Tasks = listOf(
+                "5-minute joint mobility warm-up",
+                "Complete main movement session with clean form",
+                "5-minute cooldown stretch & hydration check"
+            ),
+            nextDayTasks = listOf(
+                "Dynamic warm-up & posture check",
+                "Progress reps, tempo, or load from Day 1",
+                "Log recovery & mobility cooldown"
+            )
+        ),
+        TemplatePreset(
+            id = "reading",
+            label = "Reading & Focus",
+            day1Tasks = listOf(
+                "Silence notifications & set focus timer",
+                "Read 15 focused pages without distractions",
+                "Write down 2 actionable takeaways"
+            ),
+            nextDayTasks = listOf(
+                "Review yesterday's 2 takeaways",
+                "Read the next chapter during focus block",
+                "Apply 1 idea in today's routine"
+            )
+        ),
+        TemplatePreset(
+            id = "discipline",
+            label = "Daily Discipline",
+            day1Tasks = listOf(
+                "Prepare workspace & remove distractions",
+                "Complete 1 uninterrupted deep focus block",
+                "Review progress & check off completion"
+            ),
+            nextDayTasks = listOf(
+                "Lock in your focus environment early",
+                "Push 10% deeper on today's key milestone",
+                "Reflect & prepare tomorrow's checklist"
+            )
+        )
+    )
+
+    fun suggestFor(title: String, category: String, dayNumber: Int = 1): List<String> {
+        val text = "${title.lowercase()} ${category.lowercase()}"
+        val preset = when {
+            text.contains("ui") || text.contains("ux") || text.contains("design") || text.contains("figma") ->
+                PRESETS[0]
+            text.contains("code") || text.contains("dev") || text.contains("python") || text.contains("kotlin") || text.contains("program") || text.contains("study") ->
+                PRESETS[1]
+            text.contains("fit") || text.contains("gym") || text.contains("run") || text.contains("workout") || text.contains("yoga") ->
+                PRESETS[2]
+            text.contains("read") || text.contains("book") || text.contains("learn") ->
+                PRESETS[3]
+            else -> PRESETS[4]
+        }
+        return if (dayNumber <= 1) preset.day1Tasks else preset.nextDayTasks
+    }
+}
+
+@Serializable
 data class Habit(
     val id: String,
     val title: String,
@@ -50,7 +163,12 @@ data class Habit(
     val windowMonths: Int = 4, // 4 = Last 4 months, 2 = Last 2 months, 1 = Current month
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 9,
-    val reminderMinute: Int = 0
+    val reminderMinute: Int = 0,
+    val targetDays: Int = 30,
+    val dailyFocusMinutes: Int = 30,
+    val completionPlan: String = "",
+    val currentUnlockedDay: Int = 1,
+    val dayPlans: List<CharyaDayPlan> = emptyList()
 ) {
     val safeWindowMonths: Int
         get() = when (windowMonths) {
@@ -58,12 +176,29 @@ data class Habit(
             else -> 4
         }
 
+    val safeTargetDays: Int
+        get() = targetDays.coerceIn(1, 365)
+
+    val safeDailyFocusMinutes: Int
+        get() = dailyFocusMinutes.coerceIn(5, 240)
+
+    val safeUnlockedDay: Int
+        get() = currentUnlockedDay.coerceIn(1, safeTargetDays.coerceAtLeast(1))
+
     val windowSubtitle: String
         get() = when (safeWindowMonths) {
             1 -> "Current month"
             2 -> "Last 2 months"
             else -> "Last 4 months"
         }
+
+    fun planForDay(dayNumber: Int): CharyaDayPlan {
+        return dayPlans.firstOrNull { it.dayNumber == dayNumber }
+            ?: CharyaDayPlan(dayNumber = dayNumber)
+    }
+
+    val completedBlueprintDaysCount: Int
+        get() = dayPlans.count { it.isCompleted }
 }
 
 object WorkoutConstraints {
@@ -344,7 +479,11 @@ data class AppCustomization(
     val widgetShowMacros: Boolean = true,
     val widgetShowQuickActions: Boolean = true,
     val widgetShowProgressBar: Boolean = true,
-    val widgetShowRankBadge: Boolean = true
+    val widgetShowRankBadge: Boolean = true,
+    val brandLogoTintKey: String = LOGO_TINT_THEME,
+    val brandLogoFrameStyle: String = LOGO_FRAME_PURE,
+    val brandLogoScale: Float = 1.0f,
+    val brandLogoGlowEnabled: Boolean = true
 ) {
     fun isHomeCardVisible(cardKey: String): Boolean = cardKey !in hiddenHomeCards
 
@@ -441,6 +580,21 @@ data class AppCustomization(
                 widgetTopPriority
             } else {
                 WIDGET_PRIORITY_HYDRATION
+            },
+            brandLogoTintKey = if (brandLogoTintKey in ALLOWED_LOGO_TINTS) {
+                brandLogoTintKey
+            } else {
+                LOGO_TINT_THEME
+            },
+            brandLogoFrameStyle = if (brandLogoFrameStyle in ALLOWED_LOGO_FRAMES) {
+                brandLogoFrameStyle
+            } else {
+                LOGO_FRAME_PURE
+            },
+            brandLogoScale = if (brandLogoScale.isFinite()) {
+                brandLogoScale.coerceIn(0.80f, 1.25f)
+            } else {
+                1.0f
             }
         )
     }
@@ -492,6 +646,23 @@ data class AppCustomization(
         const val WIDGET_PRIORITY_HYDRATION = "hydration"
         const val WIDGET_PRIORITY_STEPS = "steps"
         const val WIDGET_PRIORITY_FUEL = "fuel"
+
+        const val LOGO_TINT_CRIMSON = "crimson"
+        const val LOGO_TINT_THEME = "theme"
+        const val LOGO_TINT_PLATINUM = "platinum"
+        const val LOGO_TINT_GOLD = "gold"
+        const val LOGO_TINT_EMERALD = "emerald"
+
+        const val LOGO_FRAME_PURE = "pure"
+        const val LOGO_FRAME_MEDALLION = "medallion"
+        const val LOGO_FRAME_BADGE = "badge"
+
+        val ALLOWED_LOGO_TINTS = listOf(
+            LOGO_TINT_CRIMSON, LOGO_TINT_THEME, LOGO_TINT_PLATINUM, LOGO_TINT_GOLD, LOGO_TINT_EMERALD
+        )
+        val ALLOWED_LOGO_FRAMES = listOf(
+            LOGO_FRAME_PURE, LOGO_FRAME_MEDALLION, LOGO_FRAME_BADGE
+        )
 
         val ALLOWED_RHYTHM_INTERVALS = listOf(0, 3, 4)
         val ALLOWED_WIDGET_PRIORITIES = listOf(
@@ -670,6 +841,98 @@ object WarriorRewardRank {
 }
 
 @Serializable
+data class SupplementItem(
+    val id: String,
+    val name: String,
+    val dosageLabel: String = "1 serving",
+    val category: String = SupplementCategory.CUSTOM,
+    val timing: String = SupplementTiming.ANYTIME,
+    val calories: Int = 0,
+    val proteinGrams: Int = 0,
+    val carbsGrams: Int = 0,
+    val fatsGrams: Int = 0,
+    val hydrationLiters: Double = 0.0,
+    val autoSyncMacros: Boolean = false,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 9,
+    val reminderMinute: Int = 0
+)
+
+@Serializable
+data class SupplementLog(
+    val id: String,
+    val date: String,
+    val supplementId: String,
+    val takenAtEpochMs: Long = System.currentTimeMillis(),
+    val linkedFoodLogId: String? = null,
+    val linkedWaterDeltaLiters: Double = 0.0
+)
+
+object SupplementCategory {
+    const val PROTEIN = "Protein"
+    const val CREATINE = "Creatine"
+    const val ELECTROLYTES = "Electrolytes"
+    const val PRE_WORKOUT = "Pre-Workout"
+    const val VITAMIN = "Vitamin"
+    const val CUSTOM = "Custom"
+
+    val ALL = listOf(PROTEIN, CREATINE, ELECTROLYTES, PRE_WORKOUT, VITAMIN, CUSTOM)
+}
+
+object SupplementTiming {
+    const val MORNING = "Morning"
+    const val PRE_WORKOUT = "Pre-Workout"
+    const val INTRA_WORKOUT = "Intra-Workout"
+    const val POST_WORKOUT = "Post-Workout"
+    const val EVENING = "Evening"
+    const val ANYTIME = "Anytime"
+
+    val ALL = listOf(MORNING, PRE_WORKOUT, INTRA_WORKOUT, POST_WORKOUT, EVENING, ANYTIME)
+}
+
+object DefaultSupplements {
+    fun defaults(): List<SupplementItem> = listOf(
+        SupplementItem(
+            id = "supp_whey",
+            name = "Whey Protein",
+            dosageLabel = "1 scoop · 24g protein",
+            category = SupplementCategory.PROTEIN,
+            timing = SupplementTiming.POST_WORKOUT,
+            calories = 120,
+            proteinGrams = 24,
+            carbsGrams = 3,
+            fatsGrams = 1,
+            autoSyncMacros = true,
+            reminderEnabled = false,
+            reminderHour = 19,
+            reminderMinute = 0
+        ),
+        SupplementItem(
+            id = "supp_creatine",
+            name = "Creatine Monohydrate",
+            dosageLabel = "5g · Daily saturation",
+            category = SupplementCategory.CREATINE,
+            timing = SupplementTiming.ANYTIME,
+            reminderEnabled = false,
+            reminderHour = 9,
+            reminderMinute = 0
+        ),
+        SupplementItem(
+            id = "supp_electrolytes",
+            name = "Electrolytes",
+            dosageLabel = "1 packet · +0.5L hydration",
+            category = SupplementCategory.ELECTROLYTES,
+            timing = SupplementTiming.PRE_WORKOUT,
+            hydrationLiters = 0.5,
+            autoSyncMacros = true,
+            reminderEnabled = false,
+            reminderHour = 17,
+            reminderMinute = 0
+        )
+    )
+}
+
+@Serializable
 data class PersistedWorkspace(
     val theme: String = "dark",
     val customization: AppCustomization = AppCustomization(),
@@ -689,6 +952,9 @@ data class PersistedWorkspace(
     val stepLog: StepLog = StepLog(date = DateUtils.localDateKey(), steps = 0, target = 10000),
     val foodLogs: List<FoodLog> = emptyList(),
     val nutritionGoal: NutritionGoal? = null,
+    val supplementStack: List<SupplementItem> = DefaultSupplements.defaults(),
+    val supplementStackCustomized: Boolean = false,
+    val supplementLogs: List<SupplementLog> = emptyList(),
     val trainingProfile: TrainingProfile = TrainingProfile(),
     val proState: ProEntitlementState = ProEntitlementState(),
     val aacharyaWaitlist: Boolean = false,
@@ -714,6 +980,9 @@ data class BackupPayload(
     val stepLog: StepLog? = null,
     val foodLogs: List<FoodLog> = emptyList(),
     val nutritionGoal: NutritionGoal? = null,
+    val supplementStack: List<SupplementItem> = emptyList(),
+    val supplementStackCustomized: Boolean = false,
+    val supplementLogs: List<SupplementLog> = emptyList(),
     val trainingProfile: TrainingProfile? = null,
     val aacharyaWaitlist: Boolean = false,
     val aacharyaWaitlistAtEpochMs: Long? = null,

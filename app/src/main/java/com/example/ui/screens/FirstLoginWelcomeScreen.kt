@@ -7,8 +7,13 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -271,6 +276,41 @@ fun FirstLoginWelcomeScreen(
     val mutedColor = if (vc.isDark) WelcomeMuted else vc.muted
     val crimson = if (vc.isDark) WelcomeCrimson else vc.accent
 
+    val auraTransition = rememberInfiniteTransition(label = "welcome_aura_pulse")
+    val auraAlpha by auraTransition.animateFloat(
+        initialValue = if (vc.isDark) 0.14f else 0.08f,
+        targetValue = if (vc.isDark) 0.25f else 0.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "welcome_aura_alpha"
+    )
+
+    val avatarRingPalette = remember(crimson) {
+        listOf(
+            "Crimson" to crimson,
+            "Gold" to Color(0xFFD4AF37),
+            "Emerald" to Color(0xFF10B981),
+            "Silver" to Color(0xFFE5E5EA)
+        )
+    }
+    var selectedAvatarRingIndex by remember { mutableIntStateOf(0) }
+    val activeAvatarRingColor = avatarRingPalette.getOrNull(selectedAvatarRingIndex)?.second ?: crimson
+    val firstNamePreview = nameInput.trim().substringBefore(" ").ifBlank { "" }
+
+    val estimatedProteinG: Int? = remember(parsedWeightKg, selectedGoal) {
+        if (parsedWeightKg == null) null
+        else {
+            val factor = when (selectedGoal) {
+                "Cut", "Fat Loss" -> 2.1
+                "Bulk" -> 1.9
+                else -> 1.8
+            }
+            (parsedWeightKg * factor).roundToInt().coerceIn(75, 260)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -279,13 +319,13 @@ fun FirstLoginWelcomeScreen(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            crimson.copy(alpha = if (vc.isDark) 0.18f else 0.10f),
+                            crimson.copy(alpha = auraAlpha),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.5f, size.height * 0.08f),
-                        radius = size.width * 0.92f
+                        radius = size.width * 0.96f
                     ),
-                    radius = size.width * 0.92f,
+                    radius = size.width * 0.96f,
                     center = Offset(size.width * 0.5f, size.height * 0.08f)
                 )
             }
@@ -444,9 +484,9 @@ fun FirstLoginWelcomeScreen(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(112.dp)
+                                                .size(116.dp)
                                                 .clip(CircleShape)
-                                                .border(2.dp, crimson.copy(alpha = 0.78f), CircleShape)
+                                                .border(2.5.dp, activeAvatarRingColor, CircleShape)
                                                 .background(cardColor)
                                                 .clickable(onClick = launchPhotoPicker),
                                             contentAlignment = Alignment.Center
@@ -454,7 +494,7 @@ fun FirstLoginWelcomeScreen(
                                             ProfileAvatar(
                                                 photoPath = profilePhotoPath,
                                                 displayName = nameInput.ifBlank { initialDisplayName.ifBlank { "V" } },
-                                                size = 104.dp,
+                                                size = 106.dp,
                                                 borderColor = Color.Transparent,
                                                 contentDescription = "Choose profile picture"
                                             )
@@ -537,6 +577,32 @@ fun FirstLoginWelcomeScreen(
                                                     )
                                                 }
                                             }
+                                        }
+                                    }
+
+                                    // Profile Avatar Ring Customization Swatches
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        avatarRingPalette.forEachIndexed { idx, (label, color) ->
+                                            val selected = selectedAvatarRingIndex == idx
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(color.copy(alpha = if (selected) 1f else 0.45f))
+                                                    .border(
+                                                        width = if (selected) 2.dp else 1.dp,
+                                                        color = if (selected) Color.White else borderColor,
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable {
+                                                        haptics.select()
+                                                        selectedAvatarRingIndex = idx
+                                                    }
+                                                    .testTag("welcome_avatar_ring_${label.lowercase()}")
+                                            )
                                         }
                                     }
                                 }
@@ -765,8 +831,8 @@ fun FirstLoginWelcomeScreen(
                                 if (estimatedCalories != null || estimatedBmi != null) {
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
-                                        color = crimson.copy(alpha = 0.08f),
-                                        border = BorderStroke(1.dp, crimson.copy(alpha = 0.35f)),
+                                        color = crimson.copy(alpha = 0.09f),
+                                        border = BorderStroke(1.dp, crimson.copy(alpha = 0.38f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -779,14 +845,29 @@ fun FirstLoginWelcomeScreen(
                                             if (estimatedCalories != null) {
                                                 Column {
                                                     Text(
-                                                        text = "DAILY FUEL ESTIMATE",
+                                                        text = "DAILY FUEL",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = crimson,
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                     Text(
                                                         text = "$estimatedCalories kcal",
-                                                        style = MaterialTheme.typography.titleLarge,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = vc.foreground,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                            if (estimatedProteinG != null) {
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(
+                                                        text = "PROTEIN",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = mutedColor
+                                                    )
+                                                    Text(
+                                                        text = "${estimatedProteinG}g",
+                                                        style = MaterialTheme.typography.titleMedium,
                                                         color = vc.foreground,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -801,7 +882,7 @@ fun FirstLoginWelcomeScreen(
                                                     )
                                                     Text(
                                                         text = String.format(Locale.US, "%.1f", estimatedBmi),
-                                                        style = MaterialTheme.typography.titleLarge,
+                                                        style = MaterialTheme.typography.titleMedium,
                                                         color = vc.foreground,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -816,14 +897,14 @@ fun FirstLoginWelcomeScreen(
                                 // STEP 3: PRIMARY GOAL + DAILY TARGETS
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "PRIMARY GOAL",
+                                        text = if (firstNamePreview.isNotBlank()) "MISSION FOR ${firstNamePreview.uppercase()}" else "PRIMARY GOAL",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = crimson,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 1.6.sp
                                     )
                                     Text(
-                                        text = "Choose your focus",
+                                        text = "Choose your fitness goal",
                                         style = MaterialTheme.typography.headlineMedium.copy(
                                             fontSize = 30.sp,
                                             fontWeight = FontWeight.Bold

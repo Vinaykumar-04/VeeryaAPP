@@ -9,6 +9,12 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialCustomException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.BuildConfig
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -16,8 +22,10 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
@@ -44,6 +52,36 @@ data class PendingAccountSetup(
     val primaryGoal: String,
     val dailyStepTarget: Int
 )
+
+enum class LoginUserMode {
+    EXISTING,
+    NEW
+}
+
+/**
+ * Synchronously bridges the Login screen's Existing vs New User choice across
+ * FirebaseAuth.AuthStateListener recompositions with zero race conditions.
+ */
+object PendingOnboardingStore {
+    private const val PREFS_NAME = "veerya_onboarding_intent"
+    private const val KEY_PENDING_MODE = "pending_login_user_mode"
+
+    fun setPendingMode(context: Context, mode: LoginUserMode) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PENDING_MODE, mode.name)
+            .apply()
+    }
+
+    fun consumePendingMode(context: Context): LoginUserMode? {
+        val prefs = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_PENDING_MODE, null) ?: return null
+        prefs.edit().remove(KEY_PENDING_MODE).apply()
+        return LoginUserMode.entries.firstOrNull { it.name == raw }
+    }
+}
 
 object GuestSessionStore {
     private const val PREFS_NAME = "veerya_guest_session"
@@ -73,10 +111,38 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
-tailrec fun Context.findActivity(): Activity? = when (this) {
+tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+private fun mapGoogleSignInError(e: Throwable): String {
+    return when (e) {
+        is NoCredentialException ->
+            "No Google account is signed in on this device yet. Add a Google account in device Settings or sign in with Email / Guest."
+        is GetCredentialProviderConfigurationException ->
+            "Google Play Services Credential Manager needs an update on this device. Update Google Play Services or use Email / Guest."
+        is GetCredentialUnsupportedException ->
+            "Google Sign-In isn't supported on this device. Continue with Email or Guest."
+        is GetCredentialInterruptedException ->
+            "Google Sign-In was interrupted. Please tap Continue with Google again."
+        is FirebaseAuthException -> when (e.errorCode.uppercase()) {
+            "ERROR_NETWORK_REQUEST_FAILED" ->
+                "Network connection lost. Check your internet and try again."
+            "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" ->
+                "An account already exists with this email using a different sign-in method."
+            "ERROR_USER_DISABLED" ->
+                "This account has been disabled."
+            else -> e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: "Google Sign-In failed (${e.errorCode}). Please try again."
+        }
+        is GetCredentialException ->
+            e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Google Sign-In couldn't complete. Make sure a Google account is active on this device."
+        else -> e.localizedMessage?.takeIf { it.isNotBlank() }
+            ?: "Google Sign-In failed. Please try again."
+    }
 }
 
 fun attemptAutoSignIn(
@@ -118,13 +184,17 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                FirebaseAuth.getInstance().signInWithCredential(
-                    GoogleAuthProvider.getCredential(token, null)
-                ).await()
+                withContext(NonCancellable) {
+                    FirebaseAuth.getInstance().signInWithCredential(
+                        GoogleAuthProvider.getCredential(token, null)
+                    ).await()
+                }
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             onUnauthenticated()
         }
@@ -154,18 +224,49 @@ fun onGoogleSignInClicked(
         onAuthError("Unable to launch Google Sign-In from this context.")
         return
     }
+
+    // Primary single-option request (keeps Credential Manager responsive on Android 16 / API 36)
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
+    val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
+
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            val cred = try {
+                credentialManager.getCredential(activity, primaryRequest).credential
+            } catch (primaryErr: GetCredentialCancellationException) {
+                throw primaryErr
+            } catch (primaryErr: CancellationException) {
+                throw primaryErr
+            } catch (primaryErr: Exception) {
+                // Separate single-option fallback for devices where SignInWithGoogleOption throws NoCredential/Interrupted
+                if (primaryErr is NoCredentialException ||
+                    primaryErr is GetCredentialInterruptedException ||
+                    primaryErr is GetCredentialCustomException
+                ) {
+                    authLogW("Primary Google Sign-In sheet failed (${primaryErr.javaClass.simpleName}), trying GetGoogleIdOption fallback")
+                    val fallbackOption = GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(clientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(fallbackOption)
+                        .build()
+                    credentialManager.getCredential(activity, fallbackRequest).credential
+                } else {
+                    throw primaryErr
+                }
+            }
+
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                FirebaseAuth.getInstance().signInWithCredential(
-                    GoogleAuthProvider.getCredential(token, null)
-                ).await()
+                withContext(NonCancellable) {
+                    FirebaseAuth.getInstance().signInWithCredential(
+                        GoogleAuthProvider.getCredential(token, null)
+                    ).await()
+                }
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type returned by Google Sign-In.")
@@ -173,9 +274,12 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             authLogW("Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: CancellationException) {
+            // Re-throw so LeftCompositionCancellationException on LoginScreen unmount never reports as an error
+            throw e
         } catch (e: Exception) {
             authLogE("Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
+            onAuthError(mapGoogleSignInError(e))
         }
     }
 }
@@ -430,39 +534,9 @@ fun signInAsGuest(
     onLocalGuestFallback: (notice: String) -> Unit,
     scope: CoroutineScope
 ) {
-    scope.launch {
-        try {
-            val authResult = FirebaseAuth.getInstance().signInAnonymously().await()
-            val uid = authResult.user?.uid
-            if (!uid.isNullOrBlank()) {
-                GuestSessionStore.setLocalGuest(context, false)
-                // Ensure a base /users/{uid} document exists immediately with isAnonymous = true
-                runCatching {
-                    UserCloudRepository(context.applicationContext).ensureProfileInitialized(
-                        userId = uid,
-                        displayName = "Guest Warrior",
-                        email = null,
-                        primaryGoal = "Discipline",
-                        dailyStepTarget = 10000,
-                        theme = "dark",
-                        applyPendingSetup = false,
-                        isAnonymous = true
-                    )
-                }.onFailure { err ->
-                    authLogW("Guest profile bootstrap warning: ${err.message}")
-                }
-                onAuthSuccess()
-            } else {
-                GuestSessionStore.setLocalGuest(context, true)
-                onLocalGuestFallback("Continuing in offline guest mode. You can link an account anytime in Settings.")
-            }
-        } catch (e: Exception) {
-            authLogW("Firebase anonymous guest sign-in failed, entering local offline guest mode: ${e.message}")
-            GuestSessionStore.setLocalGuest(context, true)
-            val reason = mapEmailOrGuestAuthError(e)
-            onLocalGuestFallback("Entered offline guest mode ($reason)")
-        }
-    }
+    // Enter clean offline guest mode directly (Anonymous Auth is not provisioned on this backend).
+    GuestSessionStore.setLocalGuest(context, true)
+    onLocalGuestFallback("Continuing in offline guest mode. Link Google anytime in Settings.")
 }
 
 fun linkGuestWithGoogle(
@@ -526,9 +600,11 @@ fun linkGuestWithGoogle(
             }
         } catch (e: GetCredentialCancellationException) {
             onCancelled()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             authLogE("Guest Google linking failed", e)
-            onError(e.localizedMessage ?: "Couldn't link Google account. Please try again.")
+            onError(mapGoogleSignInError(e))
         }
     }
 }

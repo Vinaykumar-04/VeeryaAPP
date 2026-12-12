@@ -16,11 +16,37 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.AppCustomization
+import com.example.data.Habit
 import com.example.data.ModuleName
+import com.example.data.SupplementItem
 import com.example.widget.VeeryaWidgetSnapshot
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
+
+@Serializable
+private data class PersistedCharyaReminder(
+    val id: String,
+    val title: String,
+    val hour: Int,
+    val minute: Int,
+    val focusMinutes: Int,
+    val activeDay: Int,
+    val requestCode: Int
+)
+
+@Serializable
+private data class PersistedSupplementReminder(
+    val id: String,
+    val name: String,
+    val dosageLabel: String,
+    val hour: Int,
+    val minute: Int,
+    val requestCode: Int
+)
 
 data class PersistedRhythmConfig(
     val intervalHours: Int = 3,
@@ -37,26 +63,44 @@ object VeeryaNotificationManager {
     const val EXTRA_START_MODULE = "extra_start_module"
     const val EXTRA_CHECKPOINT_HOUR = "extra_checkpoint_hour"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+    const val EXTRA_HABIT_ID = "extra_habit_id"
+    const val EXTRA_HABIT_TITLE = "extra_habit_title"
+    const val EXTRA_HABIT_FOCUS_MINUTES = "extra_habit_focus_minutes"
+    const val EXTRA_HABIT_ACTIVE_DAY = "extra_habit_active_day"
+    const val EXTRA_SUPPLEMENT_ID = "extra_supplement_id"
+    const val EXTRA_SUPPLEMENT_NAME = "extra_supplement_name"
+    const val EXTRA_SUPPLEMENT_DOSAGE = "extra_supplement_dosage"
 
     const val ACTION_THREE_HOUR_PLANNER = "com.example.action.THREE_HOUR_PLANNER"
     const val ACTION_FOOD_REMINDER = "com.example.action.FOOD_REMINDER"
     const val ACTION_STEP_REMINDER = "com.example.action.STEP_REMINDER"
     const val ACTION_TWO_HOUR_TODO_REMINDER = "com.example.action.TWO_HOUR_TODO_REMINDER"
+    const val ACTION_CHARYA_REMINDER = "com.example.action.CHARYA_REMINDER"
+    const val ACTION_SUPPLEMENT_REMINDER = "com.example.action.SUPPLEMENT_REMINDER"
     const val ACTION_QUICK_LOG_WATER_250ML = "com.example.notifications.ACTION_QUICK_LOG_WATER_250ML"
     const val ACTION_QUICK_LOG_STEPS_500 = "com.example.notifications.ACTION_QUICK_LOG_STEPS_500"
+    const val ACTION_QUICK_TAKE_SUPPLEMENT = "com.example.notifications.ACTION_QUICK_TAKE_SUPPLEMENT"
 
     const val CHANNEL_PLANNER = "veerya_rhythm_planner"
     const val CHANNEL_FOOD = "veerya_food_alerts"
     const val CHANNEL_STEPS = "veerya_step_alerts"
     const val CHANNEL_TODO = "veerya_todo_reminders"
+    const val CHANNEL_CHARYA = "veerya_charya_reminders"
+    const val CHANNEL_SUPPLEMENTS = "veerya_supplement_reminders"
 
     val WAKING_THREE_HOUR_SLOTS = listOf(6, 9, 12, 15, 18, 21)
+
+    private val reminderJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private const val TWO_HOURS_MS = 2L * 60L * 60L * 1000L
     private const val PREFS_TODO = "veerya_todo_reminder_prefs"
     private const val KEY_TODO_ENABLED = "todo_reminders_enabled"
     private const val KEY_TODO_PENDING_TITLES = "todo_pending_titles"
     private const val TITLE_DELIMITER = "\u001F"
+
+    private const val PREFS_CUSTOM_REMINDERS = "veerya_custom_reminders_prefs"
+    private const val KEY_CHARYA_REMINDERS_JSON = "charya_reminders_json"
+    private const val KEY_SUPPLEMENT_REMINDERS_JSON = "supplement_reminders_json"
 
     private const val PREFS_RHYTHM = "veerya_rhythm_prefs"
     private const val KEY_RHYTHM_INTERVAL = "rhythm_interval_hours"
@@ -73,6 +117,8 @@ object VeeryaNotificationManager {
     private const val NOTIFICATION_ID_STEPS = 2002
     private const val NOTIFICATION_ID_STEP_MILESTONE = 2003
     private const val NOTIFICATION_ID_TODO = 2004
+    private const val NOTIFICATION_ID_CHARYA_BASE = 2200
+    private const val NOTIFICATION_ID_SUPPLEMENT_BASE = 2600
 
     private const val REQUEST_CODE_PLANNER_BASE = 3100
     private const val REQUEST_CODE_FOOD_ALARM = 3001
@@ -80,6 +126,9 @@ object VeeryaNotificationManager {
     private const val REQUEST_CODE_TODO_ALARM = 3004
     private const val REQUEST_CODE_QUICK_WATER = 4201
     private const val REQUEST_CODE_QUICK_STEPS = 4202
+    private const val REQUEST_CODE_CHARYA_BASE = 6000
+    private const val REQUEST_CODE_SUPPLEMENT_BASE = 7500
+    private const val REQUEST_CODE_QUICK_SUPP_BASE = 9000
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -117,10 +166,28 @@ object VeeryaNotificationManager {
             description = "Reminds you every 2 hours about pending checklist tasks until completed."
         }
 
+        val charyaChannel = NotificationChannel(
+            CHANNEL_CHARYA,
+            "Charya Daily Timers",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Custom daily focus timer reminders for your active Charya routines."
+        }
+
+        val supplementChannel = NotificationChannel(
+            CHANNEL_SUPPLEMENTS,
+            "Fuel Supplement Reminders",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Daily intake reminders for Creatine, Whey Protein, Electrolytes, and custom supplements."
+        }
+
         nm.createNotificationChannel(plannerChannel)
         nm.createNotificationChannel(foodChannel)
         nm.createNotificationChannel(stepChannel)
         nm.createNotificationChannel(todoChannel)
+        nm.createNotificationChannel(charyaChannel)
+        nm.createNotificationChannel(supplementChannel)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -229,6 +296,156 @@ object VeeryaNotificationManager {
         if (todoEnabled && pendingTitles.isNotEmpty()) {
             syncTwoHourTodoReminders(appCtx, pendingTitles, enabled = true)
         }
+        reschedulePersistedCharyaReminders(appCtx)
+        reschedulePersistedSupplementReminders(appCtx)
+    }
+
+    fun syncCharyaReminders(context: Context, habits: List<Habit>) {
+        val appCtx = context.applicationContext
+        ensureChannels(appCtx)
+        val prefs = appCtx.getSharedPreferences(PREFS_CUSTOM_REMINDERS, Context.MODE_PRIVATE)
+        val previous = readPersistedCharyaReminders(prefs)
+        val next = habits
+            .filter { it.reminderEnabled }
+            .map { h ->
+                PersistedCharyaReminder(
+                    id = h.id,
+                    title = h.title.trim().ifBlank { "Charya Focus" }.take(60),
+                    hour = h.reminderHour.coerceIn(0, 23),
+                    minute = h.reminderMinute.coerceIn(0, 59),
+                    focusMinutes = h.safeDailyFocusMinutes,
+                    activeDay = h.safeUnlockedDay,
+                    requestCode = REQUEST_CODE_CHARYA_BASE + (h.id.hashCode() and 0x03FF)
+                )
+            }
+        val nextCodes = next.map { it.requestCode }.toSet()
+        previous.forEach { old ->
+            if (old.requestCode !in nextCodes) {
+                cancelDailyAlarm(appCtx, ACTION_CHARYA_REMINDER, old.requestCode)
+            }
+        }
+        prefs.edit()
+            .putString(KEY_CHARYA_REMINDERS_JSON, reminderJson.encodeToString(next))
+            .apply()
+        next.forEach { entry ->
+            scheduleCharyaAlarm(appCtx, entry)
+        }
+    }
+
+    fun syncSupplementReminders(context: Context, supplements: List<SupplementItem>) {
+        val appCtx = context.applicationContext
+        ensureChannels(appCtx)
+        val prefs = appCtx.getSharedPreferences(PREFS_CUSTOM_REMINDERS, Context.MODE_PRIVATE)
+        val previous = readPersistedSupplementReminders(prefs)
+        val next = supplements
+            .filter { it.reminderEnabled }
+            .map { s ->
+                PersistedSupplementReminder(
+                    id = s.id,
+                    name = s.name.trim().ifBlank { "Supplement" }.take(60),
+                    dosageLabel = s.dosageLabel.trim().ifBlank { "1 serving" }.take(50),
+                    hour = s.reminderHour.coerceIn(0, 23),
+                    minute = s.reminderMinute.coerceIn(0, 59),
+                    requestCode = REQUEST_CODE_SUPPLEMENT_BASE + (s.id.hashCode() and 0x03FF)
+                )
+            }
+        val nextCodes = next.map { it.requestCode }.toSet()
+        previous.forEach { old ->
+            if (old.requestCode !in nextCodes) {
+                cancelDailyAlarm(appCtx, ACTION_SUPPLEMENT_REMINDER, old.requestCode)
+            }
+        }
+        prefs.edit()
+            .putString(KEY_SUPPLEMENT_REMINDERS_JSON, reminderJson.encodeToString(next))
+            .apply()
+        next.forEach { entry ->
+            scheduleSupplementAlarm(appCtx, entry)
+        }
+    }
+
+    private fun reschedulePersistedCharyaReminders(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_CUSTOM_REMINDERS, Context.MODE_PRIVATE)
+        readPersistedCharyaReminders(prefs).forEach { scheduleCharyaAlarm(context, it) }
+    }
+
+    private fun reschedulePersistedSupplementReminders(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_CUSTOM_REMINDERS, Context.MODE_PRIVATE)
+        readPersistedSupplementReminders(prefs).forEach { scheduleSupplementAlarm(context, it) }
+    }
+
+    private fun readPersistedCharyaReminders(prefs: android.content.SharedPreferences): List<PersistedCharyaReminder> {
+        val raw = prefs.getString(KEY_CHARYA_REMINDERS_JSON, null) ?: return emptyList()
+        return runCatching { reminderJson.decodeFromString<List<PersistedCharyaReminder>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun readPersistedSupplementReminders(prefs: android.content.SharedPreferences): List<PersistedSupplementReminder> {
+        val raw = prefs.getString(KEY_SUPPLEMENT_REMINDERS_JSON, null) ?: return emptyList()
+        return runCatching { reminderJson.decodeFromString<List<PersistedSupplementReminder>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun scheduleCharyaAlarm(context: Context, entry: PersistedCharyaReminder) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, VeeryaAlertReceiver::class.java).apply {
+            action = ACTION_CHARYA_REMINDER
+            putExtra(EXTRA_HABIT_ID, entry.id)
+            putExtra(EXTRA_HABIT_TITLE, entry.title)
+            putExtra(EXTRA_HABIT_FOCUS_MINUTES, entry.focusMinutes)
+            putExtra(EXTRA_HABIT_ACTIVE_DAY, entry.activeDay)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            entry.requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, entry.hour)
+            set(Calendar.MINUTE, entry.minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        alarmManager.setInexactRepeating(
+            AlarmManager.RTC_WAKEUP,
+            cal.timeInMillis,
+            AlarmManager.INTERVAL_DAY,
+            pending
+        )
+    }
+
+    private fun scheduleSupplementAlarm(context: Context, entry: PersistedSupplementReminder) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, VeeryaAlertReceiver::class.java).apply {
+            action = ACTION_SUPPLEMENT_REMINDER
+            putExtra(EXTRA_SUPPLEMENT_ID, entry.id)
+            putExtra(EXTRA_SUPPLEMENT_NAME, entry.name)
+            putExtra(EXTRA_SUPPLEMENT_DOSAGE, entry.dosageLabel)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            entry.requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, entry.hour)
+            set(Calendar.MINUTE, entry.minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        alarmManager.setInexactRepeating(
+            AlarmManager.RTC_WAKEUP,
+            cal.timeInMillis,
+            AlarmManager.INTERVAL_DAY,
+            pending
+        )
     }
 
     @SuppressLint("MissingPermission")
@@ -609,6 +826,84 @@ object VeeryaNotificationManager {
 
         return try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_STEP_MILESTONE, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showCharyaReminder(
+        context: Context,
+        habitId: String,
+        title: String,
+        focusMinutes: Int,
+        activeDay: Int
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        ensureChannels(context)
+        val notifId = NOTIFICATION_ID_CHARYA_BASE + (habitId.hashCode() and 0x01FF)
+        val tapIntent = buildModulePendingIntent(context, ModuleName.Charya, notifId)
+        val body = "Day $activeDay checklist is ready (${focusMinutes}m focus block). Open Charya to start your session."
+        val notification = NotificationCompat.Builder(context, CHANNEL_CHARYA)
+            .setSmallIcon(R.drawable.ic_stat_veerya)
+            .setContentTitle("Charya Timer · $title")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setColor(0xFFE50914.toInt())
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(tapIntent)
+            .addAction(0, "Open Charya", tapIntent)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(notifId, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showSupplementReminder(
+        context: Context,
+        supplementId: String,
+        name: String,
+        dosageLabel: String
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        ensureChannels(context)
+        val slot = supplementId.hashCode() and 0x01FF
+        val notifId = NOTIFICATION_ID_SUPPLEMENT_BASE + slot
+        val tapIntent = buildModulePendingIntent(context, ModuleName.Nutrition, notifId)
+        val markTakenIntent = Intent(context, VeeryaAlertReceiver::class.java).apply {
+            action = ACTION_QUICK_TAKE_SUPPLEMENT
+            putExtra(EXTRA_SUPPLEMENT_ID, supplementId)
+            putExtra(EXTRA_NOTIFICATION_ID, notifId)
+        }
+        val markTakenPending = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_QUICK_SUPP_BASE + slot,
+            markTakenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val body = "$dosageLabel · Tap Mark Taken to check off today's stack and keep your streak alive."
+        val notification = NotificationCompat.Builder(context, CHANNEL_SUPPLEMENTS)
+            .setSmallIcon(R.drawable.ic_stat_veerya)
+            .setContentTitle("Fuel Stack · Time for $name")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setColor(0xFFE50914.toInt())
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(tapIntent)
+            .addAction(0, "Mark Taken", markTakenPending)
+            .addAction(0, "Open Fuel", tapIntent)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(notifId, notification)
             true
         } catch (_: SecurityException) {
             false

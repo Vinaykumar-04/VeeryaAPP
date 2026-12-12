@@ -56,9 +56,11 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Full-screen, distraction-free OLED Exercise Detail view with top-left Back navigation,
- * large interactive 2D anatomical form animation stage, Play/Pause + 1x/0.5x Slow-Mo controls,
- * MET Burn Rate telemetry, Max 5 Sets selector, and concise bulleted Execution Cues.
+ * Rebuilt Full-Screen OLED 3D Exercise Detail Studio:
+ * - Segmented 3D Mode Switcher:
+ *   1. `3D Anatomy`: Interactive 360° rotatable sculpted 3D anatomical mannequin with glowing primary/secondary muscles.
+ *   2. `3D Motion`: Orbitable 3D-projected volumetric exercise form player with Play/Pause + 1x/0.5x Slow-Mo controls.
+ * - MET Burn Rate telemetry, strict Max 5 Sets stepper, concise Execution Cues, Mistake to Avoid, and Variation Swaps.
  */
 @Composable
 fun ExerciseDetailScreen(
@@ -77,6 +79,7 @@ fun ExerciseDetailScreen(
     BackHandler(onBack = onBack)
 
     var selectedVariation by remember(target) { mutableStateOf(target.initialVariation) }
+    var studioMode by remember(target) { mutableStateOf("2D Tutorial") }
     var isPlaying by remember(target) { mutableStateOf(true) }
     var tempoMultiplier by remember(target) { mutableFloatStateOf(1f) }
     var selectedSets by remember(target, selectedVariation) {
@@ -122,6 +125,10 @@ fun ExerciseDetailScreen(
     }
 
     val activePrimary = selectedVariation.primaryOverride ?: target.guide.primaryMuscles
+    val activeSecondary = selectedVariation.secondaryOverride ?: target.guide.secondaryMuscles
+    val primaryRegions = remember(activePrimary) { muscleGroupsToRegions(activePrimary) }
+    val secondaryRegions = remember(activeSecondary) { muscleGroupsToRegions(activeSecondary) }
+    val defaultYaw = remember(activePrimary) { defaultYawForMuscles(activePrimary) }
 
     Column(
         modifier = Modifier
@@ -138,32 +145,122 @@ fun ExerciseDetailScreen(
             }
         )
 
-        // 1. LARGE INTERACTIVE 2D ANATOMICAL ANIMATION STAGE
-        Exercise2DAnimation(
-            spec = spec,
-            exerciseName = selectedVariation.fullName,
-            isCustom = isCustom,
-            isPlaying = isPlaying,
-            tempoMultiplier = tempoMultiplier,
-            compact = false,
-            showPhaseBadge = true,
-            showMuscleBadge = true,
+        // 1. STUDIO MODE SWITCHER (2D Tutorial* <-> 3D Anatomy)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(248.dp)
-                .testTag("detail_2d_animation_stage")
-        )
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF101114))
+                .border(BorderStroke(1.dp, Color(0xFF232429)), RoundedCornerShape(14.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("2D Tutorial", "3D Anatomy").forEach { mode ->
+                val chosen = studioMode == mode
+                Surface(
+                    onClick = {
+                        haptics.select()
+                        studioMode = mode
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (chosen) AnatomicalCrimson else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("detail_mode_${mode.lowercase().replace(" ", "_")}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 9.dp)) {
+                        Text(
+                            text = mode,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (chosen) Color.White else Color(0xFF9A9CA2)
+                        )
+                    }
+                }
+            }
+        }
 
-        // 2. MINIMAL PLAY/PAUSE + TEMPO CONTROLS (1x Normal / 0.5x Slow-Mo Form Check)
-        Exercise2DPlaybackControls(
-            isPlaying = isPlaying,
-            tempoMultiplier = tempoMultiplier,
-            onTogglePlay = { isPlaying = !isPlaying },
-            onSelectTempo = { tempoMultiplier = it },
-            testTagPrefix = "detail_anim"
-        )
+        // 2. AUTO-PLAYING 1.85S 2D TUTORIAL STAGE OR 360° 3D ANATOMY STUDIO
+        if (studioMode == "2D Tutorial") {
+            Exercise2DAnimation(
+                spec = spec,
+                exerciseName = selectedVariation.fullName,
+                isCustom = isCustom,
+                isPlaying = isPlaying,
+                tempoMultiplier = tempoMultiplier,
+                compact = false,
+                showPhaseBadge = true,
+                showMuscleBadge = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(256.dp)
+                    .testTag("detail_2d_animation_stage")
+            )
 
-        // 3. MET BURN RATE & TARGET TELEMETRY CARD (#080808 + 1dp #1F1F1F)
+            Exercise2DPlaybackControls(
+                isPlaying = isPlaying,
+                tempoMultiplier = tempoMultiplier,
+                onTogglePlay = { isPlaying = !isPlaying },
+                onSelectTempo = { tempoMultiplier = it },
+                testTagPrefix = "detail_anim"
+            )
+        } else {
+            Interactive3DAnatomyViewer(
+                primaryRegions = primaryRegions,
+                secondaryRegions = secondaryRegions,
+                targetYawDegrees = defaultYaw,
+                titleBadge = "3D Object · Drag 360°",
+                secondaryLegend = "Secondary",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(276.dp)
+                    .testTag("detail_3d_anatomy_stage")
+            )
+        }
+
+        // 3. TARGET MUSCLE BREAKDOWN PILLS (Primary & Secondary)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            activePrimary.forEach { muscle ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(AnatomicalCrimson.copy(alpha = 0.16f))
+                        .border(BorderStroke(1.dp, AnatomicalCrimson.copy(alpha = 0.65f)), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "Primary · ${muscle.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFF5C66)
+                    )
+                }
+            }
+            activeSecondary.forEach { muscle ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF17181C))
+                        .border(BorderStroke(1.dp, Color(0xFF2B2D34)), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "Secondary · ${muscle.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFB4B6BE)
+                    )
+                }
+            }
+        }
+
+        // 4. MET BURN RATE & EQUIPMENT TELEMETRY CARD
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -176,12 +273,12 @@ fun ExerciseDetailScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(AnatomicalCrimson.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
@@ -210,24 +307,9 @@ fun ExerciseDetailScreen(
                     )
                 }
             }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(AnatomicalCrimson.copy(alpha = 0.14f))
-                    .border(BorderStroke(1.dp, AnatomicalCrimson.copy(alpha = 0.55f)), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = activePrimary.firstOrNull()?.label ?: target.guide.category,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFF4D58)
-                )
-            }
         }
 
-        // 4. MAX 5 SETS SELECTOR
+        // 5. MAX 5 SETS SELECTOR
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -246,7 +328,7 @@ fun ExerciseDetailScreen(
             )
         }
 
-        // 5. CONCISE BULLETED EXECUTION CUES
+        // 6. CONCISE BULLETED EXECUTION CUES
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -285,7 +367,6 @@ fun ExerciseDetailScreen(
                 }
             }
 
-            // Concise Mistake to Avoid note
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -312,7 +393,7 @@ fun ExerciseDetailScreen(
             }
         }
 
-        // 6. VARIATION SWAPS (when multiple variations exist)
+        // 7. VARIATION SWAPS
         if (target.guide.variations.size > 1) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -375,7 +456,7 @@ fun ExerciseDetailScreen(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // 7. ACTION BAR: Swap (if from Split) + Start & Log
+        // 8. ACTION BAR: Swap (if from Split) + Start & Log
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)

@@ -276,6 +276,8 @@ fun BrandRevealVideoSurface(
 fun VeeryaLaunchRevealOverlay(
     visible: Boolean,
     onFinished: () -> Unit,
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
+    tapasyaUnlocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberVeeryaHaptics(enabled = true, soundsEnabled = false)
@@ -283,6 +285,17 @@ fun VeeryaLaunchRevealOverlay(
     val logoScale = remember { Animatable(0.93f) }
     val lineProgress = remember { Animatable(0f) }
     val warriorQuote = remember(visible) { MahabharataQuotes.randomQuote() }
+    val resolvedThemeAccent = remember(customization) {
+        com.example.ui.theme.resolveVeeryaColors(darkTheme = true, customization = customization).accent
+    }
+    val logoPalette = remember(customization, resolvedThemeAccent, tapasyaUnlocked) {
+        resolveBrandLogoPalette(
+            customization = customization,
+            themeAccent = resolvedThemeAccent,
+            tapasyaUnlocked = tapasyaUnlocked,
+            isDarkSurface = true
+        )
+    }
 
     LaunchedEffect(visible) {
         if (!visible) return@LaunchedEffect
@@ -330,40 +343,43 @@ fun VeeryaLaunchRevealOverlay(
                 .testTag("launch_brand_reveal_overlay"),
             contentAlignment = Alignment.Center
         ) {
-            // Whisper-soft crimson aura behind the pure-black mark
-            Box(
-                modifier = Modifier
-                    .size(300.dp)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                CrimsonAccent.copy(alpha = 0.14f * logoAlpha.value),
-                                Color.Transparent
+            // Whisper-soft Tapasya Gold / Custom HSV atmospheric aura behind the centered mark
+            if (customization.brandLogoGlowEnabled) {
+                Box(
+                    modifier = Modifier
+                        .size(320.dp)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    logoPalette.primaryGlowColor.copy(alpha = 0.18f * logoAlpha.value),
+                                    logoPalette.secondaryGlowColor.copy(alpha = 0.06f * logoAlpha.value),
+                                    Color.Transparent
+                                )
                             )
                         )
-                    )
-            )
+                )
+            }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.veerya_brand_main),
+                VeeryaCenteredBrandLogo(
+                    customization = customization,
+                    tapasyaUnlocked = tapasyaUnlocked,
+                    size = 168.dp,
+                    forceDarkSurface = true,
                     contentDescription = "Veerya Charya",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(216.dp)
-                        .graphicsLayer {
-                            alpha = logoAlpha.value
-                            scaleX = logoScale.value
-                            scaleY = logoScale.value
-                        }
+                    modifier = Modifier.graphicsLayer {
+                        alpha = logoAlpha.value
+                        scaleX = logoScale.value
+                        scaleY = logoScale.value
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                // Ultra-thin precision crimson loading hairline
+                // Ultra-thin precision theme-matched loading hairline
                 Box(
                     modifier = Modifier
                         .width(88.dp)
@@ -377,8 +393,8 @@ fun VeeryaLaunchRevealOverlay(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        CrimsonAccent.copy(alpha = 0.35f),
-                                        CrimsonAccentBright
+                                        logoPalette.primaryGlowColor.copy(alpha = 0.38f),
+                                        logoPalette.secondaryGlowColor
                                     )
                                 )
                             )
@@ -407,7 +423,7 @@ fun VeeryaLaunchRevealOverlay(
                     fontSize = 8.5.sp,
                     letterSpacing = 1.4.sp,
                     fontWeight = FontWeight.Medium,
-                    color = CrimsonAccentBright.copy(alpha = 0.56f * logoAlpha.value),
+                    color = logoPalette.secondaryGlowColor.copy(alpha = 0.62f * logoAlpha.value),
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )

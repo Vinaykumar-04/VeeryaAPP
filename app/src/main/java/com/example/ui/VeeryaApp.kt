@@ -521,7 +521,8 @@ fun VeeryaApp(
                                 onSignOut = onSignOut,
                                 onOpenPaywall = viewModel::openPaywall,
                                 onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
-                                onUpdateBodyMetrics = viewModel::updateBodyMetrics
+                                onUpdateBodyMetrics = viewModel::updateBodyMetrics,
+                                onUpdateCustomization = viewModel::updateCustomization
                             )
                         } else {
                             val targetModule = ModuleName.entries.firstOrNull { it.name == targetKey }
@@ -530,8 +531,36 @@ fun VeeryaApp(
                                 ModuleName.Home -> Unit
                                 ModuleName.Charya -> CharyaScreen(
                                     habits = uiState.habits,
-                                    onAddHabit = viewModel::addHabit,
-                                    onUpdateHabit = viewModel::updateHabit,
+                                    onAddHabit = { title, cat, sched, win, remEn, remH, remM, days, mins, plan, day1Tasks ->
+                                        viewModel.addHabit(
+                                            title = title,
+                                            category = cat,
+                                            schedule = sched,
+                                            windowMonths = win,
+                                            reminderEnabled = remEn,
+                                            reminderHour = remH,
+                                            reminderMinute = remM,
+                                            targetDays = days,
+                                            dailyFocusMinutes = mins,
+                                            completionPlan = plan,
+                                            day1Tasks = day1Tasks
+                                        )
+                                    },
+                                    onUpdateHabit = { id, title, cat, sched, win, remEn, remH, remM, days, mins, plan ->
+                                        viewModel.updateHabit(
+                                            id = id,
+                                            title = title,
+                                            category = cat,
+                                            schedule = sched,
+                                            windowMonths = win,
+                                            reminderEnabled = remEn,
+                                            reminderHour = remH,
+                                            reminderMinute = remM,
+                                            targetDays = days,
+                                            dailyFocusMinutes = mins,
+                                            completionPlan = plan
+                                        )
+                                    },
                                     onMoveHabit = viewModel::moveHabit,
                                     onDeleteHabit = { id ->
                                         val removed = uiState.habits.firstOrNull { it.id == id }
@@ -543,7 +572,12 @@ fun VeeryaApp(
                                         }
                                     },
                                     onToggleHabit = viewModel::toggleHabit,
-                                    onToggleHabitDate = viewModel::toggleHabitOnDate
+                                    onToggleHabitDate = viewModel::toggleHabitOnDate,
+                                    onToggleChecklistItem = viewModel::toggleCharyaChecklistItem,
+                                    onAddDayTask = viewModel::addCharyaDayTask,
+                                    onDeleteDayTask = viewModel::deleteCharyaDayTask,
+                                    onApplyDayTemplate = viewModel::applyCharyaDayTemplate,
+                                    onCompleteCharyaDay = viewModel::completeCharyaDay
                                 )
                                 ModuleName.Train -> TrainScreen(
                                     workouts = uiState.workouts,
@@ -623,7 +657,14 @@ fun VeeryaApp(
                                     isPro = uiState.isProEffective,
                                     remainingSmartUsesToday = uiState.remainingSmartUsesToday,
                                     dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
-                                    onOpenPaywall = viewModel::openPaywall
+                                    onOpenPaywall = viewModel::openPaywall,
+                                    supplements = uiState.supplementStack,
+                                    supplementLogs = uiState.supplementLogs,
+                                    onToggleSupplementTaken = viewModel::toggleSupplementTaken,
+                                    onAddSupplement = viewModel::addCustomSupplement,
+                                    onDeleteSupplement = viewModel::deleteSupplement,
+                                    onRestoreDefaultSupplements = viewModel::restoreDefaultSupplements,
+                                    onUpdateSupplementReminder = viewModel::updateSupplementReminder
                                 )
                                 ModuleName.Wellness -> WellnessScreen(
                                     logs = uiState.wellnessLogs,
@@ -724,6 +765,7 @@ fun VeeryaApp(
                                     selectedAppIconBackground = uiState.selectedAppIconBackground,
                                     matchAppIconToTheme = uiState.matchAppIconToTheme,
                                     isRoyalGoldIconUnlocked = uiState.isRoyalGoldIconUnlocked,
+                                    tapasyaUnlocked = uiState.tapasyaUnlocked,
                                     onSelectAppIconBackground = viewModel::selectAppIconBackground,
                                     onToggleMatchAppIconToTheme = viewModel::setMatchAppIconToTheme,
                                     onShowMessage = viewModel::showStatus,

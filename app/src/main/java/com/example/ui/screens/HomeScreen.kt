@@ -1408,6 +1408,7 @@ fun HomeScreen(
                 tapasyaTapCount = tapasyaTapTimestamps.size,
                 tapasyaUnlocked = tapasyaUnlocked,
                 onTapGeometricEmblem = handleGeometricEmblemTap,
+                customization = customization,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 

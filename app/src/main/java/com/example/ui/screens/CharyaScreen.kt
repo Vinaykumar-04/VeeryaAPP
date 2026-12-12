@@ -92,9 +92,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.ui.components.CharyaContributionHabitCard
+import com.example.ui.components.CharyaDayWorkspaceSheet
 import com.example.ui.components.CharyaStreakMilestone
 import com.example.ui.components.CharyaStreakMilestoneBanner
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.GuidedCharyaSetupSheet
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StyledTextField
 import com.example.ui.components.TactileTickBadge
@@ -127,7 +129,11 @@ fun CharyaScreen(
         windowMonths: Int,
         reminderEnabled: Boolean,
         reminderHour: Int,
-        reminderMinute: Int
+        reminderMinute: Int,
+        targetDays: Int,
+        dailyFocusMinutes: Int,
+        completionPlan: String,
+        day1Tasks: List<String>
     ) -> Unit,
     onUpdateHabit: (
         id: String,
@@ -137,56 +143,35 @@ fun CharyaScreen(
         windowMonths: Int,
         reminderEnabled: Boolean,
         reminderHour: Int,
-        reminderMinute: Int
-    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+        reminderMinute: Int,
+        targetDays: Int,
+        dailyFocusMinutes: Int,
+        completionPlan: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
     onMoveHabit: (id: String, direction: Int) -> Unit = { _, _ -> },
     onDeleteHabit: (String) -> Unit,
     onToggleHabit: (String) -> Unit,
-    onToggleHabitDate: (id: String, dateKey: String) -> Unit = { id, _ -> onToggleHabit(id) }
+    onToggleHabitDate: (id: String, dateKey: String) -> Unit = { id, _ -> onToggleHabit(id) },
+    onToggleChecklistItem: (habitId: String, dayNumber: Int, itemId: String) -> Unit = { _, _, _ -> },
+    onAddDayTask: (habitId: String, dayNumber: Int, text: String) -> Unit = { _, _, _ -> },
+    onDeleteDayTask: (habitId: String, dayNumber: Int, itemId: String) -> Unit = { _, _, _ -> },
+    onApplyDayTemplate: (habitId: String, dayNumber: Int, tasks: List<String>) -> Unit = { _, _, _ -> },
+    onCompleteCharyaDay: (habitId: String, dayNumber: Int) -> Unit = { _, _ -> }
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     val platformHaptics = LocalHapticFeedback.current
     var editingHabitId by remember { mutableStateOf<String?>(null) }
-    var title by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Daily Discipline") }
-    var schedulePreset by remember { mutableStateOf("Daily") } // Daily, Weekdays, Custom, Weekly
-    var weeklyTarget by remember { mutableIntStateOf(3) }
-    var selectedDays by remember { mutableStateOf(listOf(1, 2, 3, 4, 5)) }
-    var windowMonths by remember { mutableIntStateOf(4) }
-    var reminderEnabled by remember { mutableStateOf(false) }
-    var reminderHour by remember { mutableIntStateOf(9) }
+    var workspaceHabitId by remember { mutableStateOf<String?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
-    var lastSaveAtMs by remember { mutableLongStateOf(0L) }
 
     val openCreateHabitSheet: () -> Unit = {
         editingHabitId = null
-        title = ""
-        category = "Daily Discipline"
-        schedulePreset = "Daily"
-        weeklyTarget = 3
-        selectedDays = listOf(1, 2, 3, 4, 5)
-        windowMonths = 4
-        reminderEnabled = false
-        reminderHour = 9
         showAddSheet = true
     }
 
     val openEditHabitSheet: (Habit) -> Unit = { habit ->
         editingHabitId = habit.id
-        title = habit.title
-        category = habit.category
-        schedulePreset = when {
-            habit.schedule.isWeekly -> "Weekly"
-            habit.schedule.isSelectedDays && habit.schedule.safeDays == listOf(1, 2, 3, 4, 5) -> "Weekdays"
-            habit.schedule.isSelectedDays -> "Custom"
-            else -> "Daily"
-        }
-        weeklyTarget = habit.schedule.safeTarget
-        selectedDays = habit.schedule.safeDays.ifEmpty { listOf(1, 2, 3, 4, 5) }
-        windowMonths = habit.safeWindowMonths
-        reminderEnabled = habit.reminderEnabled
-        reminderHour = habit.reminderHour
         showAddSheet = true
     }
 
@@ -482,6 +467,9 @@ fun CharyaScreen(
                             },
                             onOpenCustomize = {
                                 openEditHabitSheet(habit)
+                            },
+                            onOpenWorkspace = {
+                                workspaceHabitId = habit.id
                             }
                         )
                     }
@@ -491,319 +479,48 @@ fun CharyaScreen(
     }
 
     if (showAddSheet) {
-        val isEditing = editingHabitId != null
+        val editingHabit = remember(habits, editingHabitId) {
+            habits.firstOrNull { it.id == editingHabitId }
+        }
         val editingIndex = remember(habits, editingHabitId) {
             habits.indexOfFirst { it.id == editingHabitId }
         }
-        IosBottomSheet(
-            onDismissRequest = { showAddSheet = false },
-            title = if (isEditing) "Edit Habit" else "Create Habit"
-        ) {
-            StyledTextField(
-                value = title,
-                onValueChange = { if (it.length <= 80) title = it },
-                label = "Habit Name",
-                placeholder = "e.g. Morning meditation, 10k steps",
-                modifier = Modifier.testTag("charya_title_input")
-            )
+        GuidedCharyaSetupSheet(
+            editingHabit = editingHabit,
+            editingIndex = editingIndex,
+            totalHabitsCount = habits.size,
+            onDismiss = { showAddSheet = false },
+            onCreateHabit = onAddHabit,
+            onUpdateHabit = onUpdateHabit,
+            onMoveHabit = onMoveHabit,
+            onDeleteHabit = onDeleteHabit
+        )
+    }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "SCHEDULE",
-                style = MaterialTheme.typography.labelMedium,
-                color = vc.muted,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
-            IosSegmentedControl(
-                options = listOf("Daily", "Weekdays", "Custom", "Weekly"),
-                selectedOption = schedulePreset,
-                onSelect = { label ->
-                    haptics.select()
-                    schedulePreset = label
-                    if (label == "Weekdays") {
-                        selectedDays = listOf(1, 2, 3, 4, 5)
-                    }
-                },
-                testTagPrefix = "charya_schedule"
-            )
-
-            if (schedulePreset == "Weekly") {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Days / week", style = MaterialTheme.typography.bodyLarge, color = vc.foreground)
-                    Text("$weeklyTarget×", style = MaterialTheme.typography.titleMedium, color = readableAccentText(vc.accent, vc.isDark))
-                }
-                Slider(
-                    value = weeklyTarget.toFloat(),
-                    onValueChange = { raw ->
-                        val next = raw.roundToInt().coerceIn(1, 7)
-                        if (next != weeklyTarget) {
-                            weeklyTarget = next
-                            haptics.sliderStep((next - 1) / 6f)
-                        }
-                    },
-                    valueRange = 1f..7f,
-                    steps = 5,
-                    colors = SliderDefaults.colors(
-                        thumbColor = vc.accent,
-                        activeTrackColor = vc.accent,
-                        inactiveTrackColor = vc.surfaceField
-                    )
-                )
+    val activeWorkspaceHabit = remember(habits, workspaceHabitId) {
+        habits.firstOrNull { it.id == workspaceHabitId }
+    }
+    if (activeWorkspaceHabit != null) {
+        CharyaDayWorkspaceSheet(
+            habit = activeWorkspaceHabit,
+            onDismiss = { workspaceHabitId = null },
+            onEditHabit = { openEditHabitSheet(activeWorkspaceHabit) },
+            onToggleChecklistItem = { dayNum, itemId ->
+                onToggleChecklistItem(activeWorkspaceHabit.id, dayNum, itemId)
+            },
+            onAddDayTask = { dayNum, taskText ->
+                onAddDayTask(activeWorkspaceHabit.id, dayNum, taskText)
+            },
+            onDeleteDayTask = { dayNum, itemId ->
+                onDeleteDayTask(activeWorkspaceHabit.id, dayNum, itemId)
+            },
+            onApplyDayTemplate = { dayNum, tasks ->
+                onApplyDayTemplate(activeWorkspaceHabit.id, dayNum, tasks)
+            },
+            onCompleteDay = { dayNum ->
+                onCompleteCharyaDay(activeWorkspaceHabit.id, dayNum)
             }
-
-            if (schedulePreset == "Custom") {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("S", "M", "T", "W", "T", "F", "S").forEachIndexed { index, dayLetter ->
-                        val active = index in selectedDays
-                        Surface(
-                            onClick = {
-                                haptics.select()
-                                selectedDays = if (active) {
-                                    selectedDays.filterNot { it == index }
-                                } else {
-                                    (selectedDays + index).sorted()
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) vc.accent else vc.surfaceField,
-                            border = BorderStroke(1.dp, if (active) vc.accent else vc.border),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp)
-                                .testTag("charya_day_$index")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = dayLetter,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (active) Color.White else vc.muted
-                                )
-                            }
-                        }
-                    }
-                }
-                if (selectedDays.isEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Pick at least 1 day.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = vc.dangerText
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "HEATMAP WINDOW",
-                style = MaterialTheme.typography.labelMedium,
-                color = vc.muted,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
-            val windowOptions = listOf(4 to "Last 4 months", 2 to "Last 2 months", 1 to "Current month")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                windowOptions.forEach { (months, label) ->
-                    SelectableChip(
-                        label = label,
-                        selected = windowMonths == months,
-                        onClick = {
-                            haptics.select()
-                            windowMonths = months
-                        },
-                        modifier = Modifier.testTag("charya_window_${months}m")
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "REMINDER",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = vc.muted
-                )
-                SelectableChip(
-                    label = if (reminderEnabled) "On · %02d:00".format(reminderHour) else "Off",
-                    selected = reminderEnabled,
-                    onClick = {
-                        haptics.select()
-                        reminderEnabled = !reminderEnabled
-                    },
-                    modifier = Modifier.testTag("charya_reminder_toggle")
-                )
-            }
-            if (reminderEnabled) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(7, 9, 13, 18, 21).forEach { hr ->
-                        SelectableChip(
-                            label = "%02d:00".format(hr),
-                            selected = reminderHour == hr,
-                            onClick = {
-                                haptics.select()
-                                reminderHour = hr
-                            },
-                            modifier = Modifier.testTag("charya_reminder_hr_$hr")
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "CATEGORY",
-                style = MaterialTheme.typography.labelMedium,
-                color = vc.muted,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AppConstants.HABIT_CATEGORIES.forEach { option ->
-                    SelectableChip(
-                        label = option,
-                        selected = category == option,
-                        onClick = {
-                            haptics.select()
-                            category = option
-                        }
-                    )
-                }
-            }
-
-            if (isEditing && editingHabitId != null) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SelectableChip(
-                        label = "Move Up",
-                        selected = false,
-                        onClick = {
-                            if (editingIndex > 0) {
-                                haptics.select()
-                                onMoveHabit(editingHabitId!!, -1)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("charya_move_up_button")
-                    )
-                    SelectableChip(
-                        label = "Move Down",
-                        selected = false,
-                        onClick = {
-                            if (editingIndex in 0 until habits.lastIndex) {
-                                haptics.select()
-                                onMoveHabit(editingHabitId!!, 1)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("charya_move_down_button")
-                    )
-                    Surface(
-                        onClick = {
-                            haptics.warning()
-                            onDeleteHabit(editingHabitId!!)
-                            showAddSheet = false
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                        color = vc.accentSoft,
-                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("delete_habit_${editingHabitId}")
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Delete",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = vc.accent
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-            val canSubmit = title.trim().isNotEmpty() &&
-                (schedulePreset != "Custom" || selectedDays.isNotEmpty())
-
-            PrimaryAccentButton(
-                text = if (isEditing) "Save Changes" else "Create Habit",
-                enabled = canSubmit,
-                onClick = {
-                    val nowMs = SystemClock.elapsedRealtime()
-                    if (nowMs - lastSaveAtMs < 300L) return@PrimaryAccentButton
-                    lastSaveAtMs = nowMs
-                    val schedule = when (schedulePreset) {
-                        "Weekly" -> HabitSchedule.weekly(weeklyTarget)
-                        "Weekdays" -> HabitSchedule.selectedDays(listOf(1, 2, 3, 4, 5))
-                        "Custom" -> HabitSchedule.selectedDays(selectedDays)
-                        else -> HabitSchedule.daily()
-                    }
-                    haptics.success()
-                    val targetId = editingHabitId
-                    if (targetId != null) {
-                        onUpdateHabit(
-                            targetId,
-                            title.trim(),
-                            category,
-                            schedule,
-                            windowMonths,
-                            reminderEnabled,
-                            reminderHour,
-                            0
-                        )
-                    } else {
-                        onAddHabit(
-                            title.trim(),
-                            category,
-                            schedule,
-                            windowMonths,
-                            reminderEnabled,
-                            reminderHour,
-                            0
-                        )
-                    }
-                    showAddSheet = false
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("charya_save_routine_button")
-            )
-        }
+        )
     }
 }
 

@@ -26,12 +26,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -91,6 +95,7 @@ fun CharyaContributionHabitCard(
     isMilestoneOnComplete: Boolean,
     onToggleDate: (dateKey: String) -> Unit,
     onOpenCustomize: () -> Unit,
+    onOpenWorkspace: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalVeeryaHaptics.current
@@ -218,7 +223,7 @@ fun CharyaContributionHabitCard(
                 }
             }
 
-            // Center title & time window subtitle
+            // Center title & time window subtitle (opens Day Workspace if provided)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -227,7 +232,7 @@ fun CharyaContributionHabitCard(
                         indication = null,
                         onClick = {
                             haptics.tap()
-                            onOpenCustomize()
+                            if (onOpenWorkspace != null) onOpenWorkspace() else onOpenCustomize()
                         }
                     ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -301,6 +306,77 @@ fun CharyaContributionHabitCard(
                     tint = HeatmapMutedLabel,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+
+        // INTERACTIVE DAY-BY-DAY CHECKLIST & FOCUS TIMER LAUNCHER STRIP
+        if (onOpenWorkspace != null) {
+            val activeDay = habit.safeUnlockedDay
+            val activePlan = habit.planForDay(activeDay)
+            val checkedCount = activePlan.items.count { it.isDone }
+            val totalTasks = activePlan.items.size
+            val taskSummary = when {
+                totalTasks > 0 -> "$checkedCount/$totalTasks tasks"
+                else -> "Add Day $activeDay tasks"
+            }
+
+            Surface(
+                onClick = {
+                    haptics.select()
+                    onOpenWorkspace()
+                },
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF141519),
+                border = BorderStroke(1.dp, Color(0xFF24262C)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("habit_open_workspace_${habit.id}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Checklist,
+                        contentDescription = "Open Day $activeDay checklist",
+                        tint = HeatmapCrimson,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Day $activeDay/${habit.safeTargetDays} · $taskSummary",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Timer,
+                            contentDescription = "Focus timer",
+                            tint = HeatmapMutedLabel,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "${habit.safeDailyFocusMinutes}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HeatmapMutedLabel
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "Open Charya workspace",
+                        tint = HeatmapMutedLabel,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 

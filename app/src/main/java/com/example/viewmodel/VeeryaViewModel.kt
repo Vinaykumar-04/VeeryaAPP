@@ -14,8 +14,11 @@ import com.example.ai.VeeryaAiService
 import com.example.data.AppCustomization
 import com.example.data.AppIconBackground
 import com.example.data.AppIconManager
+import com.example.data.CharyaChecklistItem
+import com.example.data.CharyaDayPlan
 import com.example.data.CustomExerciseItem
 import com.example.data.DateUtils
+import com.example.data.DefaultSupplements
 import com.example.data.FoodLog
 import com.example.data.Habit
 import com.example.data.HabitSchedule
@@ -26,6 +29,8 @@ import com.example.data.PersistedWorkspace
 import com.example.data.ProEntitlementState
 import com.example.data.ProfilePhotoStorage
 import com.example.data.StepLog
+import com.example.data.SupplementItem
+import com.example.data.SupplementLog
 import com.example.data.TodoTask
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
@@ -38,7 +43,9 @@ import com.example.data.WorkoutConstraints
 import com.example.data.WorkoutLog
 import com.example.data.WorkoutSessionSummaryData
 import kotlin.math.roundToInt
+import com.example.firebase.LoginUserMode
 import com.example.firebase.PendingAccountSetup
+import com.example.firebase.PendingOnboardingStore
 import com.example.firebase.ProfileConstraints
 import com.example.firebase.TrialActivationOutcome
 import com.example.firebase.UserCloudRepository
@@ -116,6 +123,9 @@ data class VeeryaUiState(
     val nutritionGoal: NutritionGoal? = null,
     val trainingProfile: TrainingProfile = TrainingProfile(),
     val customExercises: List<CustomExerciseItem> = emptyList(),
+    val supplementStack: List<SupplementItem> = DefaultSupplements.defaults(),
+    val supplementStackCustomized: Boolean = false,
+    val supplementLogs: List<SupplementLog> = emptyList(),
     val isGeneratingSplitPlan: Boolean = false,
     val aiWorkoutState: AiWorkoutState = AiWorkoutState.Idle,
     val aiFoodState: AiFoodState = AiFoodState.Idle,
@@ -341,15 +351,27 @@ class VeeryaViewModel(
                 AppIconManager.setAppIconBackground(appContext, loadedIconBackground)
             }
 
-            val needsFirstLoginWelcome = !saved.customization.firstLoginWelcomeCompleted &&
-                !saved.customization.hasBodyMetrics &&
-                saved.workouts.isEmpty() &&
-                saved.foodLogs.isEmpty()
+            val pendingLoginMode = PendingOnboardingStore.consumePendingMode(appContext)
+            val needsFirstLoginWelcome = when (pendingLoginMode) {
+                LoginUserMode.NEW -> true
+                LoginUserMode.EXISTING -> false
+                null -> !saved.customization.firstLoginWelcomeCompleted &&
+                    !saved.customization.hasBodyMetrics &&
+                    saved.workouts.isEmpty() &&
+                    saved.foodLogs.isEmpty()
+            }
+            val resolvedCustomization = if (pendingLoginMode == LoginUserMode.EXISTING &&
+                !saved.customization.firstLoginWelcomeCompleted
+            ) {
+                saved.customization.copy(firstLoginWelcomeCompleted = true)
+            } else {
+                saved.customization
+            }
 
             _uiState.update {
                 it.copy(
                     theme = saved.theme,
-                    customization = saved.customization,
+                    customization = resolvedCustomization,
                     selectedAppIconBackground = loadedIconBackground,
                     matchAppIconToTheme = saved.matchAppIconToTheme,
                     habits = saved.habits,
@@ -365,6 +387,9 @@ class VeeryaViewModel(
                     stepLog = effectiveStepLog,
                     foodLogs = saved.foodLogs,
                     nutritionGoal = initialGoal,
+                    supplementStack = saved.supplementStack,
+                    supplementStackCustomized = saved.supplementStackCustomized,
+                    supplementLogs = saved.supplementLogs,
                     trainingProfile = saved.trainingProfile,
                     customExercises = saved.customExercises,
                     proState = saved.proState,
@@ -381,6 +406,8 @@ class VeeryaViewModel(
                 syncWidgetsAndAlerts()
                 VeeryaNotificationManager.syncSchedules(appContext, saved.customization)
             }
+            VeeryaNotificationManager.syncCharyaReminders(appContext, saved.habits)
+            VeeryaNotificationManager.syncSupplementReminders(appContext, saved.supplementStack)
 
             // Initialize or refresh cloud profile only when backed by a real Firebase Auth session
             val firebaseUser = FirebaseAuth.getInstance().currentUser
@@ -402,12 +429,15 @@ class VeeryaViewModel(
                 profileResult.onSuccess { profile ->
                     _uiState.update { state ->
                         val mergedPro = mergeCloudProEntitlement(state.proState, profile)
-                        val shouldShowWelcome = !profile.tutorialCompleted && !state.customization.firstLoginWelcomeCompleted
-                        val shouldKeepWelcome = state.showFirstLoginWelcome && !profile.tutorialCompleted
+                        val resolvedShowWelcome = when (pendingLoginMode) {
+                            LoginUserMode.EXISTING -> false
+                            LoginUserMode.NEW -> !state.customization.firstLoginWelcomeCompleted || state.showFirstLoginWelcome
+                            null -> state.showFirstLoginWelcome && !profile.tutorialCompleted && !state.customization.firstLoginWelcomeCompleted
+                        }
                         state.copy(
                             userProfile = profile,
                             theme = if (profile.theme in ProfileConstraints.ALLOWED_THEMES) profile.theme else state.theme,
-                            showFirstLoginWelcome = shouldShowWelcome || shouldKeepWelcome,
+                            showFirstLoginWelcome = resolvedShowWelcome,
                             showTutorialOverlay = false,
                             proState = mergedPro,
                             aacharyaWaitlist = state.aacharyaWaitlist || profile.aacharyaWaitlist,
@@ -1464,6 +1494,9 @@ class VeeryaViewModel(
             stepLog = state.stepLog,
             foodLogs = state.foodLogs,
             nutritionGoal = state.nutritionGoal,
+            supplementStack = state.supplementStack,
+            supplementStackCustomized = state.supplementStackCustomized,
+            supplementLogs = state.supplementLogs,
             trainingProfile = state.trainingProfile,
             customExercises = state.customExercises,
             proState = state.proState,
@@ -2076,10 +2109,31 @@ class VeeryaViewModel(
         windowMonths: Int = 4,
         reminderEnabled: Boolean = false,
         reminderHour: Int = 9,
-        reminderMinute: Int = 0
+        reminderMinute: Int = 0,
+        targetDays: Int = 30,
+        dailyFocusMinutes: Int = 30,
+        completionPlan: String = "",
+        day1Tasks: List<String> = emptyList()
     ) {
         val clean = title.trim()
         if (clean.isEmpty()) return
+        val safeTargetDays = targetDays.coerceIn(1, 365)
+        val cleanDay1Items = day1Tasks
+            .map { it.trim().take(120) }
+            .filter { it.isNotEmpty() }
+            .take(15)
+            .map { taskText ->
+                CharyaChecklistItem(
+                    id = UUID.randomUUID().toString(),
+                    text = taskText,
+                    isDone = false
+                )
+            }
+        val initialPlans = if (cleanDay1Items.isNotEmpty()) {
+            listOf(CharyaDayPlan(dayNumber = 1, items = cleanDay1Items))
+        } else {
+            emptyList()
+        }
         val habit = Habit(
             id = UUID.randomUUID().toString(),
             title = clean,
@@ -2089,9 +2143,15 @@ class VeeryaViewModel(
             windowMonths = windowMonths.takeIf { it in setOf(1, 2, 4) } ?: 4,
             reminderEnabled = reminderEnabled,
             reminderHour = reminderHour.coerceIn(0, 23),
-            reminderMinute = reminderMinute.coerceIn(0, 59)
+            reminderMinute = reminderMinute.coerceIn(0, 59),
+            targetDays = safeTargetDays,
+            dailyFocusMinutes = dailyFocusMinutes.coerceIn(5, 240),
+            completionPlan = completionPlan.trim().take(240),
+            currentUnlockedDay = 1,
+            dayPlans = initialPlans
         )
         _uiState.update { it.copy(habits = it.habits + habit) }
+        VeeryaNotificationManager.syncCharyaReminders(appContext, _uiState.value.habits)
         persistCurrent()
     }
 
@@ -2103,7 +2163,10 @@ class VeeryaViewModel(
         windowMonths: Int,
         reminderEnabled: Boolean,
         reminderHour: Int,
-        reminderMinute: Int
+        reminderMinute: Int,
+        targetDays: Int? = null,
+        dailyFocusMinutes: Int? = null,
+        completionPlan: String? = null
     ) {
         val clean = title.trim()
         if (clean.isEmpty()) return
@@ -2111,19 +2174,176 @@ class VeeryaViewModel(
             state.copy(
                 habits = state.habits.map { habit ->
                     if (habit.id != id) habit
-                    else habit.copy(
-                        title = clean,
-                        category = category,
-                        schedule = schedule,
-                        windowMonths = windowMonths.takeIf { it in setOf(1, 2, 4) } ?: 4,
-                        reminderEnabled = reminderEnabled,
-                        reminderHour = reminderHour.coerceIn(0, 23),
-                        reminderMinute = reminderMinute.coerceIn(0, 59)
-                    )
+                    else {
+                        val nextTarget = (targetDays ?: habit.safeTargetDays).coerceIn(1, 365)
+                        habit.copy(
+                            title = clean,
+                            category = category,
+                            schedule = schedule,
+                            windowMonths = windowMonths.takeIf { it in setOf(1, 2, 4) } ?: 4,
+                            reminderEnabled = reminderEnabled,
+                            reminderHour = reminderHour.coerceIn(0, 23),
+                            reminderMinute = reminderMinute.coerceIn(0, 59),
+                            targetDays = nextTarget,
+                            dailyFocusMinutes = (dailyFocusMinutes ?: habit.safeDailyFocusMinutes).coerceIn(5, 240),
+                            completionPlan = (completionPlan ?: habit.completionPlan).trim().take(240),
+                            currentUnlockedDay = habit.currentUnlockedDay.coerceIn(1, nextTarget)
+                        )
+                    }
+                }
+            )
+        }
+        VeeryaNotificationManager.syncCharyaReminders(appContext, _uiState.value.habits)
+        persistCurrent()
+    }
+
+    fun toggleCharyaChecklistItem(habitId: String, dayNumber: Int, itemId: String) {
+        _uiState.update { state ->
+            state.copy(
+                habits = state.habits.map { habit ->
+                    if (habit.id != habitId) habit
+                    else {
+                        val existing = habit.planForDay(dayNumber)
+                        val updatedPlan = existing.copy(
+                            items = existing.items.map { item ->
+                                if (item.id == itemId) item.copy(isDone = !item.isDone) else item
+                            }
+                        )
+                        val otherPlans = habit.dayPlans.filterNot { it.dayNumber == dayNumber }
+                        habit.copy(
+                            dayPlans = (otherPlans + updatedPlan).sortedBy { it.dayNumber }
+                        )
+                    }
                 }
             )
         }
         persistCurrent()
+    }
+
+    fun addCharyaDayTask(habitId: String, dayNumber: Int, text: String) {
+        val clean = text.trim().take(120)
+        if (clean.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                habits = state.habits.map { habit ->
+                    if (habit.id != habitId) habit
+                    else {
+                        val existing = habit.planForDay(dayNumber)
+                        if (existing.items.size >= 20) habit
+                        else {
+                            val newItem = CharyaChecklistItem(
+                                id = UUID.randomUUID().toString(),
+                                text = clean,
+                                isDone = false
+                            )
+                            val updatedPlan = existing.copy(items = existing.items + newItem)
+                            val otherPlans = habit.dayPlans.filterNot { it.dayNumber == dayNumber }
+                            habit.copy(
+                                dayPlans = (otherPlans + updatedPlan).sortedBy { it.dayNumber }
+                            )
+                        }
+                    }
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun deleteCharyaDayTask(habitId: String, dayNumber: Int, itemId: String) {
+        _uiState.update { state ->
+            state.copy(
+                habits = state.habits.map { habit ->
+                    if (habit.id != habitId) habit
+                    else {
+                        val existing = habit.planForDay(dayNumber)
+                        val updatedPlan = existing.copy(
+                            items = existing.items.filterNot { it.id == itemId }
+                        )
+                        val otherPlans = habit.dayPlans.filterNot { it.dayNumber == dayNumber }
+                        habit.copy(
+                            dayPlans = (otherPlans + updatedPlan).sortedBy { it.dayNumber }
+                        )
+                    }
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun applyCharyaDayTemplate(habitId: String, dayNumber: Int, tasks: List<String>) {
+        val cleaned = tasks.map { it.trim().take(120) }.filter { it.isNotEmpty() }.take(10)
+        if (cleaned.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                habits = state.habits.map { habit ->
+                    if (habit.id != habitId) habit
+                    else {
+                        val existing = habit.planForDay(dayNumber)
+                        val existingTexts = existing.items.map { it.text.lowercase() }.toSet()
+                        val toAppend = cleaned
+                            .filter { it.lowercase() !in existingTexts }
+                            .map { CharyaChecklistItem(id = UUID.randomUUID().toString(), text = it, isDone = false) }
+                        val updatedPlan = existing.copy(items = (existing.items + toAppend).take(20))
+                        val otherPlans = habit.dayPlans.filterNot { it.dayNumber == dayNumber }
+                        habit.copy(
+                            dayPlans = (otherPlans + updatedPlan).sortedBy { it.dayNumber }
+                        )
+                    }
+                }
+            )
+        }
+        persistCurrent()
+    }
+
+    fun completeCharyaDay(habitId: String, dayNumber: Int) {
+        val today = DateUtils.localDateKey()
+        var celebratedTitle: String? = null
+        var unlockedNextDay = dayNumber
+        _uiState.update { state ->
+            state.copy(
+                habits = state.habits.map { habit ->
+                    if (habit.id != habitId) habit
+                    else {
+                        val existing = habit.planForDay(dayNumber)
+                        val completedPlan = existing.copy(
+                            items = existing.items.map { it.copy(isDone = true) },
+                            isCompleted = true,
+                            completedDateKey = existing.completedDateKey ?: today
+                        )
+                        val nextUnlocked = (dayNumber + 1)
+                            .coerceAtLeast(habit.safeUnlockedDay)
+                            .coerceAtMost(habit.safeTargetDays)
+                        unlockedNextDay = nextUnlocked
+                        val nextCompletions = if (today in habit.completions) {
+                            habit.completions
+                        } else {
+                            (habit.completions + today).distinct().sorted()
+                        }
+                        val otherPlans = habit.dayPlans.filterNot { it.dayNumber == dayNumber }
+                        celebratedTitle = habit.title
+                        habit.copy(
+                            completions = nextCompletions,
+                            currentUnlockedDay = nextUnlocked,
+                            dayPlans = (otherPlans + completedPlan).sortedBy { it.dayNumber }
+                        )
+                    }
+                }
+            )
+        }
+        VeeryaNotificationManager.syncCharyaReminders(appContext, _uiState.value.habits)
+        persistCurrent()
+        celebratedTitle?.let { title ->
+            triggerCelebration(
+                title = "Day $dayNumber Complete!",
+                subtitle = if (unlockedNextDay > dayNumber) {
+                    "$title · Day $unlockedNextDay checklist unlocked"
+                } else {
+                    "$title · Milestone achieved"
+                },
+                section = "Charya",
+                badge = CelebrationBadge.FLAME
+            )
+        }
     }
 
     fun moveHabit(id: String, direction: Int) {
@@ -2143,6 +2363,7 @@ class VeeryaViewModel(
 
     fun deleteHabit(id: String) {
         _uiState.update { it.copy(habits = it.habits.filterNot { h -> h.id == id }) }
+        VeeryaNotificationManager.syncCharyaReminders(appContext, _uiState.value.habits)
         persistCurrent()
     }
 
@@ -2151,6 +2372,7 @@ class VeeryaViewModel(
             if (state.habits.any { it.id == habit.id }) state
             else state.copy(habits = state.habits + habit)
         }
+        VeeryaNotificationManager.syncCharyaReminders(appContext, _uiState.value.habits)
         persistCurrent()
     }
 
@@ -3269,6 +3491,162 @@ class VeeryaViewModel(
         persistCurrent()
     }
 
+    fun toggleSupplementTaken(supplementId: String) {
+        val state = _uiState.value
+        val item = state.supplementStack.firstOrNull { it.id == supplementId } ?: return
+        val today = DateUtils.localDateKey()
+        val existingToday = state.supplementLogs.firstOrNull {
+            it.date == today && it.supplementId == supplementId
+        }
+
+        if (existingToday != null) {
+            // Untake supplement and cleanly revert any linked Fuel macro or Hydration entry
+            val linkedFoodId = existingToday.linkedFoodLogId
+            val linkedWater = existingToday.linkedWaterDeltaLiters
+            _uiState.update { cur ->
+                cur.copy(
+                    supplementLogs = cur.supplementLogs.filterNot { it.id == existingToday.id },
+                    foodLogs = if (linkedFoodId != null) {
+                        cur.foodLogs.filterNot { it.id == linkedFoodId }
+                    } else {
+                        cur.foodLogs
+                    }
+                )
+            }
+            if (linkedWater > 0.0) {
+                logWaterPour(-linkedWater)
+            }
+            persistCurrent()
+        } else {
+            var createdFoodLog: FoodLog? = null
+            if (item.autoSyncMacros && (item.calories > 0 || item.proteinGrams > 0)) {
+                createdFoodLog = FoodLog(
+                    id = UUID.randomUUID().toString(),
+                    date = today,
+                    name = "${item.name} (${item.dosageLabel.substringBefore("·").trim()})",
+                    calories = item.calories.coerceIn(0, 3000),
+                    protein = item.proteinGrams.coerceIn(0, 200),
+                    carbs = item.carbsGrams.coerceIn(0, 400),
+                    fats = item.fatsGrams.coerceIn(0, 200),
+                    mealType = "Snack"
+                )
+            }
+            val waterDelta = if (item.autoSyncMacros && item.hydrationLiters > 0.0) {
+                item.hydrationLiters.coerceIn(0.0, 2.0)
+            } else {
+                0.0
+            }
+            val newLog = SupplementLog(
+                id = UUID.randomUUID().toString(),
+                date = today,
+                supplementId = item.id,
+                takenAtEpochMs = System.currentTimeMillis(),
+                linkedFoodLogId = createdFoodLog?.id,
+                linkedWaterDeltaLiters = waterDelta
+            )
+
+            _uiState.update { cur ->
+                cur.copy(
+                    supplementLogs = listOf(newLog) + cur.supplementLogs,
+                    foodLogs = if (createdFoodLog != null) {
+                        listOf(createdFoodLog) + cur.foodLogs
+                    } else {
+                        cur.foodLogs
+                    }
+                )
+            }
+            if (waterDelta > 0.0) {
+                logWaterPour(waterDelta)
+            }
+            persistCurrent()
+
+            // Celebrate when all supplements in today's stack are completed
+            val after = _uiState.value
+            val todayTakenIds = after.supplementLogs.filter { it.date == today }.map { it.supplementId }.toSet()
+            if (after.supplementStack.isNotEmpty() && after.supplementStack.all { it.id in todayTakenIds }) {
+                triggerCelebration(
+                    title = "Daily Stack Complete",
+                    subtitle = "${after.supplementStack.size}/${after.supplementStack.size} supplements logged today",
+                    section = "Fuel",
+                    badge = CelebrationBadge.NUTRITION
+                )
+            }
+        }
+    }
+
+    fun addCustomSupplement(item: SupplementItem) {
+        val cleanName = item.name.trim()
+        if (cleanName.isEmpty()) return
+        val sanitized = item.copy(
+            id = item.id.ifBlank { UUID.randomUUID().toString() },
+            name = cleanName.take(60),
+            dosageLabel = item.dosageLabel.trim().ifBlank { "1 serving" }.take(50),
+            calories = item.calories.coerceIn(0, 3000),
+            proteinGrams = item.proteinGrams.coerceIn(0, 200),
+            carbsGrams = item.carbsGrams.coerceIn(0, 400),
+            fatsGrams = item.fatsGrams.coerceIn(0, 200),
+            hydrationLiters = item.hydrationLiters.coerceIn(0.0, 3.0),
+            reminderEnabled = item.reminderEnabled,
+            reminderHour = item.reminderHour.coerceIn(0, 23),
+            reminderMinute = item.reminderMinute.coerceIn(0, 59)
+        )
+        _uiState.update { cur ->
+            cur.copy(
+                supplementStack = cur.supplementStack + sanitized,
+                supplementStackCustomized = true
+            )
+        }
+        VeeryaNotificationManager.syncSupplementReminders(appContext, _uiState.value.supplementStack)
+        persistCurrent()
+    }
+
+    fun updateSupplementReminder(
+        supplementId: String,
+        enabled: Boolean,
+        hour: Int,
+        minute: Int
+    ) {
+        _uiState.update { cur ->
+            cur.copy(
+                supplementStack = cur.supplementStack.map { item ->
+                    if (item.id != supplementId) item
+                    else item.copy(
+                        reminderEnabled = enabled,
+                        reminderHour = hour.coerceIn(0, 23),
+                        reminderMinute = minute.coerceIn(0, 59)
+                    )
+                },
+                supplementStackCustomized = true
+            )
+        }
+        VeeryaNotificationManager.syncSupplementReminders(appContext, _uiState.value.supplementStack)
+        persistCurrent()
+    }
+
+    fun deleteSupplement(supplementId: String) {
+        _uiState.update { cur ->
+            cur.copy(
+                supplementStack = cur.supplementStack.filterNot { it.id == supplementId },
+                supplementStackCustomized = true
+            )
+        }
+        VeeryaNotificationManager.syncSupplementReminders(appContext, _uiState.value.supplementStack)
+        persistCurrent()
+    }
+
+    fun restoreDefaultSupplements() {
+        _uiState.update { cur ->
+            val existingIds = cur.supplementStack.map { it.id }.toSet()
+            val missingDefaults = DefaultSupplements.defaults().filterNot { it.id in existingIds }
+            cur.copy(
+                supplementStack = cur.supplementStack + missingDefaults,
+                supplementStackCustomized = true
+            )
+        }
+        VeeryaNotificationManager.syncSupplementReminders(appContext, _uiState.value.supplementStack)
+        persistCurrent()
+    }
+
     fun buildBackupJson(): String {
         val state = _uiState.value
         val workspace = PersistedWorkspace(
@@ -3288,6 +3666,9 @@ class VeeryaViewModel(
             stepLog = state.stepLog,
             foodLogs = state.foodLogs,
             nutritionGoal = state.nutritionGoal,
+            supplementStack = state.supplementStack,
+            supplementStackCustomized = state.supplementStackCustomized,
+            supplementLogs = state.supplementLogs,
             trainingProfile = state.trainingProfile,
             customExercises = state.customExercises,
             aacharyaWaitlist = state.aacharyaWaitlist,
@@ -3339,6 +3720,9 @@ class VeeryaViewModel(
                         stepLog = imported.stepLog,
                         foodLogs = imported.foodLogs,
                         nutritionGoal = imported.nutritionGoal,
+                        supplementStack = imported.supplementStack,
+                        supplementStackCustomized = imported.supplementStackCustomized,
+                        supplementLogs = imported.supplementLogs,
                         trainingProfile = imported.trainingProfile,
                         customExercises = imported.customExercises,
                         aacharyaWaitlist = it.aacharyaWaitlist || imported.aacharyaWaitlist,
@@ -3347,6 +3731,8 @@ class VeeryaViewModel(
                     )
                 }
                 VeeryaNotificationManager.syncSchedules(appContext, imported.customization)
+                VeeryaNotificationManager.syncCharyaReminders(appContext, imported.habits)
+                VeeryaNotificationManager.syncSupplementReminders(appContext, imported.supplementStack)
                 persistCurrent()
                 true
             },

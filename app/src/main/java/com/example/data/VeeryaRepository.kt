@@ -93,6 +93,9 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             stepLog = workspace.stepLog,
             foodLogs = workspace.foodLogs,
             nutritionGoal = workspace.nutritionGoal,
+            supplementStack = workspace.supplementStack,
+            supplementStackCustomized = workspace.supplementStackCustomized,
+            supplementLogs = workspace.supplementLogs,
             trainingProfile = workspace.trainingProfile,
             aacharyaWaitlist = workspace.aacharyaWaitlist,
             aacharyaWaitlistAtEpochMs = workspace.aacharyaWaitlistAtEpochMs,
@@ -136,6 +139,13 @@ class VeeryaRepository(context: Context, userId: String? = null) {
                     stepLog = payload.stepLog ?: StepLog(DateUtils.localDateKey(), 0, 10000),
                     foodLogs = payload.foodLogs,
                     nutritionGoal = payload.nutritionGoal,
+                    supplementStack = if (payload.supplementStack.isEmpty() && !payload.supplementStackCustomized) {
+                        DefaultSupplements.defaults()
+                    } else {
+                        payload.supplementStack
+                    },
+                    supplementStackCustomized = payload.supplementStackCustomized,
+                    supplementLogs = payload.supplementLogs,
                     trainingProfile = payload.trainingProfile ?: TrainingProfile(),
                     aacharyaWaitlist = payload.aacharyaWaitlist,
                     aacharyaWaitlistAtEpochMs = payload.aacharyaWaitlistAtEpochMs
@@ -224,6 +234,103 @@ class VeeryaRepository(context: Context, userId: String? = null) {
         }
     }
 
+    suspend fun isHabitCompletedToday(habitId: String): Boolean = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val current = loadWorkspaceLocked()
+            val today = DateUtils.localDateKey()
+            val habit = current.habits.firstOrNull { it.id == habitId } ?: return@withLock false
+            today in habit.completions
+        }
+    }
+
+    suspend fun isSupplementTakenToday(supplementId: String): Boolean = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val current = loadWorkspaceLocked()
+            val today = DateUtils.localDateKey()
+            current.supplementLogs.any { it.date == today && it.supplementId == supplementId }
+        }
+    }
+
+    /**
+     * Thread-safe background action used when the user taps "Mark Taken" on a supplement reminder notification.
+     * Logs today's intake, applies optional Fuel macro/hydration auto-sync, and persists cleanly.
+     */
+    suspend fun markSupplementTakenInBackground(supplementId: String): Double = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val current = loadWorkspaceLocked()
+            val today = DateUtils.localDateKey()
+            val item = current.supplementStack.firstOrNull { it.id == supplementId } ?: return@withLock 0.0
+            if (current.supplementLogs.any { it.date == today && it.supplementId == supplementId }) {
+                return@withLock 0.0
+            }
+
+            val createdFoodLog = if (item.autoSyncMacros && (item.calories > 0 || item.proteinGrams > 0 || item.carbsGrams > 0 || item.fatsGrams > 0)) {
+                FoodLog(
+                    id = UUID.randomUUID().toString(),
+                    date = today,
+                    name = "${item.name} (${item.dosageLabel})",
+                    calories = item.calories,
+                    protein = item.proteinGrams,
+                    carbs = item.carbsGrams,
+                    fats = item.fatsGrams,
+                    mealType = "Snack"
+                )
+            } else {
+                null
+            }
+            val waterDelta = if (item.autoSyncMacros && item.hydrationLiters > 0.0) {
+                item.hydrationLiters.coerceIn(0.0, 2.0)
+            } else {
+                0.0
+            }
+            val newLog = SupplementLog(
+                id = UUID.randomUUID().toString(),
+                date = today,
+                supplementId = item.id,
+                takenAtEpochMs = System.currentTimeMillis(),
+                linkedFoodLogId = createdFoodLog?.id,
+                linkedWaterDeltaLiters = waterDelta
+            )
+
+            var updated = current.copy(
+                supplementLogs = listOf(newLog) + current.supplementLogs,
+                foodLogs = if (createdFoodLog != null) listOf(createdFoodLog) + current.foodLogs else current.foodLogs
+            )
+
+            if (waterDelta > 0.0) {
+                val existingLog = updated.wellnessLogs.firstOrNull { it.date == today }
+                val inheritedWaterTarget = (existingLog?.effectiveWaterTargetLiters
+                    ?: updated.customization.dailyWaterTargetLiters).coerceIn(0.5, 10.0)
+                val nextLiters = (((existingLog?.effectiveWaterLiters ?: 0.0) + waterDelta).coerceIn(0.0, 12.0))
+                val roundedLiters = kotlin.math.round(nextLiters * 100.0) / 100.0
+                val nextGlasses = kotlin.math.round(roundedLiters / 0.25).toInt().coerceAtLeast(0)
+                val updatedEntry = if (existingLog != null) {
+                    existingLog.copy(
+                        waterLiters = roundedLiters,
+                        waterGlasses = nextGlasses,
+                        waterTargetLiters = inheritedWaterTarget
+                    )
+                } else {
+                    WellnessLog(
+                        date = today,
+                        sleepHours = updated.customization.sleepTargetHours,
+                        waterGlasses = nextGlasses,
+                        waterLiters = roundedLiters,
+                        waterTargetLiters = inheritedWaterTarget,
+                        mood = "Good"
+                    )
+                }
+                val remaining = updated.wellnessLogs.filterNot { it.date == today }
+                updated = updated.copy(
+                    wellnessLogs = (listOf(updatedEntry) + remaining).sortedByDescending { it.date }
+                )
+            }
+
+            saveWorkspaceLocked(updated)
+            waterDelta
+        }
+    }
+
     private fun defaultWorkspace(
         theme: String = "dark",
         customization: AppCustomization = AppCustomization(),
@@ -252,12 +359,40 @@ class VeeryaRepository(context: Context, userId: String? = null) {
                 HabitSchedule.TYPE_SELECTED_DAYS -> HabitSchedule.selectedDays(habit.schedule.safeDays)
                 else -> HabitSchedule.daily()
             }
+            val safeTarget = habit.targetDays.coerceIn(1, 365)
+            val cleanedPlans = habit.dayPlans
+                .filter { it.dayNumber in 1..safeTarget }
+                .distinctBy { it.dayNumber }
+                .sortedBy { it.dayNumber }
+                .map { plan ->
+                    plan.copy(
+                        items = plan.items
+                            .filter { it.text.isNotBlank() }
+                            .map { item ->
+                                item.copy(
+                                    id = item.id.ifBlank { UUID.randomUUID().toString() },
+                                    text = item.text.trim().take(120)
+                                )
+                            }
+                            .take(20),
+                        completedDateKey = plan.completedDateKey?.takeIf { DateUtils.isValidDateKey(it) }
+                    )
+                }
             Habit(
                 id = habit.id.ifBlank { UUID.randomUUID().toString() },
                 title = habit.title.ifBlank { "Untitled routine" },
-                category = habit.category.ifBlank { "Other" },
+                category = habit.category.ifBlank { "Daily Discipline" },
                 schedule = validSchedule,
-                completions = habit.completions.filter { DateUtils.isValidDateKey(it) }.distinct().sorted()
+                completions = habit.completions.filter { DateUtils.isValidDateKey(it) }.distinct().sorted(),
+                windowMonths = habit.safeWindowMonths,
+                reminderEnabled = habit.reminderEnabled,
+                reminderHour = habit.reminderHour.coerceIn(0, 23),
+                reminderMinute = habit.reminderMinute.coerceIn(0, 59),
+                targetDays = safeTarget,
+                dailyFocusMinutes = habit.dailyFocusMinutes.coerceIn(5, 240),
+                completionPlan = habit.completionPlan.trim().take(240),
+                currentUnlockedDay = habit.currentUnlockedDay.coerceIn(1, safeTarget),
+                dayPlans = cleanedPlans
             )
         }
 
@@ -378,6 +513,35 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             }
         )
 
+        val normalizedSupplements = if (workspace.supplementStack.isEmpty() && !workspace.supplementStackCustomized) {
+            DefaultSupplements.defaults()
+        } else {
+            workspace.supplementStack
+                .filter { it.name.isNotBlank() }
+                .map { item ->
+                    item.copy(
+                        id = item.id.ifBlank { UUID.randomUUID().toString() },
+                        name = item.name.trim().take(60),
+                        dosageLabel = item.dosageLabel.trim().ifBlank { "1 serving" }.take(50),
+                        category = item.category.ifBlank { SupplementCategory.CUSTOM },
+                        timing = item.timing.ifBlank { SupplementTiming.ANYTIME },
+                        calories = item.calories.coerceIn(0, 3000),
+                        proteinGrams = item.proteinGrams.coerceIn(0, 200),
+                        carbsGrams = item.carbsGrams.coerceIn(0, 400),
+                        fatsGrams = item.fatsGrams.coerceIn(0, 200),
+                        hydrationLiters = if (item.hydrationLiters.isFinite()) item.hydrationLiters.coerceIn(0.0, 3.0) else 0.0,
+                        reminderEnabled = item.reminderEnabled,
+                        reminderHour = item.reminderHour.coerceIn(0, 23),
+                        reminderMinute = item.reminderMinute.coerceIn(0, 59)
+                    )
+                }
+        }
+        val normalizedSupplementLogs = workspace.supplementLogs
+            .filter { DateUtils.isValidDateKey(it.date) && it.supplementId.isNotBlank() }
+            .distinctBy { "${it.date}_${it.supplementId}" }
+            .sortedByDescending { it.takenAtEpochMs }
+            .take(365)
+
         return workspace.copy(
             theme = normalizedTheme,
             customization = normalizedCustom,
@@ -391,6 +555,9 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             stepLog = normalizedSteps,
             foodLogs = normalizedFoods,
             nutritionGoal = normalizedGoal,
+            supplementStack = normalizedSupplements,
+            supplementStackCustomized = workspace.supplementStackCustomized,
+            supplementLogs = normalizedSupplementLogs,
             proState = normalizedPro
         )
     }

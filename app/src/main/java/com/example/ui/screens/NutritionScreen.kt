@@ -72,9 +72,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppConstants
 import com.example.data.DateUtils
+import com.example.data.DefaultSupplements
 import com.example.data.DomainLogic
 import com.example.data.FoodLog
 import com.example.data.NutritionGoal
+import com.example.data.SupplementItem
+import com.example.data.SupplementLog
+import com.example.ui.components.FuelSupplementStackCard
 import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconTile
@@ -137,7 +141,14 @@ fun NutritionScreen(
     isPro: Boolean = false,
     remainingSmartUsesToday: Int = 3,
     dailySmartAllowanceToday: Int = 3,
-    onOpenPaywall: (String?) -> Unit = {}
+    onOpenPaywall: (String?) -> Unit = {},
+    supplements: List<SupplementItem> = DefaultSupplements.defaults(),
+    supplementLogs: List<SupplementLog> = emptyList(),
+    onToggleSupplementTaken: (String) -> Unit = {},
+    onAddSupplement: (SupplementItem) -> Unit = {},
+    onDeleteSupplement: (String) -> Unit = {},
+    onRestoreDefaultSupplements: () -> Unit = {},
+    onUpdateSupplementReminder: (supplementId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> }
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -505,6 +516,18 @@ fun NutritionScreen(
                 }
             }
         }
+
+        // DAILY SUPPLEMENT STACK TRACKER (Whey Protein · Creatine · Electrolytes + Custom)
+        FuelSupplementStackCard(
+            supplements = supplements,
+            supplementLogs = supplementLogs,
+            todayDateKey = today,
+            onToggleTaken = onToggleSupplementTaken,
+            onAddSupplement = onAddSupplement,
+            onDeleteSupplement = onDeleteSupplement,
+            onRestoreDefaults = onRestoreDefaultSupplements,
+            onUpdateReminder = onUpdateSupplementReminder
+        )
 
         // NATURAL-LANGUAGE MEAL LOGGER
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

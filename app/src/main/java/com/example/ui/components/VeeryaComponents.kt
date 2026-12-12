@@ -1981,8 +1981,10 @@ fun GeometricVeeryaEmblem(
     tapProgress: Int,
     tapasyaUnlocked: Boolean,
     onTap: () -> Unit,
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
     modifier: Modifier = Modifier
 ) {
+    val vc = VeeryaTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1994,11 +1996,25 @@ fun GeometricVeeryaEmblem(
         label = "geometric_v_emblem_scale"
     )
     val chargeFraction = (tapProgress.coerceIn(0, 7) / 7f)
+    val palette = resolveBrandLogoPalette(
+        customization = customization,
+        themeAccent = vc.accent,
+        tapasyaUnlocked = tapasyaUnlocked,
+        isDarkSurface = true
+    )
     val rimColor = when {
-        tapasyaUnlocked -> TapasyaGold
-        tapProgress >= 4 -> TapasyaGold.copy(alpha = 0.45f + chargeFraction * 0.55f)
-        tapProgress > 0 -> TapasyaCrimson.copy(alpha = 0.45f + chargeFraction * 0.45f)
-        else -> TapasyaCrimson.copy(alpha = 0.48f)
+        tapProgress >= 4 -> TapasyaGold.copy(alpha = 0.50f + chargeFraction * 0.50f)
+        tapProgress > 0 -> palette.rimColor.copy(alpha = 0.54f + chargeFraction * 0.44f)
+        else -> palette.rimColor.copy(alpha = 0.56f)
+    }
+    val emblemTint = when {
+        tapProgress >= 5 -> TapasyaGold
+        else -> palette.logoTintColor
+    }
+    val logoScale = customization.brandLogoScale.coerceIn(0.85f, 1.15f)
+    val containerShape = when (customization.brandLogoFrameStyle) {
+        com.example.data.AppCustomization.LOGO_FRAME_BADGE -> RoundedCornerShape(11.dp)
+        else -> CircleShape
     }
 
     Box(
@@ -2020,47 +2036,43 @@ fun GeometricVeeryaEmblem(
                     scaleX = scale
                     scaleY = scale
                 }
-                .clip(CircleShape)
+                .clip(containerShape)
                 .background(PureOledBlack)
                 .border(
                     BorderStroke(
                         width = if (tapasyaUnlocked || tapProgress >= 4) 1.25.dp else 1.dp,
                         color = rimColor
                     ),
-                    CircleShape
+                    containerShape
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(20.dp)) {
-                val w = size.width
-                val h = size.height
-                val leftStroke = Path().apply {
-                    moveTo(w * 0.16f, h * 0.20f)
-                    lineTo(w * 0.50f, h * 0.84f)
-                }
-                val rightStroke = Path().apply {
-                    moveTo(w * 0.50f, h * 0.84f)
-                    lineTo(w * 0.84f, h * 0.20f)
-                }
-                drawPath(
-                    path = leftStroke,
-                    color = TapasyaCrimson,
-                    style = Stroke(
-                        width = 2.6.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                )
-                drawPath(
-                    path = rightStroke,
-                    color = if (tapasyaUnlocked || tapProgress >= 5) TapasyaGold else Color.White,
-                    style = Stroke(
-                        width = 2.6.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
+            if (customization.brandLogoGlowEnabled) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    palette.primaryGlowColor.copy(alpha = 0.30f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
                 )
             }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.veerya_brand_app_icon_transparent),
+                contentDescription = "Veerya Charya emblem",
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                colorFilter = emblemTint?.let { androidx.compose.ui.graphics.ColorFilter.tint(it) },
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        scaleX = logoScale
+                        scaleY = logoScale
+                    }
+            )
         }
     }
 }

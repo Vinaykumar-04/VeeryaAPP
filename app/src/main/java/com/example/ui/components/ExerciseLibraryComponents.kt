@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,12 +33,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,12 +48,14 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -74,6 +82,11 @@ import com.example.ui.theme.VeeryaTheme
 import java.util.Locale
 import java.util.UUID
 
+// ═══════════════════════════════════════════════════════════════════════════
+// VEERYA 3D EXERCISE LIBRARY (REBUILT FROM SCRATCH)
+// Powered by Anatomical3DMeshEngine & Exercise3DMotionStage
+// ═══════════════════════════════════════════════════════════════════════════
+
 data class HowToDoTarget(
     val guide: WorkoutExerciseGuide,
     val initialVariation: ExerciseVariation,
@@ -96,6 +109,8 @@ fun HowToDoExerciseSheet(
     val haptics = LocalVeeryaHaptics.current
     var selectedVariation by remember(target) { mutableStateOf(target.initialVariation) }
     var isPlaying by remember { mutableStateOf(true) }
+    var tempoMultiplier by remember { mutableFloatStateOf(1f) }
+    var studioMode by remember { mutableStateOf("2D Tutorial") }
 
     val spec: ExerciseAnimationSpec = remember(target, selectedVariation) {
         if (target.customExercise != null) {
@@ -121,69 +136,90 @@ fun HowToDoExerciseSheet(
 
     val activePrimary = selectedVariation.primaryOverride ?: target.guide.primaryMuscles
     val activeSecondary = selectedVariation.secondaryOverride ?: target.guide.secondaryMuscles
+    val primaryRegions = remember(activePrimary) { muscleGroupsToRegions(activePrimary) }
+    val secondaryRegions = remember(activeSecondary) { muscleGroupsToRegions(activeSecondary) }
+    val targetYaw = remember(activePrimary) { defaultYawForMuscles(activePrimary) }
 
     IosBottomSheet(
         onDismissRequest = onDismiss,
         title = selectedVariation.fullName,
         subtitle = "${spec.equipmentType.label} · ${activePrimary.joinToString(" & ") { it.label }}"
     ) {
-        // Live Equipment-Accurate Motion Canvas + Muscle Map
+        // Mode Switcher (2D Tutorial* vs 3D Anatomy)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF101114))
+                .border(BorderStroke(1.dp, Color(0xFF232429)), RoundedCornerShape(12.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1.65f)
-                    .height(166.dp)
-            ) {
-                ExerciseMotionCanvas(
-                    spec = spec,
-                    isPlaying = isPlaying,
-                    showPhaseBadge = true,
-                    showEquipmentBadge = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(166.dp)
-                        .testTag("howto_motion_canvas")
-                )
-                IconButton(
+            listOf("2D Tutorial", "3D Anatomy").forEach { mode ->
+                val chosen = studioMode == mode
+                Surface(
                     onClick = {
-                        haptics.tap()
-                        isPlaying = !isPlaying
+                        haptics.select()
+                        studioMode = mode
                     },
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (chosen) Color(0xFFE50914) else Color.Transparent,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(vc.background.copy(alpha = 0.78f))
-                        .border(BorderStroke(1.dp, vc.border), CircleShape)
-                        .testTag("howto_play_pause_button")
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
                 ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause demonstration" else "Play demonstration",
-                        tint = vc.foreground,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            text = mode,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (chosen) Color.White else Color(0xFF9A9CA2)
+                        )
+                    }
                 }
             }
+        }
 
-            MuscleSilhouetteDiagram(
-                primaryMuscles = activePrimary,
-                secondaryMuscles = activeSecondary,
-                showViewLabel = true,
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (studioMode == "2D Tutorial") {
+            Exercise2DAnimation(
+                spec = spec,
+                exerciseName = selectedVariation.fullName,
+                isCustom = target.customExercise != null,
+                isPlaying = isPlaying,
+                tempoMultiplier = tempoMultiplier,
+                compact = false,
+                showPhaseBadge = true,
+                showMuscleBadge = true,
                 modifier = Modifier
-                    .weight(0.85f)
-                    .height(166.dp)
+                    .fillMaxWidth()
+                    .height(216.dp)
+                    .testTag("howto_motion_canvas")
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Exercise2DPlaybackControls(
+                isPlaying = isPlaying,
+                tempoMultiplier = tempoMultiplier,
+                onTogglePlay = { isPlaying = !isPlaying },
+                onSelectTempo = { tempoMultiplier = it },
+                testTagPrefix = "howto_anim"
+            )
+        } else {
+            Interactive3DAnatomyViewer(
+                primaryRegions = primaryRegions,
+                secondaryRegions = secondaryRegions,
+                targetYawDegrees = targetYaw,
+                secondaryLegend = "Secondary",
+                compactControls = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(234.dp)
             )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3 Short Execution Cues
         Text(
             text = "EXECUTION CUES",
             style = MaterialTheme.typography.labelSmall,
@@ -228,7 +264,6 @@ fun HowToDoExerciseSheet(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 1 Mistake to Avoid
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -261,7 +296,6 @@ fun HowToDoExerciseSheet(
             }
         }
 
-        // Variation Swap Chips
         if (target.guide.variations.size > 1) {
             Spacer(modifier = Modifier.height(14.dp))
             Text(
@@ -357,10 +391,13 @@ fun HowToDoExerciseSheet(
     }
 }
 
-private data class LibraryListEntry(
+private data class Library3DEntry(
     val id: String,
     val title: String,
     val equipmentLabel: String,
+    val equipmentType: ExerciseEquipmentType,
+    val primaryMuscles: List<MuscleGroup>,
+    val secondaryMuscles: List<MuscleGroup>,
     val primaryMuscleLabel: String,
     val difficulty: String,
     val category: String,
@@ -369,6 +406,7 @@ private data class LibraryListEntry(
     val isCustom: Boolean,
     val animationSpec: ExerciseAnimationSpec,
     val metValue: Double,
+    val defaultSets: Int,
     val guide: WorkoutExerciseGuide,
     val variation: ExerciseVariation,
     val customItem: CustomExerciseItem? = null
@@ -390,16 +428,23 @@ fun ExerciseLibraryTabContent(
     val haptics = LocalVeeryaHaptics.current
     val platformHaptics = LocalHapticFeedback.current
 
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+
     var searchQuery by remember { mutableStateOf("") }
-    var selectedDiscipline by remember { mutableStateOf("All") }
     var selectedMuscle by remember { mutableStateOf("All") }
+    var selectedSubMuscle by remember { mutableStateOf<AnatomyRegion?>(null) }
+    var studioTargetYaw by remember { mutableFloatStateOf(0f) }
+    var show3DStudio by remember { mutableStateOf(true) }
+    var selectedFilterChip by remember { mutableStateOf("All") }
     var showAddCustomSheet by remember { mutableStateOf(false) }
 
-    val disciplineFilters = remember {
-        listOf("All", "Hypertrophy", "Strength", "Calisthenics", "Custom")
-    }
     val muscleFilters = remember {
         listOf("All", "Chest", "Back", "Shoulders", "Arms", "Legs", "Core")
+    }
+    val subFilters = remember {
+        listOf("All", "Barbell", "Dumbbells", "Bodyweight", "Cable", "Hypertrophy", "Strength", "Calisthenics", "Custom")
     }
 
     val allEntries = remember(customExercises) {
@@ -407,6 +452,7 @@ fun ExerciseLibraryTabContent(
             guide.variations.map { variation ->
                 val spec = ExerciseAnimationSpecs.specFor(guide, variation)
                 val primaryMuscles = variation.primaryOverride ?: guide.primaryMuscles
+                val secondaryMuscles = variation.secondaryOverride ?: guide.secondaryMuscles
                 val disciplines = buildSet {
                     if (spec.equipmentType in setOf(
                             ExerciseEquipmentType.BODYWEIGHT,
@@ -423,10 +469,13 @@ fun ExerciseLibraryTabContent(
                     ) add("Strength")
                     add("Hypertrophy")
                 }
-                LibraryListEntry(
+                Library3DEntry(
                     id = variation.id,
                     title = variation.fullName,
                     equipmentLabel = spec.equipmentType.label,
+                    equipmentType = spec.equipmentType,
+                    primaryMuscles = primaryMuscles,
+                    secondaryMuscles = secondaryMuscles,
                     primaryMuscleLabel = primaryMuscles.firstOrNull()?.label ?: guide.category,
                     difficulty = variation.difficulty,
                     category = guide.category,
@@ -435,6 +484,10 @@ fun ExerciseLibraryTabContent(
                     isCustom = false,
                     animationSpec = spec,
                     metValue = ExerciseAnimationSpecs.metFor(spec, variation.fullName, isCustom = false),
+                    defaultSets = guide.defaultSets.coerceIn(
+                        WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                        WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                    ),
                     guide = guide,
                     variation = variation
                 )
@@ -444,16 +497,21 @@ fun ExerciseLibraryTabContent(
             val guide = ExerciseAnimationSpecs.customToGuide(item)
             val variation = guide.variations.firstOrNull() ?: return@mapNotNull null
             val customSpec = ExerciseAnimationSpecs.specForCustom(item)
+            val parsedPrimary = ExerciseAnimationSpecs.parseMuscle(item.primaryMuscle)
+            val parsedEquipment = ExerciseAnimationSpecs.parseEquipment(item.equipmentType)
             val discTag = when (item.discipline) {
                 TrainingDiscipline.STRENGTH -> "Strength"
                 TrainingDiscipline.CALISTHENICS -> "Calisthenics"
                 else -> "Hypertrophy"
             }
-            LibraryListEntry(
+            Library3DEntry(
                 id = "custom_${item.id}",
                 title = item.name,
-                equipmentLabel = ExerciseAnimationSpecs.parseEquipment(item.equipmentType).label,
-                primaryMuscleLabel = ExerciseAnimationSpecs.parseMuscle(item.primaryMuscle).label,
+                equipmentLabel = parsedEquipment.label,
+                equipmentType = parsedEquipment,
+                primaryMuscles = listOf(parsedPrimary),
+                secondaryMuscles = emptyList(),
+                primaryMuscleLabel = parsedPrimary.label,
                 difficulty = "Custom",
                 category = guide.category,
                 disciplines = setOf("Custom", discTag),
@@ -461,6 +519,10 @@ fun ExerciseLibraryTabContent(
                 isCustom = true,
                 animationSpec = customSpec,
                 metValue = ExerciseAnimationSpecs.metFor(customSpec, item.name, isCustom = true),
+                defaultSets = item.defaultSets.coerceIn(
+                    WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                    WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                ),
                 guide = guide,
                 variation = variation,
                 customItem = item
@@ -469,34 +531,62 @@ fun ExerciseLibraryTabContent(
         customItems + catalogItems
     }
 
-    val filteredEntries = remember(allEntries, searchQuery, selectedDiscipline, selectedMuscle) {
+    val filteredEntries = remember(allEntries, searchQuery, selectedMuscle, selectedSubMuscle, selectedFilterChip) {
         val q = searchQuery.trim().lowercase()
         allEntries.filter { entry ->
             val matchesQuery = q.isEmpty() ||
                 entry.title.lowercase().contains(q) ||
                 entry.equipmentLabel.lowercase().contains(q) ||
                 entry.primaryMuscleLabel.lowercase().contains(q)
-            val matchesDiscipline = selectedDiscipline == "All" || selectedDiscipline in entry.disciplines
-            val matchesMuscle = when (selectedMuscle) {
-                "All" -> true
-                "Chest" -> entry.primaryMuscleLabel == "Chest"
-                "Back" -> entry.primaryMuscleLabel in setOf("Lats", "Upper Back")
-                "Shoulders" -> entry.primaryMuscleLabel == "Shoulders"
-                "Legs" -> entry.primaryMuscleLabel in setOf("Quads", "Hamstrings", "Glutes", "Calves")
-                "Arms" -> entry.primaryMuscleLabel in setOf("Biceps", "Triceps")
-                "Core" -> entry.primaryMuscleLabel == "Core"
-                else -> true
+
+            val matchesMuscle = if (selectedSubMuscle != null) {
+                matchesSubMuscleRegion(entry, selectedSubMuscle!!)
+            } else {
+                when (selectedMuscle) {
+                    "All" -> true
+                    "Chest" -> entry.primaryMuscleLabel == "Chest"
+                    "Back" -> entry.primaryMuscleLabel in setOf("Lats", "Upper Back")
+                    "Shoulders" -> entry.primaryMuscleLabel == "Shoulders"
+                    "Legs" -> entry.primaryMuscleLabel in setOf("Quads", "Hamstrings", "Glutes", "Calves")
+                    "Arms" -> entry.primaryMuscleLabel in setOf("Biceps", "Triceps")
+                    "Core" -> entry.primaryMuscleLabel == "Core"
+                    else -> true
+                }
             }
-            matchesQuery && matchesDiscipline && matchesMuscle
+
+            val matchesSub = when (selectedFilterChip) {
+                "All" -> true
+                "Barbell" -> entry.equipmentType == ExerciseEquipmentType.BARBELL || entry.equipmentType == ExerciseEquipmentType.FLAT_BENCH
+                "Dumbbells" -> entry.equipmentType == ExerciseEquipmentType.DUMBBELLS || entry.equipmentType == ExerciseEquipmentType.KETTLEBELL
+                "Bodyweight" -> entry.equipmentType in setOf(
+                    ExerciseEquipmentType.BODYWEIGHT,
+                    ExerciseEquipmentType.PULL_UP_BAR,
+                    ExerciseEquipmentType.DIP_BARS,
+                    ExerciseEquipmentType.FLOOR_MAT
+                )
+                "Cable" -> entry.equipmentType == ExerciseEquipmentType.CABLE_MACHINE
+                else -> selectedFilterChip in entry.disciplines
+            }
+            matchesQuery && matchesMuscle && matchesSub
         }
+    }
+
+    val activeSubRegionsList = remember(selectedMuscle) { subRegionsForCategory(selectedMuscle) }
+    val selectedStudioPrimaryRegions = remember(selectedMuscle, selectedSubMuscle) {
+        selectedSubMuscle?.let { setOf(it) } ?: filterCategoryToRegions(selectedMuscle)
+    }
+    val selectedStudioSecondaryRegions = remember(selectedMuscle, selectedSubMuscle) {
+        val activeSub = selectedSubMuscle ?: return@remember emptySet()
+        filterCategoryToRegions(selectedMuscle) - activeSub
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("exercise_library_tab_content"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 1. Header with Top-Left Back Button + 360° 3D Studio Toggle
         if (onBack != null) {
             IosLargeTitleHeader(
                 title = "Exercise Library",
@@ -504,10 +594,169 @@ fun ExerciseLibraryTabContent(
                 onBack = {
                     haptics.tap()
                     onBack()
+                },
+                trailing = {
+                    Surface(
+                        onClick = {
+                            haptics.select()
+                            show3DStudio = !show3DStudio
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (show3DStudio) Color(0xFFE50914) else Color(0xFF17181B),
+                        border = BorderStroke(
+                            1.dp,
+                            if (show3DStudio) Color(0xFFFF4D58) else Color(0xFF2B2D33)
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("library_toggle_3d_studio")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Toggle interactive 3D anatomy viewer",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "3D View",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
                 }
             )
         }
-        // Compact Search Bar + Pro-Only "+ Custom Exercise" CTA
+
+        // 2. REFERENCE-FAITHFUL 3D ANATOMICAL MUSCLE SELECTOR STRIP
+        AnatomicalMuscleFilterRow(
+            muscles = muscleFilters,
+            selectedMuscle = selectedMuscle,
+            onSelectMuscle = { picked ->
+                selectedMuscle = picked
+                selectedSubMuscle = null
+                studioTargetYaw = defaultYawForCategory(picked)
+            }
+        )
+
+        // 2b. GRANULAR SUB-MUSCLE CHIP BAR (Chest, Back, Shoulders, Arms, Legs)
+        AnimatedVisibility(
+            visible = activeSubRegionsList.size > 1,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("library_submuscle_chip_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val allGroupSelected = selectedSubMuscle == null
+                Surface(
+                    onClick = {
+                        haptics.select()
+                        selectedSubMuscle = null
+                        studioTargetYaw = defaultYawForCategory(selectedMuscle)
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (allGroupSelected) Color(0xFFE50914) else Color(0xFF141519),
+                    border = BorderStroke(
+                        1.dp,
+                        if (allGroupSelected) Color(0xFFFF5C66) else Color(0xFF26282E)
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("library_submuscle_all")
+                ) {
+                    Text(
+                        text = "All $selectedMuscle",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (allGroupSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (allGroupSelected) Color.White else Color(0xFFA1A1AA),
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                    )
+                }
+
+                activeSubRegionsList.forEach { subRegion ->
+                    val chosen = selectedSubMuscle == subRegion
+                    Surface(
+                        onClick = {
+                            haptics.select()
+                            if (chosen) {
+                                selectedSubMuscle = null
+                            } else {
+                                selectedSubMuscle = subRegion
+                                studioTargetYaw = subRegion.preferredYawDegrees()
+                            }
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (chosen) Color(0xFFE50914) else Color(0xFF141519),
+                        border = BorderStroke(
+                            1.dp,
+                            if (chosen) Color(0xFFFF5C66) else Color(0xFF26282E)
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("library_submuscle_${subRegion.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = subRegion.displayLabel(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                            color = if (chosen) Color.White else Color(0xFFD4D6DC),
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. INTERACTIVE 360° 3D ANATOMY STUDIO WITH DIRECT SUB-MUSCLE TAP-TO-FILTER
+        AnimatedVisibility(
+            visible = show3DStudio,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Interactive3DAnatomyViewer(
+                primaryRegions = selectedStudioPrimaryRegions,
+                secondaryRegions = selectedStudioSecondaryRegions,
+                targetYawDegrees = studioTargetYaw,
+                titleBadge = when {
+                    selectedSubMuscle != null -> "${selectedSubMuscle!!.displayLabel()} · ${filteredEntries.size} lifts"
+                    selectedMuscle != "All" -> "$selectedMuscle · Tap sub-muscle"
+                    else -> "Tap any muscle · Drag to spin"
+                },
+                onRegionTapped = { tappedRegion ->
+                    val normalized = if (tappedRegion == AnatomyRegion.CHEST) AnatomyRegion.MID_LOWER_CHEST else tappedRegion
+                    if (selectedSubMuscle == normalized) {
+                        selectedSubMuscle = null
+                    } else {
+                        selectedSubMuscle = normalized
+                        val parentCat = normalized.parentCategoryLabel()
+                        if (parentCat != "All") {
+                            selectedMuscle = parentCat
+                        }
+                    }
+                },
+                activeSelectionLabel = selectedSubMuscle?.displayLabel(),
+                onClearSelection = if (selectedSubMuscle != null) {
+                    { selectedSubMuscle = null }
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(258.dp)
+            )
+        }
+
+        // 4. Search Input + "+ Custom" CTA
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -516,7 +765,7 @@ fun ExerciseLibraryTabContent(
             StyledTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = "Search movement or equipment",
+                label = "Search exercises, muscles or gear",
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Search,
@@ -548,8 +797,8 @@ fun ExerciseLibraryTabContent(
                     if (isPro) showAddCustomSheet = true else onOpenPaywall("Custom Exercise Builder")
                 },
                 shape = RoundedCornerShape(14.dp),
-                color = vc.accentSoft,
-                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)),
+                color = Color(0xFF1A0A0B),
+                border = BorderStroke(1.dp, Color(0xFFE50914).copy(alpha = 0.55f)),
                 modifier = Modifier
                     .heightIn(min = 52.dp)
                     .testTag("library_add_custom_button")
@@ -562,74 +811,92 @@ fun ExerciseLibraryTabContent(
                     Icon(
                         imageVector = if (isPro) Icons.Filled.Add else Icons.Filled.Lock,
                         contentDescription = "Add custom exercise",
-                        tint = vc.accent,
+                        tint = Color(0xFFE50914),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Custom",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = vc.accent
+                        color = Color(0xFFE50914)
                     )
                 }
             }
         }
 
-        // Discipline Filter Chips
+        // 5. Equipment & Training Style Filter Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            disciplineFilters.forEach { disc ->
-                val chosen = selectedDiscipline == disc
+            subFilters.forEach { chip ->
+                val chosen = selectedFilterChip == chip
                 Surface(
                     onClick = {
                         haptics.select()
-                        selectedDiscipline = disc
+                        selectedFilterChip = chip
                     },
                     shape = RoundedCornerShape(999.dp),
-                    color = if (chosen) vc.accentSoft else vc.surfaceField,
-                    border = BorderStroke(1.dp, if (chosen) vc.accent else vc.border),
+                    color = if (chosen) Color(0xFFE50914).copy(alpha = 0.18f) else Color(0xFF121316),
+                    border = BorderStroke(
+                        1.dp,
+                        if (chosen) Color(0xFFE50914) else Color(0xFF232429)
+                    ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .testTag("library_disc_${disc.lowercase()}")
+                        .testTag("library_disc_${chip.lowercase()}")
                 ) {
                     Text(
-                        text = disc,
+                        text = chip,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-                        color = if (chosen) vc.accent else vc.muted,
+                        color = if (chosen) Color.White else Color(0xFF9A9CA2),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
             }
         }
 
-        // Anatomical Muscle-Group Selector Cards (anterior + posterior Back view)
-        AnatomicalMuscleFilterRow(
-            muscles = muscleFilters,
-            selectedMuscle = selectedMuscle,
-            onSelectMuscle = { selectedMuscle = it }
-        )
+        // 6. Exercise Count Heading + Quick 3D Studio Prompt
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = when {
+                    selectedSubMuscle != null -> "${selectedSubMuscle!!.displayLabel().uppercase()} MOVEMENTS"
+                    selectedMuscle != "All" -> "${selectedMuscle.uppercase()} MOVEMENTS"
+                    else -> "ALL MOVEMENTS"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF8E9098),
+                letterSpacing = 0.8.sp
+            )
+            Text(
+                text = "${filteredEntries.size} exercises",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFD4D6DC)
+            )
+        }
 
-        SectionHeading(
-            title = "Movements",
-            trailing = "${filteredEntries.size} exercises"
-        )
-
+        // 7. Rebuilt 3D Exercise Cards List
         if (filteredEntries.isEmpty()) {
             MinimalEmptyStateCard(
                 icon = Icons.Filled.FitnessCenter,
                 title = "No matching exercises",
-                subtitle = "Try clearing your filters or create a custom exercise.",
-                actionLabel = if (searchQuery.isNotBlank() || selectedDiscipline != "All" || selectedMuscle != "All") "Reset Filters" else "+ Custom Exercise",
+                subtitle = "Reset your muscle or equipment filter, or add a custom exercise.",
+                actionLabel = if (searchQuery.isNotBlank() || selectedMuscle != "All" || selectedSubMuscle != null || selectedFilterChip != "All") "Reset Filters" else "+ Custom Exercise",
                 onAction = {
-                    if (searchQuery.isNotBlank() || selectedDiscipline != "All" || selectedMuscle != "All") {
+                    if (searchQuery.isNotBlank() || selectedMuscle != "All" || selectedSubMuscle != null || selectedFilterChip != "All") {
                         searchQuery = ""
-                        selectedDiscipline = "All"
                         selectedMuscle = "All"
+                        selectedSubMuscle = null
+                        selectedFilterChip = "All"
                     } else if (isPro) {
                         showAddCustomSheet = true
                     } else {
@@ -638,212 +905,53 @@ fun ExerciseLibraryTabContent(
                 }
             )
         } else {
-            LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
-                filteredEntries.forEachIndexed { index, entry ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                filteredEntries.forEach { entry ->
                     key(entry.id) {
-                        val locked = entry.isAdvanced && !isPro
-                        val isDoneToday = TrainingIntelligence.normalizeExerciseKey(entry.title) in todayLoggedExerciseKeys
-                        val tickMotion = rememberTactileTickMotion(
-                            checked = isDoneToday,
-                            dimmedAlpha = 0.68f,
-                            label = "library_tick_${entry.id}"
+                        Exercise3DLibraryCard(
+                            entry = entry,
+                            locked = entry.isAdvanced && !isPro,
+                            isDoneToday = TrainingIntelligence.normalizeExerciseKey(entry.title) in todayLoggedExerciseKeys,
+                            onOpenDetail = {
+                                haptics.select()
+                                if (entry.isAdvanced && !isPro) {
+                                    onOpenPaywall("Advanced Exercise Library")
+                                } else {
+                                    onOpenHowToDo(
+                                        HowToDoTarget(
+                                            guide = entry.guide,
+                                            initialVariation = entry.variation,
+                                            customExercise = entry.customItem
+                                        )
+                                    )
+                                }
+                            },
+                            onQuickLog = { isDone ->
+                                if (entry.isAdvanced && !isPro) {
+                                    haptics.tap()
+                                    onOpenPaywall("Advanced Exercise Library")
+                                } else if (!isDone) {
+                                    triggerTactileTickHaptic(
+                                        haptics = haptics,
+                                        platformHaptics = platformHaptics,
+                                        nowChecked = true
+                                    )
+                                    onQuickMarkDone(entry.guide, entry.variation)
+                                } else {
+                                    triggerTactileTickHaptic(
+                                        haptics = haptics,
+                                        platformHaptics = platformHaptics,
+                                        nowChecked = false
+                                    )
+                                }
+                            },
+                            onDeleteCustom = entry.customItem?.let { item ->
+                                {
+                                    haptics.tap()
+                                    onDeleteCustomExercise(item.id)
+                                }
+                            }
                         )
-                        val metText = "${String.format(Locale.US, "%.1f", entry.metValue)} MET"
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    scaleX = tickMotion.rowScale
-                                    scaleY = tickMotion.rowScale
-                                }
-                                .clickable {
-                                    haptics.select()
-                                    if (locked) {
-                                        onOpenPaywall("Advanced Exercise Library")
-                                    } else {
-                                        onOpenHowToDo(
-                                            HowToDoTarget(
-                                                guide = entry.guide,
-                                                initialVariation = entry.variation,
-                                                customExercise = entry.customItem
-                                            )
-                                        )
-                                    }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                                .testTag("library_item_${entry.id}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // 48x48dp Compact Live 2D Anatomical Preview Thumbnail
-                            Exercise2DAnimation(
-                                spec = entry.animationSpec,
-                                exerciseName = entry.title,
-                                isCustom = entry.isCustom,
-                                isPlaying = !locked,
-                                tempoMultiplier = 1f,
-                                compact = true,
-                                showPhaseBadge = false,
-                                showMuscleBadge = false,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("library_thumb_${entry.id}")
-                            )
-
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .graphicsLayer { alpha = tickMotion.contentAlpha },
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = entry.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (locked) vc.muted else vc.foreground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (locked) {
-                                        ProBadgeChip(text = "PRO")
-                                    } else if (entry.isCustom) {
-                                        PillBadge(text = "CUSTOM", accentColor = vc.cyan)
-                                    }
-                                }
-                                Text(
-                                    text = "${entry.primaryMuscleLabel} · ${entry.equipmentLabel}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = vc.muted.copy(alpha = 0.82f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(AnatomicalCrimson.copy(alpha = 0.14f))
-                                            .border(BorderStroke(1.dp, AnatomicalCrimson.copy(alpha = 0.45f)), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = metText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFFF4D58)
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(AnatomicalCardSurface)
-                                            .border(BorderStroke(1.dp, AnatomicalCardBorder), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "Max ${WorkoutConstraints.MAX_SETS_PER_EXERCISE} sets",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFFD4D4D8)
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (entry.customItem != null) {
-                                IconButton(
-                                    onClick = {
-                                        haptics.tap()
-                                        onDeleteCustomExercise(entry.customItem.id)
-                                    },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.DeleteOutline,
-                                        contentDescription = "Delete ${entry.title}",
-                                        tint = vc.muted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-
-                            // Quick Done circle with Tactile Tick Animation (48dp touch target)
-                            if (locked) {
-                                Surface(
-                                    onClick = {
-                                        haptics.tap()
-                                        onOpenPaywall("Advanced Exercise Library")
-                                    },
-                                    shape = CircleShape,
-                                    color = vc.accentSoft,
-                                    border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(38.dp)
-                                        .testTag("library_done_${entry.id}")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Lock,
-                                            contentDescription = "Unlock ${entry.title}",
-                                            tint = vc.amber,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                TactileTickBadge(
-                                    checked = isDoneToday,
-                                    motion = tickMotion,
-                                    checkedContainerColor = vc.green,
-                                    uncheckedContainerColor = vc.accentSoft,
-                                    checkedBorderColor = vc.green,
-                                    uncheckedBorderColor = vc.accent.copy(alpha = 0.45f),
-                                    checkedIconTint = vc.onAccent,
-                                    showCheckWhenUnchecked = true,
-                                    uncheckedIconTint = vc.accent,
-                                    badgeSize = 36.dp,
-                                    haloContainerSize = 46.dp,
-                                    iconSize = 17.dp,
-                                    borderWidth = 1.dp,
-                                    contentDescription = if (isDoneToday) "${entry.title} logged" else "Log ${entry.title}",
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            if (!isDoneToday) {
-                                                triggerTactileTickHaptic(
-                                                    haptics = haptics,
-                                                    platformHaptics = platformHaptics,
-                                                    nowChecked = true
-                                                )
-                                                onQuickMarkDone(entry.guide, entry.variation)
-                                            } else {
-                                                triggerTactileTickHaptic(
-                                                    haptics = haptics,
-                                                    platformHaptics = platformHaptics,
-                                                    nowChecked = false
-                                                )
-                                            }
-                                        }
-                                        .testTag("library_done_${entry.id}")
-                                )
-                            }
-                        }
-
-                        if (index < filteredEntries.lastIndex) {
-                            IosHairlineDivider(insetStart = 72.dp)
-                        }
                     }
                 }
             }
@@ -858,6 +966,217 @@ fun ExerciseLibraryTabContent(
                 showAddCustomSheet = false
             }
         )
+    }
+}
+
+@Composable
+private fun Exercise3DLibraryCard(
+    entry: Library3DEntry,
+    locked: Boolean,
+    isDoneToday: Boolean,
+    onOpenDetail: () -> Unit,
+    onQuickLog: (Boolean) -> Unit,
+    onDeleteCustom: (() -> Unit)?
+) {
+    val vc = VeeryaTheme.colors
+    val tickMotion = rememberTactileTickMotion(
+        checked = isDoneToday,
+        dimmedAlpha = 0.72f,
+        label = "library_3d_tick_${entry.id}"
+    )
+
+    val primaryRegions = remember(entry.primaryMuscles) { muscleGroupsToRegions(entry.primaryMuscles) }
+    val secondaryRegions = remember(entry.secondaryMuscles) { muscleGroupsToRegions(entry.secondaryMuscles) }
+    // Subtle 3/4 yaw so every thumbnail displays real 3D sculptural depth
+    val cardYaw = remember(entry.primaryMuscles) {
+        val base = defaultYawForMuscles(entry.primaryMuscles)
+        if (base == 0f) 16f else 164f
+    }
+    val metText = "${String.format(Locale.US, "%.1f", entry.metValue)} MET"
+
+    val cardShape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = tickMotion.rowScale
+                scaleY = tickMotion.rowScale
+            }
+            .clip(cardShape)
+            .background(Color(0xFF0D0E10))
+            .border(
+                BorderStroke(
+                    1.dp,
+                    if (isDoneToday) vc.green.copy(alpha = 0.45f) else Color(0xFF1F2025)
+                ),
+                cardShape
+            )
+            .clickable(onClick = onOpenDetail)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
+            .testTag("library_item_${entry.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 3D Sculpted Anatomical Thumbnail Tile
+        val thumbShape = RoundedCornerShape(14.dp)
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 68.dp)
+                .clip(thumbShape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF1B1C20), Color(0xFF101114))
+                    )
+                )
+                .border(BorderStroke(1.dp, Color(0xFF282A30)), thumbShape)
+                .testTag("library_thumb_${entry.id}"),
+            contentAlignment = Alignment.Center
+        ) {
+            Anatomical3DMannequinCanvas(
+                primaryRegions = primaryRegions,
+                secondaryRegions = secondaryRegions,
+                yawDegrees = cardYaw,
+                pitchDegrees = 4f,
+                activeGlowIntensity = if (locked) 0.45f else 1f,
+                showStudioBackdropGlow = !locked,
+                modifier = Modifier
+                    .size(width = 50.dp, height = 62.dp)
+            )
+        }
+
+        // Exercise Metadata Column
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer { alpha = tickMotion.contentAlpha },
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (locked) vc.muted else Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (locked) {
+                    ProBadgeChip(text = "PRO")
+                } else if (entry.isCustom) {
+                    PillBadge(text = "CUSTOM", accentColor = vc.cyan)
+                }
+            }
+
+            Text(
+                text = "${entry.primaryMuscleLabel} · ${entry.equipmentLabel}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF9A9CA2),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFE50914).copy(alpha = 0.14f))
+                        .border(
+                            BorderStroke(1.dp, Color(0xFFE50914).copy(alpha = 0.45f)),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = metText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFF4D58)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF17181C))
+                        .border(BorderStroke(1.dp, Color(0xFF282A30)), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "${entry.defaultSets} sets · Max ${WorkoutConstraints.MAX_SETS_PER_EXERCISE}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFD4D6DC)
+                    )
+                }
+            }
+        }
+
+        if (onDeleteCustom != null) {
+            IconButton(
+                onClick = onDeleteCustom,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = "Delete ${entry.title}",
+                    tint = vc.muted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (locked) {
+            Surface(
+                onClick = { onQuickLog(false) },
+                shape = CircleShape,
+                color = vc.accentSoft,
+                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(38.dp)
+                    .testTag("library_done_${entry.id}")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = "Unlock ${entry.title}",
+                        tint = vc.amber,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        } else {
+            TactileTickBadge(
+                checked = isDoneToday,
+                motion = tickMotion,
+                checkedContainerColor = vc.green,
+                uncheckedContainerColor = Color(0xFF1A0A0B),
+                checkedBorderColor = vc.green,
+                uncheckedBorderColor = Color(0xFFE50914).copy(alpha = 0.55f),
+                checkedIconTint = vc.onAccent,
+                showCheckWhenUnchecked = true,
+                uncheckedIconTint = Color(0xFFE50914),
+                badgeSize = 36.dp,
+                haloContainerSize = 46.dp,
+                iconSize = 17.dp,
+                borderWidth = 1.dp,
+                contentDescription = if (isDoneToday) "${entry.title} logged" else "Log ${entry.title}",
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable { onQuickLog(isDoneToday) }
+                    .testTag("library_done_${entry.id}")
+            )
+        }
     }
 }
 
@@ -881,11 +1200,56 @@ private fun AddCustomExerciseSheet(
     val muscleOptions = remember { MuscleGroup.entries.map { it.label } }
     val equipmentOptions = remember { ExerciseEquipmentType.entries.map { it.label } }
 
+    // Live 3D preview of the custom exercise's targeted muscle!
+    val previewMuscleGroup = remember(primaryMuscle) { ExerciseAnimationSpecs.parseMuscle(primaryMuscle) }
+    val previewRegions = remember(previewMuscleGroup) { muscleGroupsToRegions(listOf(previewMuscleGroup)) }
+    val previewYaw = remember(previewMuscleGroup) { defaultYawForMuscles(listOf(previewMuscleGroup)) }
+
     IosBottomSheet(
         onDismissRequest = onDismiss,
         title = "New Custom Exercise",
-        subtitle = "Saved to your Exercise Library & cloud backup"
+        subtitle = "Saved to your 3D Exercise Library & cloud backup"
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF101114))
+                .border(BorderStroke(1.dp, Color(0xFF232429)), RoundedCornerShape(16.dp))
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Anatomical3DMannequinCanvas(
+                primaryRegions = previewRegions,
+                yawDegrees = if (previewYaw == 0f) 14f else 166f,
+                pitchDegrees = 4f,
+                showStudioBackdropGlow = true,
+                modifier = Modifier.size(width = 56.dp, height = 74.dp)
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = name.ifBlank { "Custom 3D Movement" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$primaryMuscle · $equipment",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF9A9CA2)
+                )
+                Text(
+                    text = "${setsText.ifBlank { "3" }} sets × ${repsText.ifBlank { "10" }} reps · $discipline",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFF4D58)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
         StyledTextField(
             value = name,
             onValueChange = { name = it },
@@ -990,12 +1354,12 @@ private fun AddCustomExerciseSheet(
                         cleaned.isEmpty() -> ""
                         parsed == null -> setsText
                         else -> parsed.coerceIn(
-                            com.example.data.WorkoutConstraints.MIN_SETS_PER_EXERCISE,
-                            com.example.data.WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                            WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                            WorkoutConstraints.MAX_SETS_PER_EXERCISE
                         ).toString()
                     }
                 },
-                label = "Default Sets (max 5)",
+                label = "Default Sets (max ${WorkoutConstraints.MAX_SETS_PER_EXERCISE})",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f)
             )
@@ -1037,10 +1401,10 @@ private fun AddCustomExerciseSheet(
                         discipline = discipline,
                         primaryMuscle = primaryMuscle,
                         equipmentType = equipment,
-                        defaultSets = (setsText.toIntOrNull() ?: com.example.data.WorkoutConstraints.DEFAULT_RECOMMENDED_SETS)
+                        defaultSets = (setsText.toIntOrNull() ?: WorkoutConstraints.DEFAULT_RECOMMENDED_SETS)
                             .coerceIn(
-                                com.example.data.WorkoutConstraints.MIN_SETS_PER_EXERCISE,
-                                com.example.data.WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                                WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                                WorkoutConstraints.MAX_SETS_PER_EXERCISE
                             ),
                         defaultReps = (repsText.toIntOrNull() ?: 10).coerceIn(1, 100),
                         cues = listOfNotNull(cueText.trim().takeIf { it.isNotBlank() }),
@@ -1054,3 +1418,120 @@ private fun AddCustomExerciseSheet(
         )
     }
 }
+
+private fun matchesSubMuscleRegion(
+    entry: Library3DEntry,
+    subRegion: AnatomyRegion
+): Boolean {
+    val id = entry.id.lowercase()
+    val title = entry.title.lowercase()
+    val cue = entry.variation.cue.lowercase()
+    val primaries = entry.primaryMuscles
+    val secondaries = entry.secondaryMuscles
+
+    return when (subRegion) {
+        AnatomyRegion.UPPER_CHEST -> {
+            id in setOf("bench_incline_db", "push_decline", "push_pseudo", "ohp_landmine") ||
+                (MuscleGroup.CHEST in primaries && (
+                    title.contains("incline") ||
+                        title.contains("upper") ||
+                        title.contains("decline push") ||
+                        cue.contains("upper chest") ||
+                        cue.contains("upper-chest")
+                    ))
+        }
+        AnatomyRegion.MID_LOWER_CHEST, AnatomyRegion.CHEST -> {
+            val isUpperOnly = id in setOf("bench_incline_db", "push_decline", "push_pseudo", "ohp_landmine")
+            !isUpperOnly && (
+                id in setOf(
+                    "bench_barbell", "bench_flat_db", "bench_floor", "bench_cable_fly",
+                    "push_std", "push_diamond", "push_incline", "push_archer",
+                    "dip_chest", "dip_parallel", "dip_weighted"
+                ) || MuscleGroup.CHEST in primaries
+                )
+        }
+        AnatomyRegion.UPPER_BACK -> {
+            id in setOf(
+                "row_std", "row_chest_supported", "row_pendlay", "row_inverted",
+                "row_seated_cable", "lat_face_pull", "lat_rear", "dl_conv", "dl_trap"
+            ) || MuscleGroup.UPPER_BACK in primaries ||
+                title.contains("trap") || title.contains("shrug") || title.contains("face pull")
+        }
+        AnatomyRegion.LATS -> {
+            id in setOf(
+                "pull_strict", "pull_wide", "pull_chin", "pull_neutral", "pull_weighted",
+                "pull_explosive", "pulldown_wide", "pulldown_close", "pulldown_straight_arm",
+                "row_single", "row_seated_cable"
+            ) || MuscleGroup.LATS in primaries
+        }
+        AnatomyRegion.LOWER_BACK -> {
+            id in setOf(
+                "dl_conv", "dl_rdl", "dl_sumo", "dl_trap",
+                "row_std", "row_pendlay", "squat_std"
+            ) || title.contains("deadlift") || title.contains("lower back") ||
+                title.contains("back extension") || cue.contains("hinge")
+        }
+        AnatomyRegion.SHOULDERS -> {
+            val isRearOnly = id in setOf("lat_rear", "lat_face_pull")
+            !isRearOnly && (
+                id in setOf(
+                    "ohp_std", "ohp_seated_db", "ohp_arnold", "ohp_pike", "ohp_push",
+                    "ohp_landmine", "lat_std", "lat_cable", "push_pseudo"
+                ) || MuscleGroup.SHOULDERS in primaries
+                )
+        }
+        AnatomyRegion.REAR_DELTS -> {
+            id in setOf(
+                "lat_rear", "lat_face_pull", "row_chest_supported",
+                "row_inverted", "pull_wide"
+            ) || title.contains("rear delt") || title.contains("face pull") || title.contains("reverse fly")
+        }
+        AnatomyRegion.BICEPS -> {
+            id in setOf(
+                "curl_std", "curl_hammer", "curl_incline", "curl_barbell", "curl_ez",
+                "pull_chin", "pull_neutral"
+            ) || MuscleGroup.BICEPS in primaries
+        }
+        AnatomyRegion.TRICEPS -> {
+            id in setOf(
+                "tri_pushdown", "tri_overhead", "tri_skull", "tri_bw",
+                "dip_parallel", "dip_weighted", "dip_bench", "bench_close_grip", "push_diamond"
+            ) || MuscleGroup.TRICEPS in primaries
+        }
+        AnatomyRegion.FOREARMS -> {
+            id in setOf(
+                "curl_hammer", "curl_barbell", "curl_ez",
+                "pull_strict", "pull_wide", "pull_weighted",
+                "dl_conv", "dl_trap", "core_hanging_leg"
+            ) || title.contains("forearm") || title.contains("wrist") ||
+                title.contains("hammer") || title.contains("farmer") || title.contains("grip")
+        }
+        AnatomyRegion.QUADS -> {
+            id in setOf(
+                "squat_std", "squat_front", "squat_goblet", "squat_pause", "squat_pistol",
+                "squat_jump", "lunge_bulgarian", "lunge_rev", "lunge_walk", "lunge_stepup", "dl_trap"
+            ) || MuscleGroup.QUADS in primaries
+        }
+        AnatomyRegion.HAMSTRINGS -> {
+            id in setOf(
+                "dl_rdl", "dl_conv", "dl_sumo", "leg_nordic", "leg_lying_curl", "lunge_rev"
+            ) || MuscleGroup.HAMSTRINGS in primaries
+        }
+        AnatomyRegion.GLUTES -> {
+            id in setOf(
+                "dl_hip_thrust", "dl_sumo", "dl_rdl", "squat_sumo", "squat_std",
+                "lunge_bulgarian", "lunge_walk", "lunge_stepup"
+            ) || MuscleGroup.GLUTES in primaries ||
+                (MuscleGroup.GLUTES in secondaries && (title.contains("lunge") || title.contains("squat") || title.contains("thrust")))
+        }
+        AnatomyRegion.CALVES -> {
+            id in setOf("leg_calf_stand", "leg_calf_single", "squat_jump") ||
+                MuscleGroup.CALVES in primaries || title.contains("calf") || title.contains("calves")
+        }
+        AnatomyRegion.CORE -> {
+            MuscleGroup.CORE in primaries
+        }
+        AnatomyRegion.NEUTRAL -> true
+    }
+}
+

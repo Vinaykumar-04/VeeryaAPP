@@ -99,6 +99,85 @@ class VeeryaAlertReceiver : BroadcastReceiver() {
                     VeeryaNotificationManager.cancelTwoHourTodoReminders(appCtx)
                 }
             }
+
+            VeeryaNotificationManager.ACTION_CHARYA_REMINDER -> {
+                val habitId = intent.getStringExtra(VeeryaNotificationManager.EXTRA_HABIT_ID).orEmpty()
+                val title = intent.getStringExtra(VeeryaNotificationManager.EXTRA_HABIT_TITLE) ?: "Charya Focus"
+                val focusMinutes = intent.getIntExtra(VeeryaNotificationManager.EXTRA_HABIT_FOCUS_MINUTES, 30)
+                val activeDay = intent.getIntExtra(VeeryaNotificationManager.EXTRA_HABIT_ACTIVE_DAY, 1)
+                if (habitId.isNotBlank()) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val activeUid = VeeryaWidgetStore.readActiveUserId(appCtx)
+                            val doneToday = VeeryaRepository(appCtx, activeUid).isHabitCompletedToday(habitId)
+                            if (!doneToday) {
+                                VeeryaNotificationManager.showCharyaReminder(
+                                    context = appCtx,
+                                    habitId = habitId,
+                                    title = title,
+                                    focusMinutes = focusMinutes,
+                                    activeDay = activeDay
+                                )
+                            }
+                        } catch (_: Exception) {
+                            // Keep receiver resilient in background
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
+            }
+
+            VeeryaNotificationManager.ACTION_SUPPLEMENT_REMINDER -> {
+                val supplementId = intent.getStringExtra(VeeryaNotificationManager.EXTRA_SUPPLEMENT_ID).orEmpty()
+                val name = intent.getStringExtra(VeeryaNotificationManager.EXTRA_SUPPLEMENT_NAME) ?: "Supplement"
+                val dosage = intent.getStringExtra(VeeryaNotificationManager.EXTRA_SUPPLEMENT_DOSAGE) ?: "1 serving"
+                if (supplementId.isNotBlank()) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val activeUid = VeeryaWidgetStore.readActiveUserId(appCtx)
+                            val takenToday = VeeryaRepository(appCtx, activeUid).isSupplementTakenToday(supplementId)
+                            if (!takenToday) {
+                                VeeryaNotificationManager.showSupplementReminder(
+                                    context = appCtx,
+                                    supplementId = supplementId,
+                                    name = name,
+                                    dosageLabel = dosage
+                                )
+                            }
+                        } catch (_: Exception) {
+                            // Keep receiver resilient in background
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
+            }
+
+            VeeryaNotificationManager.ACTION_QUICK_TAKE_SUPPLEMENT -> {
+                val supplementId = intent.getStringExtra(VeeryaNotificationManager.EXTRA_SUPPLEMENT_ID).orEmpty()
+                val notifId = intent.getIntExtra(VeeryaNotificationManager.EXTRA_NOTIFICATION_ID, 2600)
+                if (supplementId.isNotBlank()) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val activeUid = VeeryaWidgetStore.readActiveUserId(appCtx)
+                            val waterDelta = VeeryaRepository(appCtx, activeUid)
+                                .markSupplementTakenInBackground(supplementId)
+                            if (waterDelta > 0.0) {
+                                VeeryaWidgetStore.incrementWaterFromWidget(appCtx, deltaLiters = waterDelta)
+                            }
+                            NotificationManagerCompat.from(appCtx).cancel(notifId)
+                        } catch (_: Exception) {
+                            // Keep receiver resilient in background
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
+            }
         }
     }
 }

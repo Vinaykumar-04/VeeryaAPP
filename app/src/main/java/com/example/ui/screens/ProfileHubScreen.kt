@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -30,16 +31,19 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,12 +62,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AppCustomization
 import com.example.data.ModuleName
 import com.example.data.PrTrophyItem
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
 import com.example.firebase.UserProfile
 import com.example.ui.components.BodyMetricsQuestionsSheet
+import com.example.ui.components.BrandLogoCustomizerSheet
 import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconTile
@@ -78,6 +84,7 @@ import com.example.ui.components.ProLockedFeatureCard
 import com.example.ui.components.ProTrialPillBadge
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.SectionHeading
+import com.example.ui.components.VeeryaCenteredBrandLogo
 import com.example.ui.components.formatCompactBodyChip
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.CrimsonAccent
@@ -97,13 +104,15 @@ fun ProfileHubScreen(
     onSignOut: () -> Unit,
     onOpenPaywall: (String?) -> Unit = {},
     onUpdateBodyWeightKg: (Double) -> Unit = {},
-    onUpdateBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit = { _, _, _, w -> onUpdateBodyWeightKg(w) }
+    onUpdateBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit = { _, _, _, w -> onUpdateBodyWeightKg(w) },
+    onUpdateCustomization: ((AppCustomization) -> AppCustomization) -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     var showBodyWeightSheet by remember { mutableStateOf(false) }
     var showPrWallSheet by remember { mutableStateOf(false) }
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
+    var showLogoCustomizerSheet by remember { mutableStateOf(false) }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val profile: UserProfile? = uiState.userProfile
     val displayName = profile?.displayName?.ifBlank { "Veerya Member" } ?: "Veerya Member"
@@ -373,30 +382,109 @@ fun ProfileHubScreen(
             }
         }
 
-        // VEERYA CHARYA BRAND BANNER (Tap to replay reveal short)
+        // VEERYA CHARYA CENTERED BRAND SHOWCASE (Auto-matched to Tapasya Gold / Custom HSV theme)
+        val profileLogoPalette = com.example.ui.components.resolveBrandLogoPalette(
+            customization = uiState.customization,
+            themeAccent = vc.accent,
+            tapasyaUnlocked = uiState.tapasyaUnlocked,
+            isDarkSurface = true
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(176.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(Color.Black)
-                .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(22.dp))
+                .border(
+                    BorderStroke(1.dp, profileLogoPalette.rimColor.copy(alpha = 0.32f)),
+                    RoundedCornerShape(22.dp)
+                )
                 .clickable {
                     haptics.select()
                     onReplayBrandReveal()
                 }
                 .testTag("explore_brand_main_banner")
-                .padding(vertical = 8.dp),
+                .padding(14.dp),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.veerya_brand_main),
-                contentDescription = "Veerya Charya brand emblem — tap to replay reveal",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1760f / 1120f)
+            VeeryaCenteredBrandLogo(
+                customization = uiState.customization,
+                tapasyaUnlocked = uiState.tapasyaUnlocked,
+                size = 104.dp,
+                forceDarkSurface = true,
+                contentDescription = "Veerya Charya brand emblem — tap to replay reveal"
             )
+
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = profileLogoPalette.primaryGlowColor.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, profileLogoPalette.rimColor.copy(alpha = 0.36f)),
+                modifier = Modifier.align(Alignment.TopStart)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(profileLogoPalette.primaryGlowColor)
+                    )
+                    Text(
+                        text = profileLogoPalette.activeSourceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                onClick = {
+                    haptics.tap()
+                    showLogoCustomizerSheet = true
+                },
+                shape = RoundedCornerShape(999.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .minimumInteractiveComponentSize()
+                    .testTag("profile_customize_logo_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Palette,
+                        contentDescription = "Customize brand logo",
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Customize",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.90f)
+                    )
+                }
+            }
         }
+    }
+
+    if (showLogoCustomizerSheet) {
+        BrandLogoCustomizerSheet(
+            customization = uiState.customization,
+            tapasyaUnlocked = uiState.tapasyaUnlocked,
+            onUpdateCustomization = onUpdateCustomization,
+            onDismiss = { showLogoCustomizerSheet = false }
+        )
     }
 
     if (showBodyWeightSheet) {

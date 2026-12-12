@@ -24,14 +24,14 @@ import kotlin.math.sin
 
 internal val AnatomicalCardSurface = Color(0xFF080808)
 internal val AnatomicalCardBorder = Color(0xFF1F1F1F)
-internal val AnatomicalMuscleGraphite = Color(0xFF2C2C2E)
-internal val AnatomicalMuscleVolume = Color(0xFF3A3A40)
-internal val AnatomicalShoeDark = Color(0xFF232327)
-internal val AnatomicalContourSlate = Color(0xFF4B4B52)
-internal val AnatomicalEquipmentSteel = Color(0xFF52525B)
-internal val AnatomicalEquipmentHighlight = Color(0xFF71717A)
+internal val AnatomicalMuscleGraphite = Color(0xFF34373E)
+internal val AnatomicalMuscleVolume = Color(0xFF4F535E)
+internal val AnatomicalShoeDark = Color(0xFF24262B)
+internal val AnatomicalContourSlate = Color(0xFF6B707D)
+internal val AnatomicalEquipmentSteel = Color(0xFF686D78)
+internal val AnatomicalEquipmentHighlight = Color(0xFFA6ACB8)
 internal val AnatomicalCrimson = Color(0xFFE50914)
-internal val AnatomicalCrimsonPeak = Color(0xFFFF2432)
+internal val AnatomicalCrimsonPeak = Color(0xFFFF2B38)
 
 internal data class RepKinematics(
     val depth: Float,           // 0f = lockout/start, 1f = peak eccentric/bottom
@@ -532,49 +532,145 @@ internal fun DrawScope.drawAnatomicalArchetype(
         drawLine(color, to, wing2, strokeWidth = arrowStroke, cap = StrokeCap.Round)
     }
 
-    // Equipment helpers in crisp #52525B graphite steel
+    // High-detail realistic studio gym equipment props (padded benches, Olympic plates, hex dumbbells, cable tower)
     fun drawFlatBench(leftX: Float, rightX: Float, benchY: Float) {
+        val benchW = rightX - leftX
+        val padH = (eqStroke * 2.4f).coerceAtLeast(5.5f)
+        val beamY = benchY + padH * 0.65f
+        val leftLegX = leftX + benchW * 0.14f
+        val rightLegX = rightX - benchW * 0.14f
+
+        // Steel support legs + rubber floor feet
+        drawLine(AnatomicalEquipmentSteel, Offset(leftLegX, beamY), Offset(leftLegX - benchW * 0.03f, floorY), eqStroke * 1.15f, StrokeCap.Round)
+        drawLine(AnatomicalEquipmentSteel, Offset(rightLegX, beamY), Offset(rightLegX + benchW * 0.03f, floorY), eqStroke * 1.15f, StrokeCap.Round)
+        drawLine(Color(0xFF2B2D33), Offset(leftLegX - benchW * 0.08f, floorY), Offset(leftLegX + benchW * 0.04f, floorY), eqStroke * 1.25f, StrokeCap.Round)
+        drawLine(Color(0xFF2B2D33), Offset(rightLegX - benchW * 0.04f, floorY), Offset(rightLegX + benchW * 0.08f, floorY), eqStroke * 1.25f, StrokeCap.Round)
+        // Under-bench steel frame spine
+        drawLine(AnatomicalEquipmentSteel, Offset(leftLegX, beamY), Offset(rightLegX, beamY), eqStroke * 1.1f, StrokeCap.Round)
+        // Upholstered leather bench pad + specular top seam
         drawRoundRect(
-            color = AnatomicalEquipmentSteel,
-            topLeft = Offset(leftX, benchY - eqStroke * 0.9f),
-            size = Size(rightX - leftX, eqStroke * 2.1f),
-            cornerRadius = CornerRadius(eqStroke * 0.7f, eqStroke * 0.7f)
+            color = Color(0xFF22242A),
+            topLeft = Offset(leftX, benchY - padH * 0.45f),
+            size = Size(benchW, padH),
+            cornerRadius = CornerRadius(padH * 0.42f, padH * 0.42f)
         )
-        drawLine(AnatomicalEquipmentSteel, Offset(leftX + (rightX - leftX) * 0.14f, benchY), Offset(leftX + (rightX - leftX) * 0.14f, floorY), eqStroke)
-        drawLine(AnatomicalEquipmentSteel, Offset(rightX - (rightX - leftX) * 0.14f, benchY), Offset(rightX - (rightX - leftX) * 0.14f, floorY), eqStroke)
+        drawRoundRect(
+            color = AnatomicalEquipmentHighlight.copy(alpha = 0.55f),
+            topLeft = Offset(leftX, benchY - padH * 0.45f),
+            size = Size(benchW, padH),
+            cornerRadius = CornerRadius(padH * 0.42f, padH * 0.42f),
+            style = Stroke(width = (contourStroke * 0.9f).coerceAtLeast(1.1f))
+        )
+        if (!compact) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.16f),
+                start = Offset(leftX + padH * 0.6f, benchY - padH * 0.25f),
+                end = Offset(rightX - padH * 0.6f, benchY - padH * 0.25f),
+                strokeWidth = 1.2f,
+                cap = StrokeCap.Round
+            )
+            // Subtle upright barbell rack post behind head end when barbell benching
+            if (spec.equipmentType == ExerciseEquipmentType.FLAT_BENCH || spec.secondaryEquipment == ExerciseEquipmentType.BARBELL) {
+                val rackX = leftX + benchW * 0.08f
+                drawLine(AnatomicalEquipmentSteel.copy(alpha = 0.72f), Offset(rackX, floorY), Offset(rackX, benchY - h * 0.26f), eqStroke * 0.95f, StrokeCap.Round)
+                drawLine(AnatomicalEquipmentHighlight, Offset(rackX - w * 0.015f, benchY - h * 0.26f), Offset(rackX + w * 0.015f, benchY - h * 0.26f), eqStroke * 0.9f, StrokeCap.Round)
+            }
+        }
     }
 
     fun drawInclineBench(seatX: Float, seatY: Float, backTopX: Float, backTopY: Float) {
-        drawLine(AnatomicalEquipmentSteel, Offset(seatX, seatY), Offset(seatX + w * 0.16f, seatY), eqStroke * 2.0f, StrokeCap.Round)
-        drawLine(AnatomicalEquipmentSteel, Offset(seatX, seatY), Offset(backTopX, backTopY), eqStroke * 2.1f, StrokeCap.Round)
-        drawLine(AnatomicalEquipmentSteel, Offset(seatX + w * 0.08f, seatY), Offset(seatX + w * 0.08f, floorY), eqStroke)
-        drawLine(AnatomicalEquipmentSteel, Offset((seatX + backTopX) * 0.5f, (seatY + backTopY) * 0.5f), Offset(backTopX + w * 0.02f, floorY), eqStroke)
+        val padStroke = (eqStroke * 2.5f).coerceAtLeast(6f)
+        val frontFootX = seatX + w * 0.12f
+        val rearFootX = backTopX + w * 0.02f
+        val midBackX = (seatX + backTopX) * 0.50f
+        val midBackY = (seatY + backTopY) * 0.50f
+
+        // Base steel frame + ladder adjustment strut
+        drawLine(AnatomicalEquipmentSteel, Offset(rearFootX, floorY - eqStroke * 0.5f), Offset(frontFootX, floorY - eqStroke * 0.5f), eqStroke * 1.1f, StrokeCap.Round)
+        drawLine(AnatomicalEquipmentSteel, Offset(seatX + w * 0.07f, seatY + eqStroke * 0.8f), Offset(frontFootX, floorY), eqStroke * 1.15f, StrokeCap.Round)
+        drawLine(AnatomicalEquipmentSteel, Offset(midBackX, midBackY + eqStroke * 0.6f), Offset(rearFootX, floorY), eqStroke * 1.15f, StrokeCap.Round)
+        // Chrome incline adjustment pin strut
+        drawLine(AnatomicalEquipmentHighlight, Offset(midBackX - w * 0.02f, midBackY + eqStroke * 0.8f), Offset(seatX + w * 0.02f, floorY - eqStroke), eqStroke * 0.75f, StrokeCap.Round)
+        // Upholstered seat & angled backrest pads
+        drawLine(Color(0xFF22242A), Offset(seatX, seatY), Offset(seatX + w * 0.16f, seatY - h * 0.015f), padStroke, StrokeCap.Round)
+        drawLine(Color(0xFF22242A), Offset(seatX - w * 0.01f, seatY), Offset(backTopX, backTopY), padStroke, StrokeCap.Round)
+        // Top leather highlight edges
+        drawLine(AnatomicalEquipmentHighlight.copy(alpha = 0.62f), Offset(seatX, seatY - padStroke * 0.35f), Offset(seatX + w * 0.15f, seatY - h * 0.015f - padStroke * 0.35f), 1.3f, StrokeCap.Round)
+        drawLine(AnatomicalEquipmentHighlight.copy(alpha = 0.62f), Offset(seatX, seatY - padStroke * 0.25f), Offset(backTopX, backTopY - padStroke * 0.25f), 1.3f, StrokeCap.Round)
     }
 
-    fun drawBarbellPlate(center: Offset, radiusScale: Float = 0.086f) {
-        val r = (unit * if (compact) radiusScale * 1.10f else radiusScale).coerceAtLeast(5.5f)
-        drawCircle(AnatomicalEquipmentSteel, r, center)
-        drawCircle(AnatomicalEquipmentHighlight, r * 0.82f, center, style = Stroke((unit * 0.008f).coerceAtLeast(1.3f)))
-        drawCircle(AnatomicalCardSurface, r * 0.24f, center)
+    fun drawBarbellPlate(center: Offset, radiusScale: Float = 0.090f) {
+        val r = (unit * if (compact) radiusScale * 1.10f else radiusScale).coerceAtLeast(6.0f)
+        // Outer matte rubber Olympic bumper plate
+        drawCircle(Color(0xFF23252C), r, center)
+        drawCircle(AnatomicalEquipmentSteel, r, center, style = Stroke((unit * 0.009f).coerceAtLeast(1.4f)))
+        // Metallic inner rim + signature crimson Olympic ring
+        drawCircle(AnatomicalEquipmentHighlight, r * 0.78f, center, style = Stroke((unit * 0.008f).coerceAtLeast(1.2f)))
+        if (!compact) {
+            drawCircle(AnatomicalCrimson.copy(alpha = 0.85f), r * 0.56f, center, style = Stroke((unit * 0.007f).coerceAtLeast(1.2f)))
+        }
+        // Brushed steel barbell sleeve hub
+        drawCircle(AnatomicalEquipmentHighlight, r * 0.28f, center)
+        drawCircle(AnatomicalCardSurface, r * 0.13f, center)
     }
 
     fun drawDumbbell(center: Offset) {
-        val pw = (unit * if (compact) 0.044f else 0.032f).coerceAtLeast(3f)
-        val ph = (unit * if (compact) 0.092f else 0.072f).coerceAtLeast(5.5f)
-        drawLine(AnatomicalEquipmentHighlight, Offset(center.x - pw * 1.15f, center.y), Offset(center.x + pw * 1.15f, center.y), eqStroke * 0.85f, StrokeCap.Round)
-        drawRoundRect(AnatomicalEquipmentSteel, Offset(center.x - pw * 1.60f, center.y - ph * 0.5f), Size(pw * 0.90f, ph), CornerRadius(pw * 0.35f, pw * 0.35f))
-        drawRoundRect(AnatomicalEquipmentSteel, Offset(center.x + pw * 0.70f, center.y - ph * 0.5f), Size(pw * 0.90f, ph), CornerRadius(pw * 0.35f, pw * 0.35f))
+        val pw = (unit * if (compact) 0.048f else 0.036f).coerceAtLeast(3.4f)
+        val ph = (unit * if (compact) 0.100f else 0.080f).coerceAtLeast(6.0f)
+        // Knurled chrome handle
+        drawLine(
+            AnatomicalEquipmentHighlight,
+            Offset(center.x - pw * 1.20f, center.y),
+            Offset(center.x + pw * 1.20f, center.y),
+            eqStroke * 0.95f,
+            StrokeCap.Round
+        )
+        // Left & right hexagonal matte-rubber dumbbell heads with bevel highlight
+        val leftHead = Offset(center.x - pw * 1.75f, center.y - ph * 0.5f)
+        val rightHead = Offset(center.x + pw * 0.75f, center.y - ph * 0.5f)
+        val headSize = Size(pw * 1.0f, ph)
+        val corner = CornerRadius(pw * 0.34f, pw * 0.34f)
+        drawRoundRect(Color(0xFF262830), leftHead, headSize, corner)
+        drawRoundRect(Color(0xFF262830), rightHead, headSize, corner)
+        drawRoundRect(AnatomicalEquipmentHighlight.copy(alpha = 0.75f), leftHead, headSize, corner, style = Stroke((unit * 0.006f).coerceAtLeast(1.1f)))
+        drawRoundRect(AnatomicalEquipmentHighlight.copy(alpha = 0.75f), rightHead, headSize, corner, style = Stroke((unit * 0.006f).coerceAtLeast(1.1f)))
     }
 
     fun drawCableRig(towerX: Float, pulleyY: Float) {
-        drawLine(AnatomicalEquipmentSteel, Offset(towerX, h * 0.10f), Offset(towerX, floorY), eqStroke * 1.45f, StrokeCap.Round)
-        drawCircle(AnatomicalEquipmentHighlight, (unit * 0.028f).coerceAtLeast(2.5f), Offset(towerX, pulleyY))
+        // Upright dual-post steel cable tower
+        drawLine(AnatomicalEquipmentSteel, Offset(towerX - w * 0.012f, h * 0.08f), Offset(towerX - w * 0.012f, floorY), eqStroke * 1.05f, StrokeCap.Round)
+        drawLine(AnatomicalEquipmentSteel, Offset(towerX + w * 0.012f, h * 0.08f), Offset(towerX + w * 0.012f, floorY), eqStroke * 1.05f, StrokeCap.Round)
+        // Stacked weight plates at base with horizontal plate slots
+        val stackLeft = towerX - w * 0.044f
+        val stackW = w * 0.088f
+        val stackH = h * 0.26f
+        val stackTop = floorY - stackH - h * 0.015f
         drawRoundRect(
-            color = AnatomicalEquipmentSteel.copy(alpha = 0.55f),
-            topLeft = Offset(towerX - w * 0.04f, floorY - h * 0.26f),
-            size = Size(w * 0.08f, h * 0.24f),
-            cornerRadius = CornerRadius(eqStroke * 0.6f, eqStroke * 0.6f)
+            color = Color(0xFF23252C),
+            topLeft = Offset(stackLeft, stackTop),
+            size = Size(stackW, stackH),
+            cornerRadius = CornerRadius(eqStroke * 0.55f, eqStroke * 0.55f)
         )
+        drawRoundRect(
+            color = AnatomicalEquipmentSteel,
+            topLeft = Offset(stackLeft, stackTop),
+            size = Size(stackW, stackH),
+            cornerRadius = CornerRadius(eqStroke * 0.55f, eqStroke * 0.55f),
+            style = Stroke(1.1f)
+        )
+        if (!compact) {
+            for (slot in 1..4) {
+                val sy = stackTop + (stackH / 5f) * slot
+                drawLine(AnatomicalCardSurface, Offset(stackLeft + 2f, sy), Offset(stackLeft + stackW - 2f, sy), 1.1f)
+            }
+            // Selector pin crimson dot
+            drawCircle(AnatomicalCrimson, (unit * 0.010f).coerceAtLeast(2f), Offset(towerX, stackTop + stackH * 0.40f))
+        }
+        // Pulley wheel carriage + chrome axle
+        val pulleyR = (unit * 0.032f).coerceAtLeast(3f)
+        drawCircle(Color(0xFF2A2C34), pulleyR, Offset(towerX, pulleyY))
+        drawCircle(AnatomicalEquipmentHighlight, pulleyR, Offset(towerX, pulleyY), style = Stroke(1.4f))
+        drawCircle(AnatomicalEquipmentHighlight, pulleyR * 0.35f, Offset(towerX, pulleyY))
     }
 
     val depth = kin.depth // 0 = lockout/top, 1 = deep eccentric/bottom

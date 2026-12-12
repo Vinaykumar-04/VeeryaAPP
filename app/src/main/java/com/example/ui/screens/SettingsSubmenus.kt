@@ -86,6 +86,7 @@ import com.example.data.WellnessLog
 import com.example.firebase.ProfileConstraints
 import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.AppIconSwitcherCard
+import com.example.ui.components.BrandLogoCustomizerCard
 import com.example.ui.components.CustomPreferencesStudioCard
 import com.example.ui.components.GlassOpticsLabSection
 import com.example.ui.components.GuestAccountLinkSheet
@@ -1164,6 +1165,7 @@ internal fun AppearanceThemeSubmenuContent(
     selectedAppIconBackground: AppIconBackground = AppIconBackground.OBSIDIAN,
     matchAppIconToTheme: Boolean = false,
     isRoyalGoldIconUnlocked: Boolean = false,
+    tapasyaUnlocked: Boolean = false,
     onSelectAppIconBackground: (AppIconBackground) -> Unit = {},
     onToggleMatchAppIconToTheme: (Boolean) -> Unit = {},
     onThemeChange: (String) -> Unit,
@@ -1184,7 +1186,15 @@ internal fun AppearanceThemeSubmenuContent(
             onToggleMatchThemeColor = onToggleMatchAppIconToTheme
         )
 
-        // 2. Presets, Dark/Light, Color Wheel & #HEX, Glass Optics, Corners
+        // 2. Centered Brand Logo Studio
+        SectionHeading(title = "Brand Logo")
+        BrandLogoCustomizerCard(
+            customization = customization,
+            tapasyaUnlocked = tapasyaUnlocked,
+            onUpdateCustomization = onUpdateCustomization
+        )
+
+        // 3. Presets, Dark/Light, Color Wheel & #HEX, Glass Optics, Corners
         SectionHeading(title = "Theme & Optics")
         LumaBentoCard(accentHighlight = true, contentPadding = PaddingValues(16.dp)) {
             ThemePresetsAndSlotsSection(

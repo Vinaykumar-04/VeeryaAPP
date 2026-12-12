@@ -139,6 +139,7 @@ fun HomeUtilityTopBar(
     tapasyaTapCount: Int = 0,
     tapasyaUnlocked: Boolean = false,
     onTapGeometricEmblem: () -> Unit = {},
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -187,7 +188,8 @@ fun HomeUtilityTopBar(
                     GeometricVeeryaEmblem(
                         tapProgress = tapasyaTapCount,
                         tapasyaUnlocked = tapasyaUnlocked,
-                        onTap = onTapGeometricEmblem
+                        onTap = onTapGeometricEmblem,
+                        customization = customization
                     )
                     Text(
                         text = compactTitle,
