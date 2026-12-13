@@ -293,7 +293,7 @@ fun TrainOnboardingWizard(
                     }
                 }
                 PillBadge(
-                    text = String.format("%02d / %02d", currentStep.number, totalSteps),
+                    text = String.format(java.util.Locale.US, "%02d / %02d", currentStep.number, totalSteps),
                     accentColor = vc.accent
                 )
             }

@@ -89,9 +89,7 @@ object RestTimerNotifier {
             .setTimeoutAfter(remainingMs + 2500L)
             .setContentIntent(pendingOpen)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            builder.setChronometerCountDown(true)
-        }
+        builder.setChronometerCountDown(true)
 
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())

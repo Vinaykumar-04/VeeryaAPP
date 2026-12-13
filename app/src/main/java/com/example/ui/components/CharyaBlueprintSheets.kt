@@ -284,7 +284,7 @@ fun GuidedCharyaSetupSheet(
                     }
                 }
 
-                if (isEditing && editingHabit != null) {
+                if (editingHabit != null) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
