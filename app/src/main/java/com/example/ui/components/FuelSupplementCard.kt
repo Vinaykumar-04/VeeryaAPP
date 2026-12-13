@@ -4,6 +4,13 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,11 +36,15 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,10 +60,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,9 +90,14 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Daily Supplement Stack tracker card inside the Fuel screen.
- * Supports Whey Protein, Creatine Monohydrate, Electrolytes, and custom supplements
- * with 1-tap check-in, consecutive daily streaks, and optional Fuel/Hydration auto-sync.
+ * Tap-to-Expand Daily Supplement Stack inside the Fuel screen with full user customization.
+ * - Collapsed by default into a compact progress pill/card so Fuel stays crisp and uncluttered.
+ * - Tap header to expand smoothly into the interactive stack with:
+ *   - 1-tap check-in & streak badges
+ *   - Full customization: add custom supplements, edit ANY supplement's name/dosage/category/
+ *     custom timing/all macros (calories, protein, carbs, fats)/hydration/daily reminder,
+ *     reorder stack items up/down, delete items, or restore essentials.
+ * - Strictly bound to VeeryaTheme.colors (zero hardcoded hex colors).
  */
 @Composable
 fun FuelSupplementStackCard(
@@ -88,6 +106,8 @@ fun FuelSupplementStackCard(
     todayDateKey: String,
     onToggleTaken: (String) -> Unit,
     onAddSupplement: (SupplementItem) -> Unit,
+    onUpdateSupplement: (SupplementItem) -> Unit = {},
+    onMoveSupplement: (supplementId: String, direction: Int) -> Unit = { _, _ -> },
     onDeleteSupplement: (String) -> Unit,
     onRestoreDefaults: () -> Unit,
     onUpdateReminder: (supplementId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> },
@@ -96,7 +116,12 @@ fun FuelSupplementStackCard(
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     val platformHaptics = LocalHapticFeedback.current
+
+    // Collapsed by default -> tap to expand cleanly
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
+    var isCustomizeMode by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
+    var editingSupplement by remember { mutableStateOf<SupplementItem?>(null) }
     var reminderEditSupplementId by remember { mutableStateOf<String?>(null) }
 
     val takenTodayIds = remember(supplementLogs, todayDateKey) {
@@ -110,398 +135,655 @@ fun FuelSupplementStackCard(
     val progress = if (totalCount > 0) (takenCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f
     val allTaken = totalCount > 0 && takenCount == totalCount
 
-    Column(
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "supplement_expand_chevron"
+    )
+
+    LumaBentoCard(
+        contentPadding = PaddingValues(0.dp),
         modifier = modifier
             .fillMaxWidth()
-            .testTag("fuel_supplement_stack_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .testTag("fuel_supplement_stack_section")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // ═══ TAP-TO-EXPAND COMPACT HEADER ═══
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    haptics.select()
+                    isExpanded = !isExpanded
+                    if (!isExpanded) isCustomizeMode = false
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("fuel_supplement_expand_header"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Supplement Stack",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = vc.foreground
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (allTaken) vc.green.copy(alpha = 0.18f)
-                            else vc.accentSoft
-                        )
-                        .border(
-                            BorderStroke(
-                                1.dp,
-                                if (allTaken) vc.green.copy(alpha = 0.6f)
-                                else vc.accent.copy(alpha = 0.45f)
-                            ),
-                            RoundedCornerShape(999.dp)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (allTaken) "ALL TAKEN" else "$takenCount/$totalCount TODAY",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (allTaken) vc.green else vc.accent,
-                        modifier = Modifier.testTag("fuel_supplement_progress_badge")
-                    )
-                }
-            }
-
-            Surface(
-                onClick = {
-                    haptics.tap()
-                    showAddSheet = true
-                },
-                shape = RoundedCornerShape(999.dp),
-                color = vc.accentSoft,
-                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("fuel_add_supplement_button")
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Add supplement",
-                        tint = vc.accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "Add",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = vc.accent
-                    )
-                }
-            }
-        }
-
-        if (supplements.isEmpty()) {
-            LumaBentoCard(contentPadding = PaddingValues(16.dp)) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "No supplements in your stack",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = vc.foreground
-                    )
-                    Text(
-                        text = "Track Whey Protein, Creatine, and Electrolytes daily right alongside your meals.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = vc.muted
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 4.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (allTaken) vc.green.copy(alpha = 0.16f) else vc.accentSoft)
+                            .border(
+                                BorderStroke(
+                                    1.dp,
+                                    if (allTaken) vc.green.copy(alpha = 0.55f) else vc.accent.copy(alpha = 0.45f)
+                                ),
+                                RoundedCornerShape(11.dp)
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        IosSecondaryButton(
-                            text = "Restore Essentials",
-                            icon = Icons.Filled.Refresh,
-                            onClick = {
-                                haptics.select()
-                                onRestoreDefaults()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("fuel_restore_supplements_button")
+                        Icon(
+                            imageVector = Icons.Filled.Bolt,
+                            contentDescription = "Supplement stack",
+                            tint = if (allTaken) vc.green else vc.accent,
+                            modifier = Modifier.size(19.dp)
                         )
-                        PrimaryAccentButton(
-                            text = "Custom",
-                            icon = Icons.Filled.Add,
-                            onClick = {
-                                haptics.tap()
-                                showAddSheet = true
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Supplement Stack",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = vc.foreground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                totalCount == 0 -> "No items yet · Tap to customize"
+                                isExpanded -> "Tap items to check off or customize"
+                                allTaken -> "All $totalCount taken today · Tap to manage"
+                                else -> "$takenCount of $totalCount taken · Tap to expand"
                             },
-                            modifier = Modifier.weight(0.75f)
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (allTaken) vc.green.copy(alpha = 0.18f)
+                                else vc.accentSoft
+                            )
+                            .border(
+                                BorderStroke(
+                                    1.dp,
+                                    if (allTaken) vc.green.copy(alpha = 0.6f)
+                                    else vc.accent.copy(alpha = 0.45f)
+                                ),
+                                RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (allTaken) "DONE" else "$takenCount/$totalCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (allTaken) vc.green else vc.accent,
+                            modifier = Modifier.testTag("fuel_supplement_progress_badge")
+                        )
+                    }
+
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) "Collapse supplement stack" else "Expand supplement stack",
+                        tint = vc.muted,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(chevronRotation)
+                    )
+                }
             }
-        } else {
-            LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
-                // Top stack progress bar
-                Column(
+
+            if (totalCount > 0) {
+                LinearAccentProgress(
+                    progressFraction = progress,
+                    color = if (allTaken) vc.green else vc.accent,
+                    height = 5.dp
+                )
+            }
+        }
+
+        // ═══ EXPANDABLE BODY + FULL CUSTOMIZATION ═══
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(tween(240)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(140))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                IosHairlineDivider(insetStart = 0.dp)
+
+                // Expanded Action Toolbar: Add Custom + Customize Mode
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LinearAccentProgress(
-                        progressFraction = progress,
-                        color = if (allTaken) vc.green else vc.accent,
-                        height = 6.dp
-                    )
+                    Surface(
+                        onClick = {
+                            haptics.tap()
+                            showAddSheet = true
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = vc.accentSoft,
+                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .testTag("fuel_add_supplement_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "Add custom supplement",
+                                tint = vc.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.size(5.dp))
+                            Text(
+                                text = "Add Custom",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = vc.accent
+                            )
+                        }
+                    }
+
+                    if (supplements.isNotEmpty()) {
+                        Surface(
+                            onClick = {
+                                haptics.select()
+                                isCustomizeMode = !isCustomizeMode
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isCustomizeMode) vc.accent else vc.surfaceField,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isCustomizeMode) vc.accent else vc.border
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .testTag("fuel_customize_supplements_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isCustomizeMode) Icons.Filled.Check else Icons.Filled.Tune,
+                                    contentDescription = if (isCustomizeMode) "Done customizing" else "Customize supplement stack",
+                                    tint = if (isCustomizeMode) vc.onAccent else vc.foreground,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.size(5.dp))
+                                Text(
+                                    text = if (isCustomizeMode) "Done Editing" else "Customize",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isCustomizeMode) vc.onAccent else vc.foreground
+                                )
+                            }
+                        }
+                    }
                 }
 
                 IosHairlineDivider(insetStart = 0.dp)
 
-                supplements.forEachIndexed { index, item ->
-                    key(item.id) {
-                        val isTaken = item.id in takenTodayIds
-                        val streakDays = remember(supplementLogs, item.id, todayDateKey) {
-                            computeSupplementStreak(supplementLogs, item.id, todayDateKey)
-                        }
-                        val tickMotion = rememberTactileTickMotion(
-                            checked = isTaken,
-                            dimmedAlpha = 0.72f,
-                            label = "supp_tick_${item.id}"
+                if (supplements.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Your stack is empty",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = vc.foreground
                         )
-                        val accentColor = supplementAccentColor(item.category, vc.accent, vc.cyan, vc.green, vc.amber, vc.purple)
-                        val categoryIcon = supplementCategoryIcon(item.category)
-
+                        Text(
+                            text = "Build a 100% custom stack with dosages, timing, macro/water sync & reminders—or load essentials.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.muted
+                        )
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    scaleX = tickMotion.rowScale
-                                    scaleY = tickMotion.rowScale
-                                }
-                                .clickable {
-                                    triggerTactileTickHaptic(
-                                        haptics = haptics,
-                                        platformHaptics = platformHaptics,
-                                        nowChecked = !isTaken
-                                    )
-                                    onToggleTaken(item.id)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 11.dp)
-                                .testTag("fuel_supp_row_${item.id}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 4.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(accentColor.copy(alpha = 0.14f))
-                                    .border(
-                                        BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
-                                        RoundedCornerShape(12.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = categoryIcon,
-                                    contentDescription = item.category,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .graphicsLayer { alpha = tickMotion.contentAlpha },
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = vc.foreground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (streakDays >= 2) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(vc.green.copy(alpha = 0.16f))
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(
-                                                text = "${streakDays}d",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = vc.green
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Text(
-                                    text = item.dosageLabel,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = vc.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(vc.surfaceField)
-                                            .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = item.timing.uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = vc.muted
-                                        )
-                                    }
-
-                                    if (item.autoSyncMacros && item.proteinGrams > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(vc.amber.copy(alpha = 0.14f))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = "+${item.proteinGrams}g P sync",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = vc.amber
-                                            )
-                                        }
-                                    } else if (item.autoSyncMacros && item.hydrationLiters > 0.0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(vc.cyan.copy(alpha = 0.14f))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = "+${String.format(Locale.US, "%.1f", item.hydrationLiters)}L sync",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = vc.cyan
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Surface(
-                                    onClick = {
-                                        haptics.tap()
-                                        reminderEditSupplementId = item.id
-                                    },
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (item.reminderEnabled) accentColor.copy(alpha = 0.14f) else vc.surfaceField,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (item.reminderEnabled) accentColor.copy(alpha = 0.5f) else vc.border
-                                    ),
-                                    modifier = Modifier
-                                        .padding(top = 2.dp)
-                                        .testTag("fuel_supplement_reminder_${item.id}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (item.reminderEnabled) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
-                                            contentDescription = if (item.reminderEnabled) {
-                                                "Daily reminder active for ${item.name}"
-                                            } else {
-                                                "Set daily reminder for ${item.name}"
-                                            },
-                                            tint = if (item.reminderEnabled) accentColor else vc.muted,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = if (item.reminderEnabled) {
-                                                "Daily · ${formatReminderTime12h(item.reminderHour, item.reminderMinute)}"
-                                            } else {
-                                                "Set daily reminder"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (item.reminderEnabled) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (item.reminderEnabled) accentColor else vc.muted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-
-                            IconButton(
+                            IosSecondaryButton(
+                                text = "Restore Essentials",
+                                icon = Icons.Filled.Refresh,
                                 onClick = {
-                                    haptics.tap()
-                                    onDeleteSupplement(item.id)
+                                    haptics.select()
+                                    onRestoreDefaults()
                                 },
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("fuel_supp_delete_${item.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = "Remove ${item.name}",
-                                    tint = vc.muted.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            TactileTickBadge(
-                                checked = isTaken,
-                                motion = tickMotion,
-                                checkedContainerColor = vc.green,
-                                uncheckedContainerColor = vc.surfaceField,
-                                checkedBorderColor = vc.green,
-                                uncheckedBorderColor = accentColor.copy(alpha = 0.55f),
-                                checkedIconTint = vc.onAccent,
-                                showCheckWhenUnchecked = true,
-                                uncheckedIconTint = accentColor,
-                                badgeSize = 34.dp,
-                                haloContainerSize = 44.dp,
-                                iconSize = 16.dp,
-                                borderWidth = 1.dp,
-                                contentDescription = if (isTaken) "${item.name} taken today" else "Mark ${item.name} taken",
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        triggerTactileTickHaptic(
-                                            haptics = haptics,
-                                            platformHaptics = platformHaptics,
-                                            nowChecked = !isTaken
-                                        )
-                                        onToggleTaken(item.id)
-                                    }
-                                    .testTag("fuel_supp_check_${item.id}")
+                                    .weight(1f)
+                                    .testTag("fuel_restore_supplements_button")
+                            )
+                            PrimaryAccentButton(
+                                text = "Add New",
+                                icon = Icons.Filled.Add,
+                                onClick = {
+                                    haptics.tap()
+                                    showAddSheet = true
+                                },
+                                modifier = Modifier.weight(0.75f)
                             )
                         }
+                    }
+                } else {
+                    supplements.forEachIndexed { index, item ->
+                        key(item.id) {
+                            val isTaken = item.id in takenTodayIds
+                            val streakDays = remember(supplementLogs, item.id, todayDateKey) {
+                                computeSupplementStreak(supplementLogs, item.id, todayDateKey)
+                            }
+                            val tickMotion = rememberTactileTickMotion(
+                                checked = isTaken,
+                                dimmedAlpha = 0.72f,
+                                label = "supp_tick_${item.id}"
+                            )
+                            val accentColor = supplementAccentColor(
+                                item.category,
+                                vc.accent,
+                                vc.cyan,
+                                vc.green,
+                                vc.amber,
+                                vc.purple
+                            )
+                            val categoryIcon = supplementCategoryIcon(item.category)
 
-                        if (index < supplements.lastIndex) {
-                            IosHairlineDivider(insetStart = 66.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = tickMotion.rowScale
+                                        scaleY = tickMotion.rowScale
+                                    }
+                                    .clickable {
+                                        if (isCustomizeMode) {
+                                            haptics.tap()
+                                            editingSupplement = item
+                                        } else {
+                                            triggerTactileTickHaptic(
+                                                haptics = haptics,
+                                                platformHaptics = platformHaptics,
+                                                nowChecked = !isTaken
+                                            )
+                                            onToggleTaken(item.id)
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                                    .testTag("fuel_supp_row_${item.id}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(accentColor.copy(alpha = 0.14f))
+                                        .border(
+                                            BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
+                                            RoundedCornerShape(12.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIcon,
+                                        contentDescription = item.category,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .graphicsLayer {
+                                            alpha = if (isCustomizeMode) 1f else tickMotion.contentAlpha
+                                        },
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = item.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = vc.foreground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (streakDays >= 2) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(vc.green.copy(alpha = 0.16f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${streakDays}d",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = vc.green
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Text(
+                                        text = item.dosageLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = vc.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(vc.surfaceField)
+                                                .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = item.timing.uppercase(Locale.US),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = vc.muted
+                                            )
+                                        }
+
+                                        if (item.autoSyncMacros && (item.proteinGrams > 0 || item.calories > 0 || item.carbsGrams > 0 || item.fatsGrams > 0)) {
+                                            val macroBadge = buildString {
+                                                if (item.proteinGrams > 0) append("+${item.proteinGrams}g P")
+                                                if (item.carbsGrams > 0) {
+                                                    if (isNotEmpty()) append(" · ")
+                                                    append("+${item.carbsGrams}g C")
+                                                }
+                                                if (isEmpty() && item.calories > 0) append("+${item.calories} kcal")
+                                            }
+                                            if (macroBadge.isNotEmpty()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(vc.amber.copy(alpha = 0.14f))
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "$macroBadge sync",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = vc.amber
+                                                    )
+                                                }
+                                            }
+                                        } else if (item.autoSyncMacros && item.hydrationLiters > 0.0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(vc.cyan.copy(alpha = 0.14f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "+${String.format(Locale.US, "%.1f", item.hydrationLiters)}L sync",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = vc.cyan
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Surface(
+                                        onClick = {
+                                            haptics.tap()
+                                            reminderEditSupplementId = item.id
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (item.reminderEnabled) accentColor.copy(alpha = 0.14f) else vc.surfaceField,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (item.reminderEnabled) accentColor.copy(alpha = 0.5f) else vc.border
+                                        ),
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .testTag("fuel_supplement_reminder_${item.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (item.reminderEnabled) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                                                contentDescription = if (item.reminderEnabled) {
+                                                    "Daily reminder active for ${item.name}"
+                                                } else {
+                                                    "Set daily reminder for ${item.name}"
+                                                },
+                                                tint = if (item.reminderEnabled) accentColor else vc.muted,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = if (item.reminderEnabled) {
+                                                    "Daily · ${formatReminderTime12h(item.reminderHour, item.reminderMinute)}"
+                                                } else {
+                                                    "Set daily reminder"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 10.sp,
+                                                fontWeight = if (item.reminderEnabled) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (item.reminderEnabled) accentColor else vc.muted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (isCustomizeMode) {
+                                    // Full customization controls: Reorder Up/Down + Edit + Delete
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                haptics.select()
+                                                onMoveSupplement(item.id, -1)
+                                            },
+                                            enabled = index > 0,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .testTag("fuel_supp_move_up_${item.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.KeyboardArrowUp,
+                                                contentDescription = "Move ${item.name} up",
+                                                tint = if (index > 0) vc.foreground else vc.muted.copy(alpha = 0.35f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                haptics.select()
+                                                onMoveSupplement(item.id, 1)
+                                            },
+                                            enabled = index < supplements.lastIndex,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .testTag("fuel_supp_move_down_${item.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                                contentDescription = "Move ${item.name} down",
+                                                tint = if (index < supplements.lastIndex) vc.foreground else vc.muted.copy(alpha = 0.35f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            haptics.tap()
+                                            editingSupplement = item
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("fuel_supp_edit_${item.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = "Edit ${item.name}",
+                                            tint = vc.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            haptics.tap()
+                                            onDeleteSupplement(item.id)
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("fuel_supp_delete_${item.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteOutline,
+                                            contentDescription = "Remove ${item.name}",
+                                            tint = vc.dangerText,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    // Clean normal mode: quick Edit button + 1-tap Taken check
+                                    IconButton(
+                                        onClick = {
+                                            haptics.tap()
+                                            editingSupplement = item
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("fuel_supp_edit_${item.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = "Edit ${item.name}",
+                                            tint = vc.muted.copy(alpha = 0.78f),
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+
+                                    TactileTickBadge(
+                                        checked = isTaken,
+                                        motion = tickMotion,
+                                        checkedContainerColor = vc.green,
+                                        uncheckedContainerColor = vc.surfaceField,
+                                        checkedBorderColor = vc.green,
+                                        uncheckedBorderColor = accentColor.copy(alpha = 0.55f),
+                                        checkedIconTint = vc.onAccent,
+                                        showCheckWhenUnchecked = true,
+                                        uncheckedIconTint = accentColor,
+                                        badgeSize = 34.dp,
+                                        haloContainerSize = 44.dp,
+                                        iconSize = 16.dp,
+                                        borderWidth = 1.dp,
+                                        contentDescription = if (isTaken) "${item.name} taken today" else "Mark ${item.name} taken",
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                triggerTactileTickHaptic(
+                                                    haptics = haptics,
+                                                    platformHaptics = platformHaptics,
+                                                    nowChecked = !isTaken
+                                                )
+                                                onToggleTaken(item.id)
+                                            }
+                                            .testTag("fuel_supp_check_${item.id}")
+                                    )
+                                }
+                            }
+
+                            if (index < supplements.lastIndex) {
+                                IosHairlineDivider(insetStart = 66.dp)
+                            }
+                        }
+                    }
+
+                    // Customize mode footer with Restore Essentials option
+                    AnimatedVisibility(visible = isCustomizeMode) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            IosHairlineDivider(insetStart = 0.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IosSecondaryButton(
+                                    text = "Restore Essentials",
+                                    icon = Icons.Filled.Refresh,
+                                    onClick = {
+                                        haptics.select()
+                                        onRestoreDefaults()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("fuel_restore_supplements_button")
+                                )
+                            }
                         }
                     }
                 }
@@ -510,11 +792,28 @@ fun FuelSupplementStackCard(
     }
 
     if (showAddSheet) {
-        AddSupplementSheet(
+        SupplementEditorSheet(
+            existingItem = null,
             onDismiss = { showAddSheet = false },
             onSave = { item ->
                 onAddSupplement(item)
                 showAddSheet = false
+            }
+        )
+    }
+
+    val editTarget = editingSupplement
+    if (editTarget != null) {
+        SupplementEditorSheet(
+            existingItem = editTarget,
+            onDismiss = { editingSupplement = null },
+            onSave = { updated ->
+                onUpdateSupplement(updated)
+                editingSupplement = null
+            },
+            onDelete = {
+                onDeleteSupplement(editTarget.id)
+                editingSupplement = null
             }
         )
     }
@@ -626,7 +925,7 @@ private fun SupplementReminderSheet(
                     }
                 },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
+                    checkedThumbColor = vc.onAccent,
                     checkedTrackColor = vc.accent
                 ),
                 modifier = Modifier.testTag("supp_reminder_toggle_${item.id}")
@@ -682,26 +981,58 @@ private fun SupplementReminderSheet(
     }
 }
 
+/**
+ * Full-customization Supplement Editor Bottom Sheet used for both Adding and Editing supplements.
+ * Supports custom name, dosage, category, preset or custom timing, full Fuel macro + Hydration
+ * auto-sync (calories, protein, carbs, fats, water liters), daily reminder schedule, and deletion.
+ */
 @Composable
-private fun AddSupplementSheet(
+private fun SupplementEditorSheet(
+    existingItem: SupplementItem?,
     onDismiss: () -> Unit,
-    onSave: (SupplementItem) -> Unit
+    onSave: (SupplementItem) -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     val context = LocalContext.current
+    val isEditing = existingItem != null
 
-    var name by remember { mutableStateOf("") }
-    var dosage by remember { mutableStateOf("1 scoop") }
-    var category by remember { mutableStateOf(SupplementCategory.PROTEIN) }
-    var timing by remember { mutableStateOf(SupplementTiming.POST_WORKOUT) }
-    var autoSync by remember { mutableStateOf(true) }
-    var proteinText by remember { mutableStateOf("24") }
-    var caloriesText by remember { mutableStateOf("120") }
-    var hydrationText by remember { mutableStateOf("0.5") }
-    var reminderEnabled by remember { mutableStateOf(false) }
-    var reminderHour by remember { mutableIntStateOf(19) }
-    var reminderMinute by remember { mutableIntStateOf(0) }
+    val initialIsCustomTiming = existingItem != null && existingItem.timing !in SupplementTiming.ALL
+
+    var name by remember(existingItem?.id) { mutableStateOf(existingItem?.name.orEmpty()) }
+    var dosage by remember(existingItem?.id) { mutableStateOf(existingItem?.dosageLabel ?: "1 scoop") }
+    var category by remember(existingItem?.id) { mutableStateOf(existingItem?.category ?: SupplementCategory.PROTEIN) }
+    var useCustomTiming by remember(existingItem?.id) { mutableStateOf(initialIsCustomTiming) }
+    var timing by remember(existingItem?.id) {
+        mutableStateOf(
+            if (initialIsCustomTiming) SupplementTiming.ANYTIME
+            else existingItem?.timing ?: SupplementTiming.POST_WORKOUT
+        )
+    }
+    var customTimingText by remember(existingItem?.id) {
+        mutableStateOf(if (initialIsCustomTiming) existingItem?.timing.orEmpty() else "")
+    }
+    var autoSync by remember(existingItem?.id) { mutableStateOf(existingItem?.autoSyncMacros ?: true) }
+    var proteinText by remember(existingItem?.id) {
+        mutableStateOf((existingItem?.proteinGrams ?: 24).toString())
+    }
+    var carbsText by remember(existingItem?.id) {
+        mutableStateOf((existingItem?.carbsGrams ?: 0).toString())
+    }
+    var fatsText by remember(existingItem?.id) {
+        mutableStateOf((existingItem?.fatsGrams ?: 0).toString())
+    }
+    var caloriesText by remember(existingItem?.id) {
+        mutableStateOf((existingItem?.calories ?: 120).toString())
+    }
+    var hydrationText by remember(existingItem?.id) {
+        val liters = existingItem?.hydrationLiters ?: 0.0
+        mutableStateOf(if (liters > 0.0) String.format(Locale.US, "%.2f", liters).trimEnd('0').trimEnd('.') else "0")
+    }
+    var reminderEnabled by remember(existingItem?.id) { mutableStateOf(existingItem?.reminderEnabled ?: false) }
+    var reminderHour by remember(existingItem?.id) { mutableIntStateOf(existingItem?.reminderHour ?: 19) }
+    var reminderMinute by remember(existingItem?.id) { mutableIntStateOf(existingItem?.reminderMinute ?: 0) }
     var reminderPermissionDenied by remember { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -716,18 +1047,15 @@ private fun AddSupplementSheet(
         }
     }
 
-    val isElectrolyteMode = category == SupplementCategory.ELECTROLYTES
-    val isMacroMode = category == SupplementCategory.PROTEIN || category == SupplementCategory.CUSTOM
-
     IosBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Add Supplement",
-        subtitle = "Track daily dosage, timing & Fuel sync"
+        title = if (isEditing) "Customize Supplement" else "Add Custom Supplement",
+        subtitle = "Configure dosage, timing, Fuel macro/hydration sync & daily reminder"
     ) {
         StyledTextField(
             value = name,
             onValueChange = { name = it },
-            label = "Supplement Name (e.g., Whey Isolate, Creatine, Omega-3)",
+            label = "Supplement Name (e.g., Whey Isolate, Creatine, Ashwagandha)",
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("add_supp_name_input")
@@ -736,7 +1064,7 @@ private fun AddSupplementSheet(
         StyledTextField(
             value = dosage,
             onValueChange = { dosage = it },
-            label = "Dosage (e.g., 1 scoop, 5g, 1 packet)",
+            label = "Dosage / Serving (e.g., 1 scoop, 5g, 2 caps)",
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("add_supp_dosage_input")
@@ -757,45 +1085,62 @@ private fun AddSupplementSheet(
                     onClick = {
                         haptics.select()
                         category = cat
-                        when (cat) {
-                            SupplementCategory.PROTEIN -> {
-                                dosage = "1 scoop · 24g protein"
-                                timing = SupplementTiming.POST_WORKOUT
-                                proteinText = "24"
-                                caloriesText = "120"
-                                autoSync = true
-                                reminderHour = 19
-                                reminderMinute = 0
-                            }
-                            SupplementCategory.CREATINE -> {
-                                dosage = "5g · Daily saturation"
-                                timing = SupplementTiming.ANYTIME
-                                proteinText = "0"
-                                caloriesText = "0"
-                                autoSync = false
-                                reminderHour = 9
-                                reminderMinute = 0
-                            }
-                            SupplementCategory.ELECTROLYTES -> {
-                                dosage = "1 packet · +0.5L"
-                                timing = SupplementTiming.PRE_WORKOUT
-                                hydrationText = "0.5"
-                                autoSync = true
-                                reminderHour = 17
-                                reminderMinute = 0
-                            }
-                            SupplementCategory.PRE_WORKOUT -> {
-                                dosage = "1 scoop"
-                                timing = SupplementTiming.PRE_WORKOUT
-                                autoSync = false
-                                reminderHour = 17
-                                reminderMinute = 30
-                            }
-                            else -> {
-                                dosage = "1 serving"
-                                autoSync = false
-                                reminderHour = 8
-                                reminderMinute = 30
+                        // Only auto-prefill helpful defaults when creating a brand new supplement
+                        if (!isEditing) {
+                            when (cat) {
+                                SupplementCategory.PROTEIN -> {
+                                    dosage = "1 scoop · 24g protein"
+                                    timing = SupplementTiming.POST_WORKOUT
+                                    useCustomTiming = false
+                                    proteinText = "24"
+                                    carbsText = "3"
+                                    fatsText = "1"
+                                    caloriesText = "120"
+                                    hydrationText = "0"
+                                    autoSync = true
+                                    reminderHour = 19
+                                    reminderMinute = 0
+                                }
+                                SupplementCategory.CREATINE -> {
+                                    dosage = "5g · Daily saturation"
+                                    timing = SupplementTiming.ANYTIME
+                                    useCustomTiming = false
+                                    proteinText = "0"
+                                    carbsText = "0"
+                                    fatsText = "0"
+                                    caloriesText = "0"
+                                    hydrationText = "0"
+                                    autoSync = false
+                                    reminderHour = 9
+                                    reminderMinute = 0
+                                }
+                                SupplementCategory.ELECTROLYTES -> {
+                                    dosage = "1 packet · +0.5L"
+                                    timing = SupplementTiming.PRE_WORKOUT
+                                    useCustomTiming = false
+                                    proteinText = "0"
+                                    carbsText = "0"
+                                    fatsText = "0"
+                                    caloriesText = "0"
+                                    hydrationText = "0.5"
+                                    autoSync = true
+                                    reminderHour = 17
+                                    reminderMinute = 0
+                                }
+                                SupplementCategory.PRE_WORKOUT -> {
+                                    dosage = "1 scoop"
+                                    timing = SupplementTiming.PRE_WORKOUT
+                                    useCustomTiming = false
+                                    autoSync = false
+                                    reminderHour = 17
+                                    reminderMinute = 30
+                                }
+                                else -> {
+                                    dosage = "1 serving"
+                                    autoSync = false
+                                    reminderHour = 8
+                                    reminderMinute = 30
+                                }
                             }
                         }
                     },
@@ -825,10 +1170,11 @@ private fun AddSupplementSheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SupplementTiming.ALL.forEach { slot ->
-                val chosen = timing == slot
+                val chosen = !useCustomTiming && timing == slot
                 Surface(
                     onClick = {
                         haptics.select()
+                        useCustomTiming = false
                         timing = slot
                     },
                     shape = RoundedCornerShape(999.dp),
@@ -845,77 +1191,127 @@ private fun AddSupplementSheet(
                     )
                 }
             }
-        }
 
-        if (isMacroMode || isElectrolyteMode) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
+            Surface(
+                onClick = {
+                    haptics.select()
+                    useCustomTiming = true
+                },
+                shape = RoundedCornerShape(999.dp),
+                color = if (useCustomTiming) vc.accentSoft else vc.surfaceField,
+                border = BorderStroke(1.dp, if (useCustomTiming) vc.accent else vc.border),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(vc.surfaceField)
-                    .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .minimumInteractiveComponentSize()
+                    .testTag("supp_custom_timing_chip")
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isElectrolyteMode) "Auto-add to Hydration" else "Auto-log to Fuel Macros",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = vc.foreground
-                    )
-                    Text(
-                        text = if (isElectrolyteMode) "Adds water volume when checked off" else "Counts protein & calories in today's Fuel",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = vc.muted
-                    )
-                }
-                Switch(
-                    checked = autoSync,
-                    onCheckedChange = {
-                        haptics.select()
-                        autoSync = it
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = vc.accent
-                    )
+                Text(
+                    text = "Custom…",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (useCustomTiming) FontWeight.Bold else FontWeight.Medium,
+                    color = if (useCustomTiming) vc.accent else vc.muted,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
+        }
 
-            if (autoSync) {
-                Spacer(modifier = Modifier.height(10.dp))
-                if (isElectrolyteMode) {
-                    StyledTextField(
-                        value = hydrationText,
-                        onValueChange = { hydrationText = sanitizeDecimalInput(it) },
-                        label = "Hydration Volume (Liters, e.g., 0.5)",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        StyledTextField(
-                            value = proteinText,
-                            onValueChange = { proteinText = sanitizeIntInput(it, maxDigits = 3) },
-                            label = "Protein (g)",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                        StyledTextField(
-                            value = caloriesText,
-                            onValueChange = { caloriesText = sanitizeIntInput(it, maxDigits = 4) },
-                            label = "Calories (kcal)",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+        if (useCustomTiming) {
+            Spacer(modifier = Modifier.height(8.dp))
+            StyledTextField(
+                value = customTimingText,
+                onValueChange = { customTimingText = it },
+                label = "Custom Timing (e.g., With Lunch, Before Bed)",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("supp_custom_timing_input")
+            )
+        }
+
+        // Full Fuel Macro & Hydration Auto-Sync available for EVERY supplement
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(vc.surfaceField)
+                .border(BorderStroke(1.dp, if (autoSync) vc.accent.copy(alpha = 0.45f) else vc.border), RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Auto-sync Fuel Macros & Hydration",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = vc.foreground
+                )
+                Text(
+                    text = "Adds nutrition & water automatically when checked off",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = vc.muted
+                )
+            }
+            Switch(
+                checked = autoSync,
+                onCheckedChange = {
+                    haptics.select()
+                    autoSync = it
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = vc.onAccent,
+                    checkedTrackColor = vc.accent
+                ),
+                modifier = Modifier.testTag("supp_autosync_toggle")
+            )
+        }
+
+        if (autoSync) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StyledTextField(
+                    value = caloriesText,
+                    onValueChange = { caloriesText = sanitizeIntInput(it, maxDigits = 4) },
+                    label = "Calories (kcal)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                StyledTextField(
+                    value = proteinText,
+                    onValueChange = { proteinText = sanitizeIntInput(it, maxDigits = 3) },
+                    label = "Protein (g)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StyledTextField(
+                    value = carbsText,
+                    onValueChange = { carbsText = sanitizeIntInput(it, maxDigits = 3) },
+                    label = "Carbs (g)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                StyledTextField(
+                    value = fatsText,
+                    onValueChange = { fatsText = sanitizeIntInput(it, maxDigits = 3) },
+                    label = "Fats (g)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                StyledTextField(
+                    value = hydrationText,
+                    onValueChange = { hydrationText = sanitizeDecimalInput(it) },
+                    label = "Water (L)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -968,7 +1364,7 @@ private fun AddSupplementSheet(
                     }
                 },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
+                    checkedThumbColor = vc.onAccent,
                     checkedTrackColor = vc.accent
                 ),
                 modifier = Modifier.testTag("add_supp_reminder_toggle")
@@ -999,25 +1395,34 @@ private fun AddSupplementSheet(
 
         Spacer(modifier = Modifier.height(16.dp))
         PrimaryAccentButton(
-            text = "Add to Stack",
+            text = if (isEditing) "Save Changes" else "Add to Stack",
             icon = Icons.Filled.Check,
             enabled = name.isNotBlank(),
             onClick = {
                 haptics.success()
-                val protein = if (isMacroMode && autoSync) proteinText.toIntOrNull() ?: 0 else 0
-                val calories = if (isMacroMode && autoSync) caloriesText.toIntOrNull() ?: 0 else 0
-                val water = if (isElectrolyteMode && autoSync) hydrationText.toDoubleOrNull() ?: 0.0 else 0.0
+                val protein = if (autoSync) proteinText.toIntOrNull() ?: 0 else 0
+                val carbs = if (autoSync) carbsText.toIntOrNull() ?: 0 else 0
+                val fats = if (autoSync) fatsText.toIntOrNull() ?: 0 else 0
+                val calories = if (autoSync) caloriesText.toIntOrNull() ?: 0 else 0
+                val water = if (autoSync) hydrationText.toDoubleOrNull() ?: 0.0 else 0.0
+                val resolvedTiming = if (useCustomTiming) {
+                    customTimingText.trim().ifBlank { SupplementTiming.ANYTIME }
+                } else {
+                    timing
+                }
                 onSave(
                     SupplementItem(
-                        id = "supp_${UUID.randomUUID()}",
+                        id = existingItem?.id ?: "supp_${UUID.randomUUID()}",
                         name = name.trim(),
                         dosageLabel = dosage.trim().ifBlank { "1 serving" },
                         category = category,
-                        timing = timing,
+                        timing = resolvedTiming,
                         calories = calories,
                         proteinGrams = protein,
+                        carbsGrams = carbs,
+                        fatsGrams = fats,
                         hydrationLiters = water,
-                        autoSyncMacros = autoSync && (protein > 0 || calories > 0 || water > 0.0),
+                        autoSyncMacros = autoSync && (protein > 0 || carbs > 0 || fats > 0 || calories > 0 || water > 0.0),
                         reminderEnabled = reminderEnabled,
                         reminderHour = reminderHour,
                         reminderMinute = reminderMinute
@@ -1028,6 +1433,43 @@ private fun AddSupplementSheet(
                 .fillMaxWidth()
                 .testTag("add_supp_save_button")
         )
+
+        if (isEditing && onDelete != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                onClick = {
+                    haptics.tap()
+                    onDelete()
+                },
+                shape = RoundedCornerShape(14.dp),
+                color = vc.dangerBg,
+                border = BorderStroke(1.dp, vc.dangerBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("edit_supp_delete_button")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "Delete supplement",
+                        tint = vc.dangerText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = "Remove from Stack",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = vc.dangerText
+                    )
+                }
+            }
+        }
     }
 }
 

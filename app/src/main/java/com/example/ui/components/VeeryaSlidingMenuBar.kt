@@ -245,16 +245,27 @@ fun VeeryaSlidingMenuBar(
 
                                 fun syncPagerTo(pos: Float) {
                                     coroutineScope.launch {
-                                        val basePage = floor(pos).toInt().coerceIn(0, maxIndex)
-                                        val frac = (pos - basePage).coerceIn(0f, 0.999f)
-                                        pagerState.scrollToPage(
-                                            page = basePage,
-                                            pageOffsetFraction = if (basePage == maxIndex) 0f else frac
-                                        )
+                                        val clampedPos = pos.coerceIn(0f, maxIndex.toFloat())
+                                        val nearestPage = clampedPos.roundToInt().coerceIn(0, maxIndex)
+                                        val rawFrac = clampedPos - nearestPage
+                                        // PagerState.scrollToPage requires pageOffsetFraction in -0.5f..0.5f
+                                        val safeFrac = when {
+                                            maxIndex <= 0 -> 0f
+                                            nearestPage == 0 -> rawFrac.coerceIn(0f, 0.49f)
+                                            nearestPage == maxIndex -> rawFrac.coerceIn(-0.49f, 0f)
+                                            else -> rawFrac.coerceIn(-0.49f, 0.49f)
+                                        }
+                                        runCatching {
+                                            pagerState.scrollToPage(
+                                                page = nearestPage,
+                                                pageOffsetFraction = safeFrac
+                                            )
+                                        }
                                     }
                                 }
 
                                 // Hold-to-Move activation: holding ~160ms grabs the pill with haptic pulse
+                                // Never triggers popBackStack() or Activity.finish() on top-level tabs.
                                 val holdJob = coroutineScope.launch {
                                     delay(160L)
                                     holdEngaged = true
@@ -262,8 +273,10 @@ fun VeeryaSlidingMenuBar(
                                     scrubFloatIndex = currentPos
                                     val targetIdx = currentPos.roundToInt().coerceIn(0, maxIndex)
                                     lastHapticTabIndex = targetIdx
-                                    platformHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    haptics.tap()
+                                    runCatching {
+                                        platformHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    runCatching { haptics.tap() }
                                     syncPagerTo(currentPos)
                                 }
 
@@ -276,16 +289,17 @@ fun VeeryaSlidingMenuBar(
 
                                         if (!change.pressed) {
                                             holdJob.cancel()
+                                            change.consume()
                                             if (holdEngaged || dragEngaged) {
                                                 val snapIdx = currentPos.roundToInt().coerceIn(0, maxIndex)
                                                 isScrubbing = false
-                                                haptics.select()
+                                                runCatching { haptics.select() }
                                                 onTabSelected(snapIdx)
                                             } else {
                                                 val tapIdx = floor(down.position.x / tabWidthPx)
                                                     .toInt()
                                                     .coerceIn(0, maxIndex)
-                                                haptics.tap()
+                                                runCatching { haptics.tap() }
                                                 onTabSelected(tapIdx)
                                             }
                                             break
@@ -300,7 +314,9 @@ fun VeeryaSlidingMenuBar(
                                                 .coerceIn(0f, maxIndex.toFloat())
                                             scrubFloatIndex = currentPos
                                             lastHapticTabIndex = currentPos.roundToInt().coerceIn(0, maxIndex)
-                                            platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            runCatching {
+                                                platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
                                             syncPagerTo(currentPos)
                                         }
 
@@ -312,12 +328,16 @@ fun VeeryaSlidingMenuBar(
                                             val hoveredIdx = currentPos.roundToInt().coerceIn(0, maxIndex)
                                             if (hoveredIdx != lastHapticTabIndex) {
                                                 lastHapticTabIndex = hoveredIdx
-                                                platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                haptics.tap()
+                                                runCatching {
+                                                    platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                runCatching { haptics.tap() }
                                             }
                                             syncPagerTo(currentPos)
                                         }
                                     }
+                                } catch (_: Exception) {
+                                    // Swallow stray gesture/cancellation errors so long-press never exits app
                                 } finally {
                                     holdJob.cancel()
                                     isScrubbing = false

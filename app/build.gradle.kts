@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -74,6 +75,12 @@ android {
         compose = true
         buildConfig = true
     }
+
+    bundle {
+        abi { enableSplit = false }
+        density { enableSplit = false }
+        language { enableSplit = false }
+    }
 }
 
 configurations.all {
@@ -99,6 +106,9 @@ dependencies {
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
     implementation(libs.google.play.billing.ktx)
     // implementation(libs.google.play.services.ads) // Disabled for ad-free v1.0.0 launch; re-enable in v1.1
     implementation(libs.googleid)
@@ -112,4 +122,6 @@ dependencies {
     implementation(libs.firebase.appcheck.recaptcha)
     implementation(libs.firebase.appcheck.debug)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

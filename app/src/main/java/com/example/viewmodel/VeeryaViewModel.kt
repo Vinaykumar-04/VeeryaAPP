@@ -1906,6 +1906,57 @@ class VeeryaViewModel(
         }
     }
 
+    fun setProfilePhotoFromCrop(
+        sourceBitmap: android.graphics.Bitmap,
+        scale: Float,
+        panXNormalized: Float,
+        panYNormalized: Float
+    ) {
+        val previous = _uiState.value.customization.profilePhotoPath
+        viewModelScope.launch {
+            val savedPath = ProfilePhotoStorage.saveCroppedProfileBitmap(
+                context = appContext,
+                userId = currentUserId,
+                sourceBitmap = sourceBitmap,
+                scale = scale,
+                panXNormalized = panXNormalized,
+                panYNormalized = panYNormalized,
+                previousPath = previous
+            )
+            if (savedPath != null) {
+                updateCustomization { it.copy(profilePhotoPath = savedPath) }
+                showStatus("Profile photo cropped & saved.")
+            } else {
+                showStatus("Couldn't save cropped photo. Please try again.")
+            }
+        }
+    }
+
+    /**
+     * Syncs a completed session from TrainViewModel into global workouts, Fuel calorie burn,
+     * and the 3-in-1 Unified Heatmap, then persists to disk & cloud.
+     */
+    fun syncCompletedTrainSession(payload: SessionSyncPayload) {
+        if (payload.newWorkoutLogs.isEmpty()) return
+        val totalKcal = payload.report.estimatedCaloriesBurned.coerceAtLeast(0)
+        val count = payload.newWorkoutLogs.size
+        val basePerLog = if (count > 0) totalKcal / count else 0
+        val remainder = if (count > 0) totalKcal % count else 0
+
+        val logsWithCalories = payload.newWorkoutLogs.mapIndexed { idx, log ->
+            val share = basePerLog + if (idx == 0) remainder else 0
+            log.copy(caloriesBurned = if (log.caloriesBurned > 0) log.caloriesBurned else share)
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                workouts = logsWithCalories + state.workouts,
+                activeSessionDraft = null
+            )
+        }
+        persistCurrent()
+    }
+
     fun removeProfilePhoto() {
         val previous = _uiState.value.customization.profilePhotoPath
         ProfilePhotoStorage.deleteProfilePhoto(appContext, previous)
@@ -4386,10 +4437,62 @@ class VeeryaViewModel(
     fun addCustomSupplement(item: SupplementItem) {
         val cleanName = item.name.trim()
         if (cleanName.isEmpty()) return
-        val sanitized = item.copy(
+        val sanitized = sanitizeSupplementItem(item)
+        _uiState.update { cur ->
+            cur.copy(
+                supplementStack = cur.supplementStack + sanitized,
+                supplementStackCustomized = true
+            )
+        }
+        VeeryaNotificationManager.syncSupplementReminders(appContext, _uiState.value.supplementStack)
+        persistCurrent()
+    }
+
+    fun updateSupplement(item: SupplementItem) {
+        val cleanName = item.name.trim()
+        if (cleanName.isEmpty()) return
+        val sanitized = sanitizeSupplementItem(item)
+        _uiState.update { cur ->
+            val exists = cur.supplementStack.any { it.id == sanitized.id }
+            val nextStack = if (exists) {
+                cur.supplementStack.map { existing ->
+                    if (existing.id == sanitized.id) sanitized else existing
+                }
+            } else {
+                cur.supplementStack + sanitized
+            }
+            cur.copy(
+                supplementStack = nextStack,
+                supplementStackCustomized = true
+            )
+        }
+        VeeryaNotificationManager.syncSupplementReminders(appContext, _uiState.value.supplementStack)
+        persistCurrent()
+    }
+
+    fun moveSupplement(supplementId: String, direction: Int) {
+        if (direction == 0) return
+        _uiState.update { cur ->
+            val list = cur.supplementStack.toMutableList()
+            val idx = list.indexOfFirst { it.id == supplementId }
+            val targetIdx = idx + direction
+            if (idx !in list.indices || targetIdx !in list.indices) return@update cur
+            val moved = list.removeAt(idx)
+            list.add(targetIdx, moved)
+            cur.copy(
+                supplementStack = list,
+                supplementStackCustomized = true
+            )
+        }
+        persistCurrent()
+    }
+
+    private fun sanitizeSupplementItem(item: SupplementItem): SupplementItem {
+        return item.copy(
             id = item.id.ifBlank { UUID.randomUUID().toString() },
-            name = cleanName.take(60),
+            name = item.name.trim().take(60),
             dosageLabel = item.dosageLabel.trim().ifBlank { "1 serving" }.take(50),
+            timing = item.timing.trim().ifBlank { com.example.data.SupplementTiming.ANYTIME }.take(32),
             calories = item.calories.coerceIn(0, 3000),
             proteinGrams = item.proteinGrams.coerceIn(0, 200),
             carbsGrams = item.carbsGrams.coerceIn(0, 400),
@@ -4399,14 +4502,6 @@ class VeeryaViewModel(
             reminderHour = item.reminderHour.coerceIn(0, 23),
             reminderMinute = item.reminderMinute.coerceIn(0, 59)
         )
-        _uiState.update { cur ->
-            cur.copy(
-                supplementStack = cur.supplementStack + sanitized,
-                supplementStackCustomized = true
-            )
-        }
-        VeeryaNotificationManager.syncSupplementReminders(appContext, _uiState.value.supplementStack)
-        persistCurrent()
     }
 
     fun updateSupplementReminder(

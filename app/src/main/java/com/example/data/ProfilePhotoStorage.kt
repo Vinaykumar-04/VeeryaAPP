@@ -78,6 +78,98 @@ object ProfilePhotoStorage {
         }
     }
 
+    suspend fun loadBitmapForCropping(
+        context: Context,
+        sourceUri: Uri,
+        maxDim: Int = 1440
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val resolver = context.applicationContext.contentResolver
+        try {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(sourceUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return@withContext null
+
+            var sampleSize = 1
+            while ((boundsOpts.outWidth / sampleSize) > maxDim * 2 ||
+                (boundsOpts.outHeight / sampleSize) > maxDim * 2
+            ) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            resolver.openInputStream(sourceUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Renders the user's exact circular crop framing (scale + normalized pan offsets relative to crop diameter)
+     * into a crisp 512x512 square avatar JPEG stored in internal app storage.
+     */
+    suspend fun saveCroppedProfileBitmap(
+        context: Context,
+        userId: String,
+        sourceBitmap: Bitmap,
+        scale: Float,
+        panXNormalized: Float,
+        panYNormalized: Float,
+        previousPath: String? = null
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val outSize = 512
+            val output = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(output)
+            val paint = android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
+            )
+
+            val srcW = sourceBitmap.width.toFloat().coerceAtLeast(1f)
+            val srcH = sourceBitmap.height.toFloat().coerceAtLeast(1f)
+            // Base cover scale fills the 512x512 square before user zoom
+            val baseCoverScale = maxOf(outSize / srcW, outSize / srcH)
+            val totalScale = baseCoverScale * scale.coerceIn(1f, 4f)
+
+            val drawW = srcW * totalScale
+            val drawH = srcH * totalScale
+            val maxPanX = ((drawW - outSize) / 2f).coerceAtLeast(0f)
+            val maxPanY = ((drawH - outSize) / 2f).coerceAtLeast(0f)
+            val tx = (panXNormalized * outSize).coerceIn(-maxPanX, maxPanX)
+            val ty = (panYNormalized * outSize).coerceIn(-maxPanY, maxPanY)
+
+            val left = (outSize - drawW) / 2f + tx
+            val top = (outSize - drawH) / 2f + ty
+
+            val matrix = android.graphics.Matrix().apply {
+                postScale(totalScale, totalScale)
+                postTranslate(left, top)
+            }
+            canvas.drawBitmap(sourceBitmap, matrix, paint)
+
+            val safeUid = userId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "user" }
+            val outFile = File(
+                context.applicationContext.filesDir,
+                "profile_avatar_${safeUid}_${System.currentTimeMillis()}.jpg"
+            )
+            FileOutputStream(outFile).use { fos ->
+                output.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            }
+            output.recycle()
+
+            deleteProfilePhoto(context, previousPath)
+            outFile.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun deleteProfilePhoto(context: Context, path: String?) {
         if (path.isNullOrBlank()) return
         try {

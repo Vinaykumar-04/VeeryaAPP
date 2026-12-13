@@ -146,6 +146,8 @@ fun NutritionScreen(
     supplementLogs: List<SupplementLog> = emptyList(),
     onToggleSupplementTaken: (String) -> Unit = {},
     onAddSupplement: (SupplementItem) -> Unit = {},
+    onUpdateSupplement: (SupplementItem) -> Unit = {},
+    onMoveSupplement: (supplementId: String, direction: Int) -> Unit = { _, _ -> },
     onDeleteSupplement: (String) -> Unit = {},
     onRestoreDefaultSupplements: () -> Unit = {},
     onUpdateSupplementReminder: (supplementId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> }
@@ -522,13 +524,15 @@ fun NutritionScreen(
             }
         }
 
-        // DAILY SUPPLEMENT STACK TRACKER (Whey Protein · Creatine · Electrolytes + Custom)
+        // TAP-TO-EXPAND CUSTOMIZABLE SUPPLEMENT STACK
         FuelSupplementStackCard(
             supplements = supplements,
             supplementLogs = supplementLogs,
             todayDateKey = today,
             onToggleTaken = onToggleSupplementTaken,
             onAddSupplement = onAddSupplement,
+            onUpdateSupplement = onUpdateSupplement,
+            onMoveSupplement = onMoveSupplement,
             onDeleteSupplement = onDeleteSupplement,
             onRestoreDefaults = onRestoreDefaultSupplements,
             onUpdateReminder = onUpdateSupplementReminder

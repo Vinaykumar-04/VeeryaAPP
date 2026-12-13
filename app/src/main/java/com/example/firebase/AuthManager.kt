@@ -378,6 +378,13 @@ private fun formatCancellationDiagnostic(
     rawDetail: String,
     elapsedMs: Long
 ): String? {
+    if (!BuildConfig.DEBUG) {
+        return when {
+            isPlayServicesAuthFailureMessage(rawDetail) || elapsedMs > 1200L ->
+                "Google Sign-In couldn't complete. Please check your internet connection and Google account, then try again."
+            else -> null
+        }
+    }
     val runtimeSha1 = getAppSigningSha1(context)
     val isUnregisteredBuildKey = runtimeSha1 != null && runtimeSha1 !in REGISTERED_ANDROID_SHA1S
     return when {
@@ -450,11 +457,15 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            val runtimeSha1 = getAppSigningSha1(activity)
-            val isUnregisteredBuildKey = runtimeSha1 != null && runtimeSha1 !in REGISTERED_ANDROID_SHA1S
             val baseError = mapGoogleSignInError(e)
-            val finalError = if (isUnregisteredBuildKey) {
-                "$baseError (App SHA-1: $runtimeSha1 is not registered in Firebase.)"
+            val finalError = if (BuildConfig.DEBUG) {
+                val runtimeSha1 = getAppSigningSha1(activity)
+                val isUnregisteredBuildKey = runtimeSha1 != null && runtimeSha1 !in REGISTERED_ANDROID_SHA1S
+                if (isUnregisteredBuildKey) {
+                    "$baseError (App SHA-1: $runtimeSha1 is not registered in Firebase.)"
+                } else {
+                    baseError
+                }
             } else {
                 baseError
             }

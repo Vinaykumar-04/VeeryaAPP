@@ -90,11 +90,25 @@ import com.example.domain.UnifiedHeatmapAggregator
 import com.example.ui.share.VeeryaStoryData
 import com.example.ui.share.VeeryaStoryShareScreen
 import com.example.ui.share.buildVeeryaStoryData
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.train.TrainDatabase
+import com.example.data.train.TrainRoomRepository
+import com.example.ui.components.ProfileImageCropperOverlay
 import com.example.ui.theme.VeeryaTheme
 import com.example.ui.theme.readableAccentText
 import com.example.ui.train.ActiveSessionScreen
+import com.example.ui.train.ExerciseLibraryScreen
+import com.example.ui.train.MuscleAnatomyHeatmapScreen
+import com.example.ui.train.SessionBuilderScreen
+import com.example.ui.train.SessionCompleteScreen
 import com.example.ui.train.SessionSummaryModal
+import com.example.ui.train.SplitsCustomizerScreen
 import com.example.ui.train.TrainHomeScreen
+import com.example.ui.train.WorkoutHistoryScreen
+import com.example.viewmodel.TrainDestination
+import com.example.viewmodel.TrainViewModel
 import com.example.viewmodel.VeeryaViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -138,14 +152,35 @@ fun VeeryaApp(
     var showAacharyaSheet by remember { mutableStateOf(false) }
     var lastOriginLabel by remember { mutableStateOf("Profile") }
     var hideBottomDock by remember { mutableStateOf(false) }
-    var activeSessionMinimized by remember { mutableStateOf(false) }
     var activeStoryShareData by remember { mutableStateOf<VeeryaStoryData?>(null) }
+    var pendingCropPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var lastHomeBackPressMs by remember { mutableStateOf(0L) }
 
-    // Auto-restore full-screen ActiveSessionScreen whenever a new session starts or reloads from disk
-    LaunchedEffect(uiState.activeSessionDraft?.sessionId) {
-        if (uiState.activeSessionDraft != null) {
-            activeSessionMinimized = false
+    val trainViewModel: TrainViewModel = viewModel(
+        factory = remember(context) {
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    val repo = TrainRoomRepository(TrainDatabase.getInstance(context).trainDao())
+                    return TrainViewModel(roomRepository = repo) as T
+                }
+            }
         }
+    )
+    val trainUiState by trainViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(
+        uiState.workouts,
+        uiState.customSplits,
+        uiState.customization.weightUnit,
+        uiState.customization.bodyWeightKg
+    ) {
+        trainViewModel.bindExternalContext(
+            workouts = uiState.workouts,
+            customSplits = uiState.customSplits,
+            weightUnit = uiState.customization.weightUnit,
+            bodyWeightKg = uiState.customization.bodyWeightKg
+        )
     }
 
     val unifiedDisciplineDays = remember(
@@ -215,33 +250,46 @@ fun VeeryaApp(
     }
 
     if (uiState.showFirstLoginWelcome) {
-        FirstLoginWelcomeScreen(
-            initialDisplayName = uiState.userProfile?.displayName.orEmpty(),
-            initialGender = uiState.customization.gender,
-            initialAgeYears = uiState.customization.ageYears,
-            initialHeightCm = uiState.customization.heightCm,
-            initialWeightKg = uiState.customization.bodyWeightKg,
-            initialWeightUnit = uiState.customization.weightUnit,
-            initialPrimaryGoal = uiState.userProfile?.primaryGoal.orEmpty(),
-            initialStepTarget = uiState.stepLog.target,
-            initialWaterTargetLiters = uiState.customization.dailyWaterTargetLiters,
-            profilePhotoPath = uiState.customization.profilePhotoPath,
-            onSelectProfilePhoto = viewModel::setProfilePhotoFromUri,
-            onClearProfilePhoto = viewModel::removeProfilePhoto,
-            onComplete = { displayName, gender, ageYears, heightCm, weightKg, weightUnit, primaryGoal, dailyStepTarget, dailyWaterTargetLiters ->
-                viewModel.completeFirstLoginWelcome(
-                    displayName = displayName,
-                    gender = gender,
-                    ageYears = ageYears,
-                    heightCm = heightCm,
-                    weightKg = weightKg,
-                    weightUnit = weightUnit,
-                    primaryGoal = primaryGoal,
-                    dailyStepTarget = dailyStepTarget,
-                    dailyWaterTargetLiters = dailyWaterTargetLiters
+        Box(modifier = Modifier.fillMaxSize()) {
+            FirstLoginWelcomeScreen(
+                initialDisplayName = uiState.userProfile?.displayName.orEmpty(),
+                initialGender = uiState.customization.gender,
+                initialAgeYears = uiState.customization.ageYears,
+                initialHeightCm = uiState.customization.heightCm,
+                initialWeightKg = uiState.customization.bodyWeightKg,
+                initialWeightUnit = uiState.customization.weightUnit,
+                initialPrimaryGoal = uiState.userProfile?.primaryGoal.orEmpty(),
+                initialStepTarget = uiState.stepLog.target,
+                initialWaterTargetLiters = uiState.customization.dailyWaterTargetLiters,
+                profilePhotoPath = uiState.customization.profilePhotoPath,
+                onSelectProfilePhoto = { uri -> pendingCropPhotoUri = uri },
+                onClearProfilePhoto = viewModel::removeProfilePhoto,
+                onComplete = { displayName, gender, ageYears, heightCm, weightKg, weightUnit, primaryGoal, dailyStepTarget, dailyWaterTargetLiters ->
+                    viewModel.completeFirstLoginWelcome(
+                        displayName = displayName,
+                        gender = gender,
+                        ageYears = ageYears,
+                        heightCm = heightCm,
+                        weightKg = weightKg,
+                        weightUnit = weightUnit,
+                        primaryGoal = primaryGoal,
+                        dailyStepTarget = dailyStepTarget,
+                        dailyWaterTargetLiters = dailyWaterTargetLiters
+                    )
+                }
+            )
+            val welcomeCropUri = pendingCropPhotoUri
+            if (welcomeCropUri != null) {
+                ProfileImageCropperOverlay(
+                    sourceUri = welcomeCropUri,
+                    onConfirmCrop = { bitmap, scale, panX, panY ->
+                        viewModel.setProfilePhotoFromCrop(bitmap, scale, panX, panY)
+                        pendingCropPhotoUri = null
+                    },
+                    onDismiss = { pendingCropPhotoUri = null }
                 )
             }
-        )
+        }
         return
     }
 
@@ -392,8 +440,12 @@ fun VeeryaApp(
         }
     }
 
-    val canNavigateBack = showProfileHub || uiState.activePage != ModuleName.Home
-    BackHandler(enabled = canNavigateBack && activeStoryShareData == null) {
+    // Hardened root BackHandler: never finishes Activity from non-Home top-level tabs or stray gestures.
+    val isTrainSubScreenOpen = trainUiState.destination != TrainDestination.HOME
+    val shouldInterceptRootBack = activeStoryShareData == null &&
+        pendingCropPhotoUri == null &&
+        !isTrainSubScreenOpen
+    BackHandler(enabled = shouldInterceptRootBack) {
         when {
             !showProfileHub && uiState.activePage in secondaryModules && lastOriginLabel == "Profile" -> {
                 showProfileHub = true
@@ -402,8 +454,17 @@ fun VeeryaApp(
                 showProfileHub = false
                 viewModel.navigateTo(ModuleName.Home)
             }
+            uiState.activePage != ModuleName.Home -> {
+                selectTab(VeeryaDockTab.Home)
+            }
             else -> {
-                viewModel.navigateBack()
+                val now = System.currentTimeMillis()
+                if (now - lastHomeBackPressMs <= 2000L) {
+                    context.findActivity()?.moveTaskToBack(true)
+                } else {
+                    lastHomeBackPressMs = now
+                    viewModel.showStatus("Press back again to minimize Veerya Charya")
+                }
             }
         }
     }
@@ -418,9 +479,12 @@ fun VeeryaApp(
         }
     }
 
-    val isFullScreenActiveSession = uiState.activeSessionDraft != null && !activeSessionMinimized
     val isOverlayScreenActive = showProfileHub || uiState.activePage in secondaryModules
-    val shouldShowBottomDock = !hideBottomDock && !isOverlayScreenActive && !isFullScreenActiveSession && activeStoryShareData == null
+    val shouldShowBottomDock = !hideBottomDock &&
+        !isOverlayScreenActive &&
+        !isTrainSubScreenOpen &&
+        pendingCropPhotoUri == null &&
+        activeStoryShareData == null
 
     val todayKeyForReadiness = activeDateKey
     val todayReadiness = remember(
@@ -591,24 +655,19 @@ fun VeeryaApp(
                                 .imePadding()
                         ) {
                             TrainHomeScreen(
+                                activeProgram = trainUiState.activeProgram,
+                                activeSession = trainUiState.activeSession,
                                 workouts = uiState.workouts,
-                                customSplits = uiState.customSplits,
-                                activeSessionDraft = uiState.activeSessionDraft,
-                                weightUnit = uiState.customization.weightUnit,
+                                muscleReadiness = trainUiState.muscleReadiness,
                                 todayCaloriesBurned = uiState.todayCaloriesBurned,
-                                onToggleWeightUnit = viewModel::setWeightUnit,
-                                onStartAutoSplit = { title, splitType, exercises ->
-                                    activeSessionMinimized = false
-                                    viewModel.startNewActiveSession(title, splitType, exercises)
-                                },
-                                onStartCustomSplit = { split ->
-                                    activeSessionMinimized = false
-                                    viewModel.startActiveSessionFromCustomSplit(split)
-                                },
-                                onResumeActiveSession = { activeSessionMinimized = false },
-                                onSaveCustomSplit = viewModel::saveCustomWorkoutSplit,
-                                onDeleteCustomSplit = viewModel::deleteCustomWorkoutSplit,
-                                onOpenStoryShare = { openStoryShare("Workout Complete", null, null) }
+                                onStartTodaySession = trainViewModel::startTodaySession,
+                                onResumeActiveSession = trainViewModel::resumeActiveSession,
+                                onDiscardActiveSession = trainViewModel::discardActiveSession,
+                                onOpenSessionBuilder = trainViewModel::openSessionBuilder,
+                                onOpenAnatomyHeatmap = { trainViewModel.navigateTo(TrainDestination.ANATOMY_HEATMAP) },
+                                onOpenExerciseLibrary = { trainViewModel.navigateTo(TrainDestination.EXERCISE_LIBRARY) },
+                                onOpenSplitsCustomizer = { trainViewModel.navigateTo(TrainDestination.SPLITS_CUSTOMIZER) },
+                                onOpenWorkoutHistory = { trainViewModel.navigateTo(TrainDestination.WORKOUT_HISTORY) }
                             )
                         }
                     }
@@ -658,6 +717,8 @@ fun VeeryaApp(
                                 supplementLogs = uiState.supplementLogs,
                                 onToggleSupplementTaken = viewModel::toggleSupplementTaken,
                                 onAddSupplement = viewModel::addCustomSupplement,
+                                onUpdateSupplement = viewModel::updateSupplement,
+                                onMoveSupplement = viewModel::moveSupplement,
                                 onDeleteSupplement = viewModel::deleteSupplement,
                                 onRestoreDefaultSupplements = viewModel::restoreDefaultSupplements,
                                 onUpdateSupplementReminder = viewModel::updateSupplementReminder
@@ -810,7 +871,7 @@ fun VeeryaApp(
                                         onThemeChange = viewModel::setTheme,
                                         onUpdateCustomization = viewModel::updateCustomization,
                                         onUpdateProfile = viewModel::updateProfileSettings,
-                                        onSelectProfilePhoto = viewModel::setProfilePhotoFromUri,
+                                        onSelectProfilePhoto = { uri -> pendingCropPhotoUri = uri },
                                         onRemoveProfilePhoto = viewModel::removeProfilePhoto,
                                         onSendTestThreeHourAlert = viewModel::sendTestThreeHourAlert,
                                         onSendTestFoodAlert = viewModel::sendTestFoodAlert,
@@ -922,33 +983,138 @@ fun VeeryaApp(
             )
         }
 
-        // FULL-SCREEN DISTRACTION-FREE ACTIVE WORKOUT SESSION (hides bottom sliding menubar)
-        val liveDraft = uiState.activeSessionDraft
+        // FULL-SCREEN TRAIN MODULE SUB-DESTINATIONS (mounted outside HorizontalPager; bottom dock hidden)
         AnimatedVisibility(
-            visible = liveDraft != null && !activeSessionMinimized,
+            visible = trainUiState.destination != TrainDestination.HOME,
             enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(180)),
             exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(150)),
             modifier = Modifier.fillMaxSize()
         ) {
-            if (liveDraft != null) {
-                ActiveSessionScreen(
-                    draft = liveDraft,
-                    weightUnit = uiState.customization.weightUnit,
-                    workoutHistory = uiState.workouts,
-                    onToggleWeightUnit = viewModel::setWeightUnit,
-                    onUpdateSetValues = viewModel::updateDraftSetValues,
-                    onCompleteSet = viewModel::swipeCompleteDraftSet,
-                    onUncompleteSet = viewModel::uncompleteDraftSet,
-                    onAddExtraSet = viewModel::addExtraSetToDraftExercise,
-                    onSwapVariation = viewModel::swapDraftExerciseVariation,
-                    onAdjustRestSeconds = viewModel::adjustDraftRestSeconds,
-                    onSkipRest = viewModel::skipDraftRest,
-                    onFinishSession = viewModel::finishActiveSessionDraft,
-                    onMinimizeSession = { activeSessionMinimized = true },
-                    onDiscardSession = {
-                        activeSessionMinimized = false
-                        viewModel.discardActiveSessionDraft()
+            when (trainUiState.destination) {
+                TrainDestination.SESSION_BUILDER -> SessionBuilderScreen(
+                    answers = trainUiState.wizardAnswers,
+                    stepIndex = trainUiState.wizardStepIndex,
+                    draftBlueprint = trainUiState.draftBlueprint,
+                    onUpdateAnswers = trainViewModel::updateWizardAnswers,
+                    onNextStep = trainViewModel::advanceWizardStep,
+                    onPreviousStep = trainViewModel::previousWizardStep,
+                    onUpdateBlueprintName = trainViewModel::updateDraftBlueprintName,
+                    onUpdateBlueprintExercise = trainViewModel::updateDraftBlueprintExercise,
+                    onActivateProgram = {
+                        trainViewModel.activateDraftBlueprint(
+                            onSyncCustomSplit = viewModel::saveCustomWorkoutSplit
+                        )
                     }
+                )
+
+                TrainDestination.ANATOMY_HEATMAP -> MuscleAnatomyHeatmapScreen(
+                    muscleReadiness = trainUiState.muscleReadiness,
+                    onTrainMuscle = trainViewModel::startSessionForMuscle,
+                    onBack = trainViewModel::navigateBackToHome
+                )
+
+                TrainDestination.EXERCISE_LIBRARY -> ExerciseLibraryScreen(
+                    onQuickTrainExercise = trainViewModel::startSingleExerciseQuickSession,
+                    onBack = trainViewModel::navigateBackToHome
+                )
+
+                TrainDestination.SPLITS_CUSTOMIZER -> SplitsCustomizerScreen(
+                    activeProgram = trainUiState.activeProgram,
+                    customSplits = uiState.customSplits,
+                    onActivateSplitPreset = { preset ->
+                        trainViewModel.activateQuickSplitPreset(
+                            split = preset,
+                            onSyncCustomSplit = viewModel::saveCustomWorkoutSplit
+                        )
+                    },
+                    onStartCustomSplit = trainViewModel::startSessionFromCustomSplit,
+                    onDeleteCustomSplit = viewModel::deleteCustomWorkoutSplit,
+                    onOpenSessionBuilder = trainViewModel::openSessionBuilder,
+                    onBack = trainViewModel::navigateBackToHome
+                )
+
+                TrainDestination.WORKOUT_HISTORY -> WorkoutHistoryScreen(
+                    workouts = uiState.workouts,
+                    weightUnit = uiState.customization.weightUnit,
+                    streakDays = com.example.domain.UnifiedHeatmapAggregator.activeDisciplineStreak(unifiedDisciplineDays),
+                    onStatusMessage = { msg -> viewModel.showStatus(msg) },
+                    onBack = trainViewModel::navigateBackToHome
+                )
+
+                TrainDestination.ACTIVE_SESSION -> {
+                    val liveDraft = trainUiState.activeSession
+                    if (liveDraft != null) {
+                        ActiveSessionScreen(
+                            draft = liveDraft,
+                            activeExerciseIndex = trainUiState.activeExerciseIndex,
+                            selectedSetIndex = trainUiState.selectedSetIndex,
+                            weightUnit = uiState.customization.weightUnit,
+                            workoutHistory = uiState.workouts,
+                            feedbackMessage = trainUiState.feedbackMessage,
+                            onClearFeedback = trainViewModel::clearFeedbackMessage,
+                            onSelectExerciseIndex = trainViewModel::selectExerciseIndex,
+                            onSelectSetIndex = trainViewModel::selectSetIndex,
+                            onUpdateSetValues = trainViewModel::updateSetValues,
+                            onToggleSetOneWarmUp = trainViewModel::toggleSetOneWarmUp,
+                            onCompleteSet = trainViewModel::completeSet,
+                            onUncompleteSet = trainViewModel::uncompleteSet,
+                            onAddSet = trainViewModel::addSet,
+                            onRemoveLastSet = trainViewModel::removeLastSet,
+                            onSwapVariation = trainViewModel::swapActiveExerciseVariation,
+                            onAdvanceNextExercise = trainViewModel::advanceToNextExercise,
+                            onAdjustRestSeconds = trainViewModel::adjustRestSeconds,
+                            onSkipRest = trainViewModel::skipRest,
+                            onFinishSession = {
+                                trainViewModel.finishActiveSession(
+                                    onSyncToApp = viewModel::syncCompletedTrainSession
+                                )
+                            },
+                            onMinimizeSession = trainViewModel::minimizeActiveSession
+                        )
+                    }
+                }
+
+                TrainDestination.SESSION_COMPLETE -> {
+                    val report = trainUiState.completedReport
+                    if (report != null) {
+                        SessionCompleteScreen(
+                            report = report,
+                            weightUnit = uiState.customization.weightUnit,
+                            streakDays = com.example.domain.UnifiedHeatmapAggregator.activeDisciplineStreak(unifiedDisciplineDays),
+                            onStatusMessage = { msg -> viewModel.showStatus(msg) },
+                            onShareStory = {
+                                trainViewModel.dismissSessionComplete()
+                                openStoryShare(
+                                    "Workout Complete",
+                                    report.durationMinutes,
+                                    report.estimatedCaloriesBurned
+                                )
+                            },
+                            onDone = trainViewModel::dismissSessionComplete
+                        )
+                    }
+                }
+
+                TrainDestination.HOME -> Unit
+            }
+        }
+
+        // INTERACTIVE CIRCULAR PROFILE PHOTO CROPPER OVERLAY
+        val cropUri = pendingCropPhotoUri
+        AnimatedVisibility(
+            visible = cropUri != null,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (cropUri != null) {
+                ProfileImageCropperOverlay(
+                    sourceUri = cropUri,
+                    onConfirmCrop = { bitmap, scale, panX, panY ->
+                        viewModel.setProfilePhotoFromCrop(bitmap, scale, panX, panY)
+                        pendingCropPhotoUri = null
+                    },
+                    onDismiss = { pendingCropPhotoUri = null }
                 )
             }
         }

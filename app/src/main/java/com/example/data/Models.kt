@@ -982,7 +982,8 @@ data class ActiveSetLogDraft(
     val reps: Int = 8,
     val completed: Boolean = false,
     val isPr: Boolean = false,
-    val estimated1RmKg: Double = 0.0
+    val estimated1RmKg: Double = 0.0,
+    val isWarmUp: Boolean = false
 )
 
 @Serializable
@@ -1008,10 +1009,17 @@ data class ActiveSessionDraft(
     val startedAtEpochMs: Long = System.currentTimeMillis(),
     val restEndEpochMs: Long = 0L,
     val restDurationSec: Int = 90,
-    val exercises: List<ActiveSessionExerciseDraft> = emptyList()
+    val exercises: List<ActiveSessionExerciseDraft> = emptyList(),
+    val goalKey: String = "mass_building",
+    val activityLevelKey: String = "moderately_active",
+    val isHiitMode: Boolean = false,
+    val hiitWorkSeconds: Int = 40,
+    val hiitRestSeconds: Int = 20,
+    val programId: String = ""
 ) {
     val totalCompletedSets: Int get() = exercises.sumOf { ex -> ex.sets.count { it.completed } }
-    val totalPrCount: Int get() = exercises.sumOf { ex -> ex.sets.count { it.completed && it.isPr } }
+    val totalWorkingCompletedSets: Int get() = exercises.sumOf { ex -> ex.sets.count { it.completed && !it.isWarmUp } }
+    val totalPrCount: Int get() = exercises.sumOf { ex -> ex.sets.count { it.completed && !it.isWarmUp && it.isPr } }
     fun remainingRestSeconds(nowMs: Long = System.currentTimeMillis()): Int {
         if (restEndEpochMs <= nowMs) return 0
         return kotlin.math.ceil((restEndEpochMs - nowMs) / 1000.0).toInt().coerceAtLeast(1)

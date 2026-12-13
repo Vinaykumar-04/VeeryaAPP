@@ -791,6 +791,50 @@ object TrainCatalog36 {
                 "Avoid bouncing — control both bottom and top holds."
             ),
             variations = listOf("Seated Calf Raise", "Leg Press Calf Raise", "Single-Leg Dumbbell Calf Raise", "Donkey Calf Raise")
+        ),
+
+        // ═══════════════════════ HIIT & CONDITIONING (2) ═══════════════════════
+        CuratedExercise(
+            id = "hiit_burpee",
+            name = "Athletic Burpee",
+            filterGroup = TrainMuscleFilter.CORE,
+            primaryMuscle = AnatomicalMuscle.QUADS,
+            secondaryMuscles = listOf(AnatomicalMuscle.MID_CHEST, AnatomicalMuscle.ABS, AnatomicalMuscle.FRONT_DELT),
+            isCompound = true,
+            metValue = 9.5,
+            equipment = "Bodyweight",
+            defaultSets = 4,
+            minReps = 12,
+            maxReps = 20,
+            defaultWeightKg = 0.0,
+            restSeconds = 30,
+            formCues = listOf(
+                "Drop hands under shoulders and snap feet cleanly to a tight plank.",
+                "Touch chest smoothly to floor, then drive hips up into an athletic squat.",
+                "Explode vertically with soft knee landings and steady breathing rhythm."
+            ),
+            variations = listOf("Half Burpee", "Chest-to-Floor Burpee", "Burpee Broad Jump", "Mountain Climber Sprint")
+        ),
+        CuratedExercise(
+            id = "hiit_kettlebell_swing",
+            name = "Kettlebell Swing",
+            filterGroup = TrainMuscleFilter.LEGS,
+            primaryMuscle = AnatomicalMuscle.GLUTES,
+            secondaryMuscles = listOf(AnatomicalMuscle.HAMSTRINGS, AnatomicalMuscle.ABS, AnatomicalMuscle.LATS),
+            isCompound = true,
+            metValue = 8.8,
+            equipment = "Kettlebell / Dumbbell",
+            defaultSets = 4,
+            minReps = 15,
+            maxReps = 20,
+            defaultWeightKg = 16.0,
+            restSeconds = 45,
+            formCues = listOf(
+                "Hike bell high between upper thighs with a sharp hip hinge and flat spine.",
+                "Snap hips forcefully forward to float the bell to chest height — arms act as ropes.",
+                "Wait until forearms brush hips before hinging back for the next rep."
+            ),
+            variations = listOf("Single-Arm Kettlebell Swing", "Dumbbell Hip Swing", "American Kettlebell Swing", "Broad Jump Squats")
         )
     )
 

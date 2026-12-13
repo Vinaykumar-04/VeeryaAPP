@@ -28,17 +28,40 @@ data class ProgressionTarget(
     val isWeightBump: Boolean
 )
 
+data class MuscleReadinessSnapshot(
+    val muscle: AnatomicalMuscle,
+    val freshnessPercent: Int,
+    val fatigue: Float,
+    val recoveryHoursRemaining: Int,
+    val weeklyWorkingSets: Int,
+    val weeklyTargetSets: Int = 16
+) {
+    val readinessTier: String
+        get() = when {
+            freshnessPercent >= 80 -> "Fresh · Ready"
+            freshnessPercent >= 45 -> "Recovering"
+            else -> "Fatigued"
+        }
+}
+
 /**
  * Pure domain engine powering:
  * - Normalized kg <-> 0.5-rounded lbs conversions (1 kg = 2.20462 lbs)
+ * - Strict 3-6 working set bounds & Set 1 Warm-Up (W) exclusion from 1RM PR & progression math
  * - Smart progression increments (2.5kg/5lbs compounds, 1.25kg/2.5lbs isolations)
  * - Estimated 1RM & real-time NEW PR detection
  * - Double-progression auto-target calculator
- * - 48-72h anatomical fatigue & recovery-aware Auto-Split generator
+ * - Activity-level calibrated 48-72h anatomical fatigue, weekly sets (X / 16) & recovery-aware Auto-Split
  */
 object ProgressionEngine {
 
     const val KG_TO_LBS = 2.20462
+    const val MIN_WORKING_SETS = 3
+    const val MAX_WORKING_SETS = 6
+    const val WEEKLY_TARGET_SETS = 16
+    const val MIN_SETS_LOCK_MESSAGE = "Min 3 working sets for stimulus"
+
+    fun clampSetCount(sets: Int): Int = sets.coerceIn(MIN_WORKING_SETS, MAX_WORKING_SETS)
 
     fun kgToDisplayWeight(weightKg: Double, unit: String): Double {
         if (!weightKg.isFinite() || weightKg <= 0.0) return 0.0
@@ -104,9 +127,10 @@ object ProgressionEngine {
         weightKg: Double,
         reps: Int,
         history: List<WorkoutLog>,
-        sessionPriorBest1RmKg: Double = 0.0
+        sessionPriorBest1RmKg: Double = 0.0,
+        isWarmUp: Boolean = false
     ): Boolean {
-        if (weightKg <= 0.0 || reps <= 0) return false
+        if (isWarmUp || weightKg <= 0.0 || reps <= 0) return false
         val current1Rm = estimatedOneRepMaxKg(weightKg, reps)
         val historical = historicalBestOneRepMaxKg(exerciseName, history)
         val baseline = maxOf(historical, sessionPriorBest1RmKg)
@@ -118,19 +142,28 @@ object ProgressionEngine {
      * Double-progression auto-target:
      * Queries the user's most recent log for this exact exercise. If they hit maxReps last time,
      * recommends a weight bump (+2.5kg/+5lbs compounds, +1.25kg/+2.5lbs isolations); otherwise +1 rep.
+     * Warm-up sets are never used as progression inputs.
      */
     fun computeDoubleProgressionTarget(
         exercise: CuratedExercise,
         displayName: String,
         history: List<WorkoutLog>,
-        unit: String
+        unit: String,
+        completedWorkingSets: List<com.example.data.ActiveSetLogDraft> = emptyList()
     ): ProgressionTarget {
+        val latestWorkingSet = completedWorkingSets
+            .filter { it.completed && !it.isWarmUp && it.reps > 0 }
+            .maxByOrNull { it.weightKg * (1.0 + it.reps / 30.0) }
+
         val norm = displayName.trim().lowercase(Locale.US)
         val lastLog = history
             .filter { it.exercise.trim().lowercase(Locale.US) == norm }
             .maxByOrNull { it.date }
 
-        if (lastLog == null) {
+        val referenceWeight = latestWorkingSet?.weightKg ?: lastLog?.weight
+        val referenceReps = latestWorkingSet?.reps ?: lastLog?.reps
+
+        if (referenceWeight == null || referenceReps == null) {
             return ProgressionTarget(
                 chipLabel = "BASE: ${exercise.repRangeLabel} REPS",
                 suggestedWeightKg = exercise.defaultWeightKg,
@@ -139,8 +172,8 @@ object ProgressionEngine {
             )
         }
 
-        val lastWeight = lastLog.weight.coerceAtLeast(0.0)
-        val lastReps = lastLog.reps.coerceAtLeast(1)
+        val lastWeight = referenceWeight.coerceAtLeast(0.0)
+        val lastReps = referenceReps.coerceAtLeast(1)
         val unitUpper = unit.uppercase(Locale.US)
 
         return if (lastReps >= exercise.maxReps && lastWeight > 0.0) {
@@ -163,13 +196,31 @@ object ProgressionEngine {
         }
     }
 
+    fun activityRecoveryMultiplier(activityLevelKey: String): Float = when (activityLevelKey) {
+        "desk_warrior" -> 0.92f
+        "lightly_active" -> 1.00f
+        "moderately_active" -> 1.06f
+        "high_output" -> 1.12f
+        else -> 1.00f
+    }
+
+    fun activityMetMultiplier(activityLevelKey: String): Double = when (activityLevelKey) {
+        "desk_warrior" -> 1.00
+        "lightly_active" -> 1.04
+        "moderately_active" -> 1.08
+        "high_output" -> 1.14
+        else -> 1.00
+    }
+
     /**
-     * Computes 0f..1f fatigue across all 16 anatomical muscles over a 72-hour window.
+     * Computes 0f..1f fatigue across all 16 anatomical muscles over a 72-hour window,
+     * calibrated by the user's Daily Activity Level.
      * 1.0 = trained today (fatigued), ~0.6 = trained yesterday, ~0.3 = 2 days ago, 0.0 = fully recovered.
      */
     fun compute72HourMuscleFatigue(
         workouts: List<WorkoutLog>,
-        todayCal: Calendar = DateUtils.todayCalendar()
+        todayCal: Calendar = DateUtils.todayCalendar(),
+        activityLevelKey: String = "moderately_active"
     ): Map<AnatomicalMuscle, Float> {
         val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayStart = (todayCal.clone() as Calendar).apply {
@@ -179,20 +230,21 @@ object ProgressionEngine {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
+        val recoverySpeed = activityRecoveryMultiplier(activityLevelKey)
         val fatigue = mutableMapOf<AnatomicalMuscle, Float>()
         workouts.forEach { log ->
             val logDateMs = runCatching { parser.parse(log.date)?.time }.getOrNull() ?: return@forEach
             val daysAgo = ((todayStart - logDateMs) / 86_400_000L).toInt()
             if (daysAgo !in 0..2) return@forEach
 
-            val recencyDecay = when (daysAgo) {
+            val baseRecency = when (daysAgo) {
                 0 -> 1.0f
-                1 -> 0.62f
-                else -> 0.30f
+                1 -> (0.62f / recoverySpeed).coerceIn(0.42f, 0.78f)
+                else -> (0.30f / recoverySpeed).coerceIn(0.16f, 0.42f)
             }
             val matched = TrainCatalog36.findByName(log.exercise)
             if (matched != null) {
-                val primaryBump = (0.35f + (log.sets.coerceAtLeast(1) * 0.14f)).coerceAtMost(1f) * recencyDecay
+                val primaryBump = (0.35f + (log.sets.coerceAtLeast(1) * 0.14f)).coerceAtMost(1f) * baseRecency
                 fatigue[matched.primaryMuscle] = maxOf(fatigue[matched.primaryMuscle] ?: 0f, primaryBump)
                 matched.secondaryMuscles.forEach { sec ->
                     val secBump = primaryBump * 0.45f
@@ -201,6 +253,52 @@ object ProgressionEngine {
             }
         }
         return fatigue
+    }
+
+    /**
+     * Computes full 16-muscle readiness snapshots including Freshness %, Recovery Countdown (hours),
+     * and rolling 7-day Weekly Working Sets (X / 16).
+     */
+    fun computeMuscleReadinessSnapshots(
+        workouts: List<WorkoutLog>,
+        todayCal: Calendar = DateUtils.todayCalendar(),
+        activityLevelKey: String = "moderately_active"
+    ): Map<AnatomicalMuscle, MuscleReadinessSnapshot> {
+        val fatigueMap = compute72HourMuscleFatigue(workouts, todayCal, activityLevelKey)
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val todayStart = (todayCal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val weeklySets = mutableMapOf<AnatomicalMuscle, Double>()
+        workouts.forEach { log ->
+            val logDateMs = runCatching { parser.parse(log.date)?.time }.getOrNull() ?: return@forEach
+            val daysAgo = ((todayStart - logDateMs) / 86_400_000L).toInt()
+            if (daysAgo !in 0..6) return@forEach
+            val matched = TrainCatalog36.findByName(log.exercise) ?: return@forEach
+            val sets = log.sets.coerceAtLeast(1).toDouble()
+            weeklySets[matched.primaryMuscle] = (weeklySets[matched.primaryMuscle] ?: 0.0) + sets
+            matched.secondaryMuscles.forEach { sec ->
+                weeklySets[sec] = (weeklySets[sec] ?: 0.0) + (sets * 0.5)
+            }
+        }
+
+        return AnatomicalMuscle.entries.associateWith { muscle ->
+            val f = (fatigueMap[muscle] ?: 0f).coerceIn(0f, 1f)
+            val freshness = ((1f - f) * 100f).roundToInt().coerceIn(0, 100)
+            val recoveryHours = if (f <= 0.05f) 0 else (f * 60f).roundToInt().coerceIn(6, 72)
+            MuscleReadinessSnapshot(
+                muscle = muscle,
+                freshnessPercent = freshness,
+                fatigue = f,
+                recoveryHoursRemaining = recoveryHours,
+                weeklyWorkingSets = (weeklySets[muscle] ?: 0.0).roundToInt().coerceAtLeast(0),
+                weeklyTargetSets = WEEKLY_TARGET_SETS
+            )
+        }
     }
 
     /**
@@ -261,11 +359,12 @@ object ProgressionEngine {
         val chosen = candidates.minByOrNull { avgFatigue(it.second) } ?: candidates.first()
         val chosenExercises = chosen.third.mapNotNull { TrainCatalog36.byId(it) }
         val recoveryPct = ((1f - avgFatigue(chosen.second)) * 100f).roundToInt().coerceIn(0, 100)
+        val statusWord = if (recoveryPct >= 80) "Ready" else if (recoveryPct >= 50) "Primed" else "Light"
 
         return AutoSplitRecommendation(
             splitType = chosen.first,
             title = "${chosen.first} Power & Hypertrophy",
-            subtitle = "$recoveryPct% recovered · ${chosenExercises.size} movements · Auto-matched to readiness",
+            subtitle = "$recoveryPct% recovered · ${chosenExercises.size} movements · $statusWord",
             recoveredMuscles = chosen.second,
             exercises = chosenExercises,
             estimatedMinutes = (chosenExercises.size * 9).coerceIn(30, 65)
@@ -274,13 +373,15 @@ object ProgressionEngine {
 }
 
 object MetCalorieCalculator {
-    /** MET * BodyWeight(kg) * ActiveHours */
+    /** MET * ActivityMultiplier * BodyWeight(kg) * ActiveHours */
     fun calculateSessionCalories(
         averageMet: Double,
         bodyWeightKg: Double,
-        durationMinutes: Int
+        durationMinutes: Int,
+        activityLevelKey: String = "moderately_active"
     ): Int {
-        val safeMet = averageMet.coerceIn(3.0, 11.0)
+        val metBoost = ProgressionEngine.activityMetMultiplier(activityLevelKey)
+        val safeMet = (averageMet * metBoost).coerceIn(3.0, 12.5)
         val safeWeight = bodyWeightKg.coerceIn(35.0, 200.0)
         val hours = (durationMinutes.coerceAtLeast(1)) / 60.0
         return (safeMet * safeWeight * hours).roundToInt().coerceAtLeast(15)

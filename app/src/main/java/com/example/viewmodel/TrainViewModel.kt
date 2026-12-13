@@ -1,0 +1,1112 @@
+package com.example.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.ActiveSessionDraft
+import com.example.data.ActiveSessionExerciseDraft
+import com.example.data.ActiveSetLogDraft
+import com.example.data.AnatomicalMuscle
+import com.example.data.CuratedExercise
+import com.example.data.CustomSplitExercise
+import com.example.data.CustomWorkoutSplit
+import com.example.data.DateUtils
+import com.example.data.TrainCatalog36
+import com.example.data.WorkoutLog
+import com.example.data.train.TrainProgramEntity
+import com.example.data.train.TrainRoomRepository
+import com.example.data.train.TrainSessionEntity
+import com.example.data.train.TrainSetEntity
+import com.example.domain.BlueprintExerciseSpec
+import com.example.domain.MetCalorieCalculator
+import com.example.domain.MuscleReadinessSnapshot
+import com.example.domain.ProgramBlueprint
+import com.example.domain.ProgressionEngine
+import com.example.domain.SessionProgramBuilder
+import com.example.domain.SessionWizardAnswers
+import com.example.domain.WizardSplit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
+
+enum class TrainDestination {
+    HOME,
+    SESSION_BUILDER,
+    ANATOMY_HEATMAP,
+    EXERCISE_LIBRARY,
+    SPLITS_CUSTOMIZER,
+    WORKOUT_HISTORY,
+    ACTIVE_SESSION,
+    SESSION_COMPLETE
+}
+
+data class SessionCompleteReport(
+    val sessionId: String,
+    val title: String,
+    val splitType: String,
+    val durationMinutes: Int,
+    val totalWorkingSets: Int,
+    val totalWarmUpSets: Int,
+    val totalVolumeKg: Double,
+    val prCount: Int,
+    val prExerciseNames: List<String>,
+    val estimatedCaloriesBurned: Int,
+    val workedMuscles: List<AnatomicalMuscle>,
+    val syncedToFuel: Boolean = true,
+    val syncedToUnifiedHeatmap: Boolean = true
+)
+
+data class SessionSyncPayload(
+    val newWorkoutLogs: List<WorkoutLog>,
+    val report: SessionCompleteReport
+)
+
+data class TrainUiState(
+    val destination: TrainDestination = TrainDestination.HOME,
+    val activeProgram: ProgramBlueprint? = null,
+    val savedPrograms: List<ProgramBlueprint> = emptyList(),
+    val wizardAnswers: SessionWizardAnswers = SessionWizardAnswers(),
+    val wizardStepIndex: Int = 0, // 0..9 = 10 questions, 10 = customizable blueprint summary
+    val draftBlueprint: ProgramBlueprint? = null,
+    val activeSession: ActiveSessionDraft? = null,
+    val activeExerciseIndex: Int = 0,
+    val selectedSetIndex: Int = 0,
+    val completedReport: SessionCompleteReport? = null,
+    val workouts: List<WorkoutLog> = emptyList(),
+    val customSplits: List<CustomWorkoutSplit> = emptyList(),
+    val weightUnit: String = "kg",
+    val bodyWeightKg: Double = 70.0,
+    val muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot> = emptyMap(),
+    val feedbackMessage: String? = null
+)
+
+/**
+ * Dedicated ViewModel for the redesigned Train module.
+ * Coordinates Room persistence (when repository is supplied), 10-question SessionBuilder wizard,
+ * ultra-minimal ActiveSession runner (3-6 working sets, Set 1 W warm-up exclusion, isolated
+ * in-session variation swaps, HIIT rounds), 3D Anatomy Heatmap telemetry, and completion sync
+ * into VeeryaViewModel (Fuel MET calories & 3-in-1 Unified Heatmap).
+ */
+class TrainViewModel(
+    private val roomRepository: TrainRoomRepository? = null
+) : ViewModel() {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val _uiState = MutableStateFlow(
+        TrainUiState(
+            muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(emptyList())
+        )
+    )
+    val uiState: StateFlow<TrainUiState> = _uiState.asStateFlow()
+
+    init {
+        observeRoomIfAvailable()
+    }
+
+    private fun observeRoomIfAvailable() {
+        val repo = roomRepository ?: return
+        viewModelScope.launch {
+            repo.programs.collect { entities ->
+                val blueprints = entities.mapNotNull { entity -> entity.toBlueprintOrNull(json) }
+                val active = entities.firstOrNull { it.isActive }?.toBlueprintOrNull(json)
+                    ?: blueprints.firstOrNull()
+                _uiState.update { state ->
+                    val activityKey = active?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
+                    state.copy(
+                        savedPrograms = blueprints,
+                        activeProgram = active ?: state.activeProgram,
+                        muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(
+                            workouts = state.workouts,
+                            activityLevelKey = activityKey
+                        )
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            repo.inProgressSession.collect { entity ->
+                if (entity != null && _uiState.value.activeSession == null && entity.draftJson.isNotBlank()) {
+                    val restored = runCatching {
+                        json.decodeFromString<ActiveSessionDraft>(entity.draftJson)
+                    }.getOrNull()
+                    if (restored != null) {
+                        _uiState.update { it.copy(activeSession = restored) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Called by VeeryaApp whenever global workspace state updates (workouts, customSplits, Settings weightUnit/bodyWeight). */
+    fun bindExternalContext(
+        workouts: List<WorkoutLog>,
+        customSplits: List<CustomWorkoutSplit>,
+        weightUnit: String,
+        bodyWeightKg: Double
+    ) {
+        _uiState.update { state ->
+            val activityKey = state.activeProgram?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
+            state.copy(
+                workouts = workouts,
+                customSplits = customSplits,
+                weightUnit = if (weightUnit.equals("lbs", ignoreCase = true)) "lbs" else "kg",
+                bodyWeightKg = bodyWeightKg.coerceIn(35.0, 200.0),
+                muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(
+                    workouts = workouts,
+                    activityLevelKey = activityKey
+                )
+            )
+        }
+    }
+
+    fun navigateTo(destination: TrainDestination) {
+        _uiState.update { it.copy(destination = destination) }
+    }
+
+    fun navigateBackToHome() {
+        _uiState.update { it.copy(destination = TrainDestination.HOME) }
+    }
+
+    fun clearFeedbackMessage() {
+        _uiState.update { it.copy(feedbackMessage = null) }
+    }
+
+    // ═══════════════════════ 10-QUESTION SESSION BUILDER WIZARD ═══════════════════════
+
+    fun openSessionBuilder() {
+        _uiState.update {
+            it.copy(
+                destination = TrainDestination.SESSION_BUILDER,
+                wizardStepIndex = 0,
+                draftBlueprint = null
+            )
+        }
+    }
+
+    fun updateWizardAnswers(transform: (SessionWizardAnswers) -> SessionWizardAnswers) {
+        _uiState.update { state ->
+            val nextAnswers = transform(state.wizardAnswers)
+            state.copy(wizardAnswers = nextAnswers)
+        }
+    }
+
+    fun advanceWizardStep() {
+        _uiState.update { state ->
+            if (state.wizardStepIndex < 9) {
+                state.copy(wizardStepIndex = state.wizardStepIndex + 1)
+            } else {
+                val blueprint = SessionProgramBuilder.buildBlueprint(state.wizardAnswers)
+                state.copy(
+                    wizardStepIndex = 10,
+                    draftBlueprint = blueprint
+                )
+            }
+        }
+    }
+
+    fun previousWizardStep() {
+        _uiState.update { state ->
+            if (state.wizardStepIndex > 0) {
+                state.copy(wizardStepIndex = state.wizardStepIndex - 1)
+            } else {
+                state.copy(destination = TrainDestination.HOME)
+            }
+        }
+    }
+
+    fun updateDraftBlueprintName(name: String) {
+        _uiState.update { state ->
+            val bp = state.draftBlueprint ?: return@update state
+            state.copy(draftBlueprint = bp.copy(name = name.take(40)))
+        }
+    }
+
+    fun updateDraftBlueprintExercise(
+        slotId: String,
+        displayName: String? = null,
+        setCount: Int? = null,
+        minReps: Int? = null,
+        maxReps: Int? = null,
+        restSeconds: Int? = null,
+        includeSetOneWarmUp: Boolean? = null
+    ) {
+        _uiState.update { state ->
+            val bp = state.draftBlueprint ?: return@update state
+            val updated = bp.exercises.map { spec ->
+                if (spec.slotId != slotId) {
+                    spec
+                } else {
+                    val safeMin = (minReps ?: spec.minReps).coerceIn(1, 50)
+                    val safeMax = (maxReps ?: spec.maxReps).coerceIn(safeMin, 60)
+                    spec.copy(
+                        displayName = displayName?.trim()?.ifBlank { spec.displayName } ?: spec.displayName,
+                        setCount = setCount?.let { ProgressionEngine.clampSetCount(it) } ?: spec.setCount,
+                        minReps = safeMin,
+                        maxReps = safeMax,
+                        restSeconds = (restSeconds ?: spec.restSeconds).coerceIn(15, 240),
+                        includeSetOneWarmUp = includeSetOneWarmUp ?: spec.includeSetOneWarmUp
+                    )
+                }
+            }
+            state.copy(draftBlueprint = bp.copy(exercises = updated))
+        }
+    }
+
+    fun activateDraftBlueprint(onSyncCustomSplit: ((CustomWorkoutSplit) -> Unit)? = null) {
+        val blueprint = _uiState.value.draftBlueprint
+            ?: SessionProgramBuilder.buildBlueprint(_uiState.value.wizardAnswers)
+        val sanitized = blueprint.copy(
+            name = blueprint.name.trim().ifBlank { "Veerya Training Program" },
+            exercises = blueprint.exercises.map { spec ->
+                spec.copy(setCount = ProgressionEngine.clampSetCount(spec.setCount))
+            }
+        )
+
+        _uiState.update { state ->
+            val updatedSaved = listOf(sanitized) + state.savedPrograms.filterNot { it.id == sanitized.id }
+            state.copy(
+                activeProgram = sanitized,
+                savedPrograms = updatedSaved,
+                draftBlueprint = null,
+                destination = TrainDestination.HOME,
+                muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(
+                    workouts = state.workouts,
+                    activityLevelKey = sanitized.activityLevelKey
+                ),
+                feedbackMessage = "Program activated: ${sanitized.name}"
+            )
+        }
+
+        // Persist to Room
+        roomRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.saveAndActivateProgram(sanitized.toEntity(json))
+            }
+        }
+
+        // Also mirror into CustomWorkoutSplit so Splits & Customizer stays unified
+        onSyncCustomSplit?.invoke(sanitized.toCustomWorkoutSplit())
+    }
+
+    fun activateQuickSplitPreset(split: WizardSplit, onSyncCustomSplit: ((CustomWorkoutSplit) -> Unit)? = null) {
+        val answers = _uiState.value.wizardAnswers.copy(splitKey = split.key)
+        val blueprint = SessionProgramBuilder.buildBlueprint(answers)
+        _uiState.update { it.copy(wizardAnswers = answers, draftBlueprint = blueprint) }
+        activateDraftBlueprint(onSyncCustomSplit)
+    }
+
+    // ═══════════════════════ ACTIVE SESSION RUNNER ═══════════════════════
+
+    fun startTodaySession() {
+        val state = _uiState.value
+        if (state.activeSession != null) {
+            _uiState.update { it.copy(destination = TrainDestination.ACTIVE_SESSION) }
+            return
+        }
+
+        val program = state.activeProgram
+        val draft = if (program != null && program.exercises.isNotEmpty()) {
+            buildSessionDraftFromBlueprint(program, state.workouts, state.weightUnit)
+        } else {
+            val auto = ProgressionEngine.generateRecoveryAwareAutoSplit(
+                workouts = state.workouts,
+                fatigueMap = ProgressionEngine.compute72HourMuscleFatigue(
+                    workouts = state.workouts,
+                    activityLevelKey = state.wizardAnswers.activityLevelKey
+                )
+            )
+            buildSessionDraftFromExercises(
+                title = auto.title,
+                splitType = auto.splitType,
+                exercises = auto.exercises,
+                history = state.workouts,
+                weightUnit = state.weightUnit,
+                goalKey = state.wizardAnswers.goalKey,
+                activityLevelKey = state.wizardAnswers.activityLevelKey
+            )
+        }
+
+        _uiState.update {
+            it.copy(
+                activeSession = draft,
+                activeExerciseIndex = 0,
+                selectedSetIndex = 0,
+                destination = TrainDestination.ACTIVE_SESSION
+            )
+        }
+        persistActiveSessionToRoom(draft)
+    }
+
+    fun startSessionForMuscle(muscle: AnatomicalMuscle) {
+        val state = _uiState.value
+        val candidates = TrainCatalog36.forAnatomicalMuscle(muscle).take(5)
+        if (candidates.isEmpty()) return
+        val draft = buildSessionDraftFromExercises(
+            title = "${muscle.label} Focus Session",
+            splitType = muscle.label,
+            exercises = candidates,
+            history = state.workouts,
+            weightUnit = state.weightUnit,
+            goalKey = state.activeProgram?.goalKey ?: state.wizardAnswers.goalKey,
+            activityLevelKey = state.activeProgram?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = draft,
+                activeExerciseIndex = 0,
+                selectedSetIndex = 0,
+                destination = TrainDestination.ACTIVE_SESSION
+            )
+        }
+        persistActiveSessionToRoom(draft)
+    }
+
+    fun startSessionFromCustomSplit(split: CustomWorkoutSplit) {
+        val state = _uiState.value
+        val unit = state.weightUnit
+        val now = System.currentTimeMillis()
+        val exerciseDrafts = split.exercises.mapIndexed { idx, ex ->
+            val catalog = TrainCatalog36.byId(ex.exerciseId) ?: TrainCatalog36.findByName(ex.name)
+            val displayName = ex.name
+            val target = if (catalog != null) {
+                ProgressionEngine.computeDoubleProgressionTarget(catalog, displayName, state.workouts, unit)
+            } else null
+            val safeSets = ProgressionEngine.clampSetCount(ex.sets)
+            val setWeightKg = target?.suggestedWeightKg ?: catalog?.defaultWeightKg ?: 20.0
+            val setReps = target?.suggestedReps ?: ex.minReps
+            ActiveSessionExerciseDraft(
+                slotId = "slot_${now}_$idx",
+                baseExerciseId = catalog?.id ?: ex.exerciseId,
+                displayName = displayName,
+                primaryMuscleKey = catalog?.primaryMuscle?.name ?: ex.primaryMuscleKey,
+                secondaryMuscleKeys = catalog?.secondaryMuscles?.map { it.name }.orEmpty(),
+                isCompound = catalog?.isCompound ?: true,
+                metValue = catalog?.metValue ?: 5.5,
+                minReps = ex.minReps,
+                maxReps = ex.maxReps,
+                restSeconds = ex.restSeconds,
+                sets = (1..safeSets).map { setNum ->
+                    ActiveSetLogDraft(
+                        setNumber = setNum,
+                        weightKg = setWeightKg,
+                        reps = setReps,
+                        completed = false,
+                        isWarmUp = false
+                    )
+                }
+            )
+        }
+        if (exerciseDrafts.isEmpty()) return
+        val draft = ActiveSessionDraft(
+            sessionId = "sess_$now",
+            title = split.name,
+            splitType = split.focusLabel,
+            startedAtEpochMs = now,
+            restDurationSec = exerciseDrafts.first().restSeconds,
+            exercises = exerciseDrafts,
+            goalKey = state.activeProgram?.goalKey ?: state.wizardAnswers.goalKey,
+            activityLevelKey = state.activeProgram?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = draft,
+                activeExerciseIndex = 0,
+                selectedSetIndex = 0,
+                destination = TrainDestination.ACTIVE_SESSION
+            )
+        }
+        persistActiveSessionToRoom(draft)
+    }
+
+    fun startSingleExerciseQuickSession(exercise: CuratedExercise) {
+        val state = _uiState.value
+        val draft = buildSessionDraftFromExercises(
+            title = "${exercise.name} Session",
+            splitType = exercise.filterGroup.label,
+            exercises = listOf(exercise),
+            history = state.workouts,
+            weightUnit = state.weightUnit,
+            goalKey = state.activeProgram?.goalKey ?: state.wizardAnswers.goalKey,
+            activityLevelKey = state.activeProgram?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = draft,
+                activeExerciseIndex = 0,
+                selectedSetIndex = 0,
+                destination = TrainDestination.ACTIVE_SESSION
+            )
+        }
+        persistActiveSessionToRoom(draft)
+    }
+
+    fun resumeActiveSession() {
+        if (_uiState.value.activeSession != null) {
+            _uiState.update { it.copy(destination = TrainDestination.ACTIVE_SESSION) }
+        }
+    }
+
+    fun minimizeActiveSession() {
+        _uiState.update { it.copy(destination = TrainDestination.HOME) }
+    }
+
+    fun discardActiveSession() {
+        val id = _uiState.value.activeSession?.sessionId
+        _uiState.update {
+            it.copy(
+                activeSession = null,
+                activeExerciseIndex = 0,
+                selectedSetIndex = 0,
+                destination = TrainDestination.HOME,
+                feedbackMessage = "Session discarded"
+            )
+        }
+        if (id != null) {
+            roomRepository?.let { repo ->
+                viewModelScope.launch { repo.discardSession(id) }
+            }
+        }
+    }
+
+    fun selectExerciseIndex(index: Int) {
+        val draft = _uiState.value.activeSession ?: return
+        val clamped = index.coerceIn(0, (draft.exercises.lastIndex).coerceAtLeast(0))
+        val targetExercise = draft.exercises.getOrNull(clamped)
+        val firstIncomplete = targetExercise?.sets?.indexOfFirst { !it.completed }?.takeIf { it >= 0 } ?: 0
+        _uiState.update {
+            it.copy(
+                activeExerciseIndex = clamped,
+                selectedSetIndex = firstIncomplete
+            )
+        }
+    }
+
+    fun selectSetIndex(setIndex: Int) {
+        val draft = _uiState.value.activeSession ?: return
+        val ex = draft.exercises.getOrNull(_uiState.value.activeExerciseIndex) ?: return
+        val clamped = setIndex.coerceIn(0, (ex.sets.lastIndex).coerceAtLeast(0))
+        _uiState.update { it.copy(selectedSetIndex = clamped) }
+    }
+
+    fun updateSetValues(slotId: String, setNumber: Int, weightKg: Double, reps: Int) {
+        val safeWeight = weightKg.coerceIn(0.0, 1000.0)
+        val safeReps = reps.coerceIn(1, 200)
+        mutateActiveSession { draft ->
+            draft.copy(
+                exercises = draft.exercises.map { ex ->
+                    if (ex.slotId != slotId) ex
+                    else ex.copy(
+                        sets = ex.sets.map { s ->
+                            if (s.setNumber == setNumber) s.copy(weightKg = safeWeight, reps = safeReps)
+                            else s
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    /**
+     * Toggles the optional Warm-Up (`W`) tag on Set 1 ONLY.
+     * Warm-up sets are strictly excluded from 1RM PR badges and double progression calculations.
+     */
+    fun toggleSetOneWarmUp(slotId: String) {
+        mutateActiveSession { draft ->
+            draft.copy(
+                exercises = draft.exercises.map { ex ->
+                    if (ex.slotId != slotId) ex
+                    else ex.copy(
+                        sets = ex.sets.map { s ->
+                            if (s.setNumber == 1) {
+                                val nextWarmUp = !s.isWarmUp
+                                s.copy(
+                                    isWarmUp = nextWarmUp,
+                                    isPr = if (nextWarmUp) false else s.isPr
+                                )
+                            } else s
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    fun completeSet(slotId: String, setNumber: Int): Boolean {
+        val state = _uiState.value
+        val draft = state.activeSession ?: return false
+        val exercise = draft.exercises.firstOrNull { it.slotId == slotId } ?: return false
+        val targetSet = exercise.sets.firstOrNull { it.setNumber == setNumber } ?: return false
+
+        val priorSessionBest1Rm = exercise.sets
+            .filter { it.completed && !it.isWarmUp && it.setNumber != setNumber }
+            .maxOfOrNull { ProgressionEngine.estimatedOneRepMaxKg(it.weightKg, it.reps) }
+            ?: 0.0
+
+        val isPr = ProgressionEngine.isNewPersonalRecord(
+            exerciseName = exercise.displayName,
+            weightKg = targetSet.weightKg,
+            reps = targetSet.reps,
+            history = state.workouts,
+            sessionPriorBest1RmKg = priorSessionBest1Rm,
+            isWarmUp = targetSet.isWarmUp
+        )
+        val est1Rm = if (targetSet.isWarmUp) 0.0
+        else ProgressionEngine.estimatedOneRepMaxKg(targetSet.weightKg, targetSet.reps)
+
+        val now = System.currentTimeMillis()
+        val restSec = if (draft.isHiitMode) draft.hiitRestSeconds else exercise.restSeconds.coerceIn(20, 240)
+
+        mutateActiveSession { current ->
+            current.copy(
+                restDurationSec = restSec,
+                restEndEpochMs = now + restSec * 1000L,
+                exercises = current.exercises.map { ex ->
+                    if (ex.slotId != slotId) ex
+                    else ex.copy(
+                        sets = ex.sets.map { s ->
+                            if (s.setNumber == setNumber) {
+                                s.copy(
+                                    completed = true,
+                                    isPr = isPr,
+                                    estimated1RmKg = est1Rm
+                                )
+                            } else s
+                        }
+                    )
+                }
+            )
+        }
+
+        // Auto-select next incomplete set in the active exercise
+        val updatedEx = _uiState.value.activeSession?.exercises?.firstOrNull { it.slotId == slotId }
+        val nextSetIdx = updatedEx?.sets?.indexOfFirst { !it.completed }
+        if (nextSetIdx != null && nextSetIdx >= 0) {
+            _uiState.update { it.copy(selectedSetIndex = nextSetIdx) }
+        }
+        return isPr
+    }
+
+    fun uncompleteSet(slotId: String, setNumber: Int) {
+        mutateActiveSession { draft ->
+            draft.copy(
+                exercises = draft.exercises.map { ex ->
+                    if (ex.slotId != slotId) ex
+                    else ex.copy(
+                        sets = ex.sets.map { s ->
+                            if (s.setNumber == setNumber) {
+                                s.copy(completed = false, isPr = false, estimated1RmKg = 0.0)
+                            } else s
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    /** Adds a working set up to the strict MAX_WORKING_SETS (6) cap. */
+    fun addSet(slotId: String): Boolean {
+        val draft = _uiState.value.activeSession ?: return false
+        val exercise = draft.exercises.firstOrNull { it.slotId == slotId } ?: return false
+        if (exercise.sets.size >= ProgressionEngine.MAX_WORKING_SETS) {
+            _uiState.update { it.copy(feedbackMessage = "Max ${ProgressionEngine.MAX_WORKING_SETS} sets per exercise") }
+            return false
+        }
+        val last = exercise.sets.lastOrNull()
+        val nextNum = (last?.setNumber ?: 0) + 1
+        val newSet = ActiveSetLogDraft(
+            setNumber = nextNum,
+            weightKg = last?.weightKg ?: 20.0,
+            reps = last?.reps ?: exercise.minReps,
+            completed = false,
+            isWarmUp = false
+        )
+        mutateActiveSession { current ->
+            current.copy(
+                exercises = current.exercises.map { ex ->
+                    if (ex.slotId != slotId) ex
+                    else ex.copy(sets = ex.sets + newSet)
+                }
+            )
+        }
+        _uiState.update { it.copy(selectedSetIndex = nextNum - 1) }
+        return true
+    }
+
+    /**
+     * Removes the last set ONLY if the exercise has > 3 sets.
+     * Strictly enforces minimum 3 working sets with "Min 3 working sets for stimulus".
+     */
+    fun removeLastSet(slotId: String): Boolean {
+        val draft = _uiState.value.activeSession ?: return false
+        val exercise = draft.exercises.firstOrNull { it.slotId == slotId } ?: return false
+        if (exercise.sets.size <= ProgressionEngine.MIN_WORKING_SETS) {
+            _uiState.update { it.copy(feedbackMessage = ProgressionEngine.MIN_SETS_LOCK_MESSAGE) }
+            return false
+        }
+        mutateActiveSession { current ->
+            current.copy(
+                exercises = current.exercises.map { ex ->
+                    if (ex.slotId != slotId) ex
+                    else ex.copy(sets = ex.sets.dropLast(1))
+                }
+            )
+        }
+        val nextLast = (exercise.sets.size - 2).coerceAtLeast(0)
+        _uiState.update { it.copy(selectedSetIndex = it.selectedSetIndex.coerceAtMost(nextLast)) }
+        return true
+    }
+
+    /**
+     * Swaps an exercise's variation for TODAY'S SESSION ONLY.
+     * Strictly isolated: never mutates `activeProgram`, `savedPrograms`, or `customSplits`.
+     */
+    fun swapActiveExerciseVariation(slotId: String, newVariationName: String) {
+        val cleanName = newVariationName.trim()
+        if (cleanName.isBlank()) return
+        val matchedCatalog = TrainCatalog36.findByName(cleanName)
+        mutateActiveSession { draft ->
+            draft.copy(
+                exercises = draft.exercises.map { ex ->
+                    if (ex.slotId != slotId) ex
+                    else ex.copy(
+                        displayName = cleanName,
+                        baseExerciseId = matchedCatalog?.id ?: ex.baseExerciseId
+                    )
+                }
+            )
+        }
+        _uiState.update { it.copy(feedbackMessage = "Swapped for today only: $cleanName") }
+    }
+
+    /**
+     * Checks whether the current exercise satisfies the 3-set minimum before advancing on swipe-left.
+     */
+    fun completedWorkingSetsCount(exercise: ActiveSessionExerciseDraft): Int {
+        return exercise.sets.count { it.completed && !it.isWarmUp }
+    }
+
+    fun advanceToNextExercise(forceUnderMinimum: Boolean = false): Boolean {
+        val state = _uiState.value
+        val draft = state.activeSession ?: return false
+        val currentEx = draft.exercises.getOrNull(state.activeExerciseIndex) ?: return false
+        val workingDone = completedWorkingSetsCount(currentEx)
+        if (!forceUnderMinimum && workingDone < ProgressionEngine.MIN_WORKING_SETS) {
+            _uiState.update {
+                it.copy(feedbackMessage = "Complete at least 3 working sets before moving on ($workingDone/3 done)")
+            }
+            return false
+        }
+        val nextIndex = state.activeExerciseIndex + 1
+        return if (nextIndex <= draft.exercises.lastIndex) {
+            selectExerciseIndex(nextIndex)
+            true
+        } else {
+            false
+        }
+    }
+
+    fun adjustRestSeconds(deltaSec: Int) {
+        val now = System.currentTimeMillis()
+        mutateActiveSession { draft ->
+            val currentRemaining = draft.remainingRestSeconds(now)
+            val nextRemaining = (currentRemaining + deltaSec).coerceIn(0, 300)
+            if (nextRemaining == 0) {
+                draft.copy(restEndEpochMs = 0L)
+            } else {
+                draft.copy(
+                    restDurationSec = maxOf(draft.restDurationSec, nextRemaining),
+                    restEndEpochMs = now + nextRemaining * 1000L
+                )
+            }
+        }
+    }
+
+    fun skipRest() {
+        mutateActiveSession { it.copy(restEndEpochMs = 0L) }
+    }
+
+    /**
+     * Completes the active session, computes volume, working sets, NEW PRs (excluding warm-up W),
+     * activity-calibrated MET calories, persists COMPLETED record to Room, and returns a sync payload
+     * for VeeryaViewModel (Fuel calories + WorkoutLog history + 3-in-1 Unified Heatmap).
+     */
+    fun finishActiveSession(onSyncToApp: ((SessionSyncPayload) -> Unit)? = null): SessionSyncPayload? {
+        val state = _uiState.value
+        val draft = state.activeSession ?: return null
+        val now = System.currentTimeMillis()
+        val elapsedSeconds = ((now - draft.startedAtEpochMs) / 1000L).toInt().coerceAtLeast(60)
+        val durationMinutes = (elapsedSeconds / 60.0).roundToInt().coerceAtLeast(1)
+        val todayKey = DateUtils.localDateKey()
+
+        var totalWorkingSets = 0
+        var totalWarmUpSets = 0
+        var totalVolumeKg = 0.0
+        var prCount = 0
+        val prNames = mutableListOf<String>()
+        val workedMuscles = linkedSetOf<AnatomicalMuscle>()
+        val newLogs = mutableListOf<WorkoutLog>()
+        val weightedMets = mutableListOf<Double>()
+
+        draft.exercises.forEachIndexed { idx, ex ->
+            val completedSets = ex.sets.filter { it.completed }
+            if (completedSets.isEmpty()) return@forEachIndexed
+
+            val warmups = completedSets.filter { it.isWarmUp }
+            val working = completedSets.filter { !it.isWarmUp }
+            totalWarmUpSets += warmups.size
+            totalWorkingSets += working.size
+
+            val effectiveSets = working.ifEmpty { completedSets }
+            effectiveSets.forEach { set ->
+                totalVolumeKg += (set.weightKg.coerceAtLeast(0.0) * set.reps.coerceAtLeast(1))
+            }
+
+            val exercisePrs = working.count { it.isPr }
+            if (exercisePrs > 0) {
+                prCount += exercisePrs
+                prNames.add(ex.displayName)
+            }
+
+            weightedMets.add(ex.metValue)
+            runCatching { AnatomicalMuscle.valueOf(ex.primaryMuscleKey) }.getOrNull()?.let { workedMuscles.add(it) }
+            ex.secondaryMuscleKeys.forEach { key ->
+                runCatching { AnatomicalMuscle.valueOf(key) }.getOrNull()?.let { workedMuscles.add(it) }
+            }
+
+            val topSet = effectiveSets.maxByOrNull {
+                ProgressionEngine.estimatedOneRepMaxKg(it.weightKg, it.reps)
+            } ?: effectiveSets.first()
+
+            newLogs.add(
+                WorkoutLog(
+                    id = "w_${now}_$idx",
+                    date = todayKey,
+                    exercise = ex.displayName,
+                    sets = effectiveSets.size.coerceAtLeast(1),
+                    reps = topSet.reps.coerceAtLeast(1),
+                    weight = topSet.weightKg.coerceAtLeast(0.0),
+                    durationMinutes = (durationMinutes / draft.exercises.size.coerceAtLeast(1)).coerceAtLeast(5)
+                )
+            )
+        }
+
+        val avgMet = if (weightedMets.isEmpty()) 5.5 else weightedMets.average()
+        val calories = MetCalorieCalculator.calculateSessionCalories(
+            averageMet = avgMet,
+            bodyWeightKg = state.bodyWeightKg,
+            durationMinutes = durationMinutes,
+            activityLevelKey = draft.activityLevelKey
+        )
+
+        val report = SessionCompleteReport(
+            sessionId = draft.sessionId,
+            title = draft.title,
+            splitType = draft.splitType,
+            durationMinutes = durationMinutes,
+            totalWorkingSets = totalWorkingSets,
+            totalWarmUpSets = totalWarmUpSets,
+            totalVolumeKg = totalVolumeKg,
+            prCount = prCount,
+            prExerciseNames = prNames.distinct(),
+            estimatedCaloriesBurned = calories,
+            workedMuscles = workedMuscles.toList(),
+            syncedToFuel = true,
+            syncedToUnifiedHeatmap = true
+        )
+
+        val payload = SessionSyncPayload(newWorkoutLogs = newLogs, report = report)
+
+        val updatedWorkouts = newLogs + state.workouts
+        _uiState.update {
+            it.copy(
+                activeSession = null,
+                activeExerciseIndex = 0,
+                selectedSetIndex = 0,
+                workouts = updatedWorkouts,
+                completedReport = report,
+                destination = TrainDestination.SESSION_COMPLETE,
+                muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(
+                    workouts = updatedWorkouts,
+                    activityLevelKey = draft.activityLevelKey
+                )
+            )
+        }
+
+        // Persist completed session + sets to Room
+        roomRepository?.let { repo ->
+            viewModelScope.launch {
+                val entity = TrainSessionEntity(
+                    sessionId = draft.sessionId,
+                    programId = draft.programId,
+                    title = draft.title,
+                    splitType = draft.splitType,
+                    goalKey = draft.goalKey,
+                    activityLevelKey = draft.activityLevelKey,
+                    isHiitMode = draft.isHiitMode,
+                    startedAtEpochMs = draft.startedAtEpochMs,
+                    completedAtEpochMs = now,
+                    durationSeconds = elapsedSeconds,
+                    status = TrainSessionEntity.STATUS_COMPLETED,
+                    totalVolumeKg = totalVolumeKg,
+                    totalWorkingSets = totalWorkingSets,
+                    prCount = prCount,
+                    estimatedCalories = calories,
+                    draftJson = ""
+                )
+                val setEntities = draft.toSetEntities(now)
+                repo.upsertSession(entity, setEntities)
+            }
+        }
+
+        onSyncToApp?.invoke(payload)
+        return payload
+    }
+
+    fun dismissSessionComplete() {
+        _uiState.update {
+            it.copy(
+                completedReport = null,
+                destination = TrainDestination.HOME
+            )
+        }
+    }
+
+    // ═══════════════════════ INTERNAL HELPERS ═══════════════════════
+
+    private fun mutateActiveSession(transform: (ActiveSessionDraft) -> ActiveSessionDraft) {
+        var updatedDraft: ActiveSessionDraft? = null
+        _uiState.update { state ->
+            val current = state.activeSession ?: return@update state
+            val next = transform(current)
+            updatedDraft = next
+            state.copy(activeSession = next)
+        }
+        updatedDraft?.let { persistActiveSessionToRoom(it) }
+    }
+
+    private fun persistActiveSessionToRoom(draft: ActiveSessionDraft) {
+        val repo = roomRepository ?: return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val entity = TrainSessionEntity(
+                sessionId = draft.sessionId,
+                programId = draft.programId,
+                title = draft.title,
+                splitType = draft.splitType,
+                goalKey = draft.goalKey,
+                activityLevelKey = draft.activityLevelKey,
+                isHiitMode = draft.isHiitMode,
+                startedAtEpochMs = draft.startedAtEpochMs,
+                completedAtEpochMs = 0L,
+                durationSeconds = ((now - draft.startedAtEpochMs) / 1000L).toInt().coerceAtLeast(0),
+                status = TrainSessionEntity.STATUS_IN_PROGRESS,
+                totalVolumeKg = draft.exercises.sumOf { ex ->
+                    ex.sets.filter { it.completed && !it.isWarmUp }.sumOf { it.weightKg * it.reps }
+                },
+                totalWorkingSets = draft.totalWorkingCompletedSets,
+                prCount = draft.totalPrCount,
+                estimatedCalories = 0,
+                draftJson = json.encodeToString(draft)
+            )
+            repo.upsertSession(entity, draft.toSetEntities(now))
+        }
+    }
+
+    private fun buildSessionDraftFromBlueprint(
+        blueprint: ProgramBlueprint,
+        history: List<WorkoutLog>,
+        weightUnit: String
+    ): ActiveSessionDraft {
+        val now = System.currentTimeMillis()
+        val exercises = blueprint.exercises.mapIndexed { idx, spec ->
+            val catalog = TrainCatalog36.byId(spec.baseExerciseId) ?: TrainCatalog36.findByName(spec.displayName)
+            val target = if (catalog != null) {
+                ProgressionEngine.computeDoubleProgressionTarget(catalog, spec.displayName, history, weightUnit)
+            } else null
+            val safeSets = ProgressionEngine.clampSetCount(spec.setCount)
+            val baseWeight = target?.suggestedWeightKg ?: catalog?.defaultWeightKg ?: 20.0
+            val baseReps = target?.suggestedReps ?: spec.minReps
+            ActiveSessionExerciseDraft(
+                slotId = "slot_${now}_$idx",
+                baseExerciseId = spec.baseExerciseId,
+                displayName = spec.displayName,
+                primaryMuscleKey = spec.primaryMuscleKey,
+                secondaryMuscleKeys = spec.secondaryMuscleKeys,
+                isCompound = spec.isCompound,
+                metValue = spec.metValue,
+                minReps = spec.minReps,
+                maxReps = spec.maxReps,
+                restSeconds = spec.restSeconds,
+                sets = (1..safeSets).map { setNum ->
+                    val isWarmUp = spec.includeSetOneWarmUp && setNum == 1
+                    ActiveSetLogDraft(
+                        setNumber = setNum,
+                        weightKg = if (isWarmUp && baseWeight > 0.0) (baseWeight * 0.6).coerceAtLeast(2.5) else baseWeight,
+                        reps = baseReps,
+                        completed = false,
+                        isWarmUp = isWarmUp
+                    )
+                }
+            )
+        }
+        return ActiveSessionDraft(
+            sessionId = "sess_$now",
+            title = blueprint.name,
+            splitType = WizardSplit.fromKey(blueprint.splitKey).label,
+            startedAtEpochMs = now,
+            restDurationSec = exercises.firstOrNull()?.restSeconds ?: 90,
+            exercises = exercises,
+            goalKey = blueprint.goalKey,
+            activityLevelKey = blueprint.activityLevelKey,
+            isHiitMode = blueprint.isHiitMode,
+            hiitWorkSeconds = blueprint.hiitWorkSeconds,
+            hiitRestSeconds = blueprint.hiitRestSeconds,
+            programId = blueprint.id
+        )
+    }
+
+    private fun buildSessionDraftFromExercises(
+        title: String,
+        splitType: String,
+        exercises: List<CuratedExercise>,
+        history: List<WorkoutLog>,
+        weightUnit: String,
+        goalKey: String,
+        activityLevelKey: String
+    ): ActiveSessionDraft {
+        val now = System.currentTimeMillis()
+        val items = exercises.mapIndexed { idx, ex ->
+            val target = ProgressionEngine.computeDoubleProgressionTarget(ex, ex.name, history, weightUnit)
+            val safeSets = ProgressionEngine.clampSetCount(ex.defaultSets)
+            ActiveSessionExerciseDraft(
+                slotId = "slot_${now}_$idx",
+                baseExerciseId = ex.id,
+                displayName = ex.name,
+                primaryMuscleKey = ex.primaryMuscle.name,
+                secondaryMuscleKeys = ex.secondaryMuscles.map { it.name },
+                isCompound = ex.isCompound,
+                metValue = ex.metValue,
+                minReps = ex.minReps,
+                maxReps = ex.maxReps,
+                restSeconds = ex.restSeconds,
+                sets = (1..safeSets).map { setNum ->
+                    ActiveSetLogDraft(
+                        setNumber = setNum,
+                        weightKg = target.suggestedWeightKg,
+                        reps = target.suggestedReps,
+                        completed = false,
+                        isWarmUp = false
+                    )
+                }
+            )
+        }
+        return ActiveSessionDraft(
+            sessionId = "sess_$now",
+            title = title,
+            splitType = splitType,
+            startedAtEpochMs = now,
+            restDurationSec = items.firstOrNull()?.restSeconds ?: 90,
+            exercises = items,
+            goalKey = goalKey,
+            activityLevelKey = activityLevelKey
+        )
+    }
+}
+
+private fun ActiveSessionDraft.toSetEntities(timestampMs: Long): List<TrainSetEntity> {
+    return exercises.flatMap { ex ->
+        ex.sets.map { s ->
+            TrainSetEntity(
+                sessionId = sessionId,
+                exerciseSlotId = ex.slotId,
+                baseExerciseId = ex.baseExerciseId,
+                displayName = ex.displayName,
+                primaryMuscleKey = ex.primaryMuscleKey,
+                setNumber = s.setNumber,
+                weightKg = s.weightKg,
+                reps = s.reps,
+                isWarmUp = s.isWarmUp,
+                completed = s.completed,
+                isPr = s.isPr,
+                estimated1RmKg = s.estimated1RmKg,
+                completedAtEpochMs = if (s.completed) timestampMs else 0L
+            )
+        }
+    }
+}
+
+private fun ProgramBlueprint.toEntity(json: Json): TrainProgramEntity {
+    return TrainProgramEntity(
+        id = id,
+        name = name,
+        goalKey = goalKey,
+        splitKey = splitKey,
+        activityLevelKey = activityLevelKey,
+        daysPerWeek = daysPerWeek,
+        equipmentKey = equipmentKey,
+        sessionMinutes = sessionMinutes,
+        trainingAgeKey = trainingAgeKey,
+        priorityFocusKey = priorityFocusKey,
+        jointGuardrailsKey = jointGuardrailKey,
+        warmupRestStyleKey = warmUpRestStyleKey,
+        isActive = true,
+        isHiitMode = isHiitMode,
+        hiitWorkSeconds = hiitWorkSeconds,
+        hiitRestSeconds = hiitRestSeconds,
+        exercisesJson = json.encodeToString(exercises)
+    )
+}
+
+private fun TrainProgramEntity.toBlueprintOrNull(json: Json): ProgramBlueprint? {
+    val specs = runCatching {
+        json.decodeFromString<List<BlueprintExerciseSpec>>(exercisesJson)
+    }.getOrNull() ?: return null
+    val activity = com.example.domain.WizardActivityLevel.fromKey(activityLevelKey)
+    return ProgramBlueprint(
+        id = id,
+        name = name,
+        goalKey = goalKey,
+        splitKey = splitKey,
+        activityLevelKey = activityLevelKey,
+        daysPerWeek = daysPerWeek,
+        equipmentKey = equipmentKey,
+        sessionMinutes = sessionMinutes,
+        trainingAgeKey = trainingAgeKey,
+        priorityFocusKey = priorityFocusKey,
+        jointGuardrailKey = jointGuardrailsKey,
+        warmUpRestStyleKey = warmupRestStyleKey,
+        isHiitMode = isHiitMode,
+        hiitWorkSeconds = hiitWorkSeconds,
+        hiitRestSeconds = hiitRestSeconds,
+        recoveryDecayFactor = activity.recoveryDecayFactor,
+        metMultiplier = activity.metMultiplier,
+        exercises = specs
+    )
+}
+
+private fun ProgramBlueprint.toCustomWorkoutSplit(): CustomWorkoutSplit {
+    return CustomWorkoutSplit(
+        id = id,
+        name = name,
+        focusLabel = WizardSplit.fromKey(splitKey).label,
+        exercises = exercises.map { spec ->
+            CustomSplitExercise(
+                exerciseId = spec.baseExerciseId,
+                name = spec.displayName,
+                primaryMuscleKey = spec.primaryMuscleKey,
+                sets = ProgressionEngine.clampSetCount(spec.setCount),
+                minReps = spec.minReps,
+                maxReps = spec.maxReps,
+                restSeconds = spec.restSeconds
+            )
+        }
+    )
+}
