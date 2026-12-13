@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -856,7 +857,8 @@ fun BodyWeightEditorSheet(
 fun PostWorkoutSummaryModal(
     summary: WorkoutSessionSummaryData,
     weightUnit: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onShareStory: (() -> Unit)? = null
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -896,7 +898,7 @@ fun PostWorkoutSummaryModal(
         }
     }
 
-    val brightCrimson = readableAccentText(CrimsonAccent, isDark = true)
+    val brightCrimson = readableAccentText(vc.accent, isDark = true)
     val crispBorder = Color.White.copy(alpha = 0.24f)
     val subtleDivider = Color.White.copy(alpha = 0.16f)
     val silverLabel = Color.White.copy(alpha = 0.78f)
@@ -906,7 +908,7 @@ fun PostWorkoutSummaryModal(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         FrostedGlassPopupSurface(
-            accentColor = CrimsonAccent,
+            accentColor = vc.accent,
             cornerRadius = 28.dp,
             contentPadding = PaddingValues(22.dp),
             modifier = Modifier
@@ -927,7 +929,7 @@ fun PostWorkoutSummaryModal(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(CrimsonAccent.copy(alpha = 0.22f))
+                        .background(vc.accent.copy(alpha = 0.22f))
                         .border(BorderStroke(1.dp, brightCrimson.copy(alpha = 0.72f)), RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
@@ -1100,17 +1102,44 @@ fun PostWorkoutSummaryModal(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                PrimaryAccentButton(
-                    text = "Done & Sync to Fuel",
-                    icon = Icons.Filled.Check,
-                    onClick = {
-                        haptics.success()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("post_workout_summary_done_button")
-                )
+                if (onShareStory != null) {
+                    PrimaryAccentButton(
+                        text = "Share to Instagram Story",
+                        icon = Icons.Filled.Share,
+                        onClick = {
+                            haptics.select()
+                            onDismiss()
+                            onShareStory()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("post_workout_share_story_button")
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    IosSecondaryButton(
+                        text = "Done & Sync to Fuel",
+                        icon = Icons.Filled.Check,
+                        onClick = {
+                            haptics.success()
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("post_workout_summary_done_button")
+                    )
+                } else {
+                    PrimaryAccentButton(
+                        text = "Done & Sync to Fuel",
+                        icon = Icons.Filled.Check,
+                        onClick = {
+                            haptics.success()
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("post_workout_summary_done_button")
+                    )
+                }
             }
         }
     }

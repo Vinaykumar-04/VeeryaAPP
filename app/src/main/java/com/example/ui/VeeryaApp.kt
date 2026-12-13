@@ -6,11 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,47 +18,26 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,19 +47,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -91,15 +60,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.DateUtils
 import com.example.data.ModuleName
 import com.example.data.TrainingIntelligence
+import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.AacharyaComingSoonSheet
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.ExploreHubSheet
 import com.example.ui.components.ForceUpdateBlockingDialog
-import com.example.ui.components.GlossyGlassOpticalOverlay
-import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.PostWorkoutSummaryModal
 import com.example.ui.components.SmartLimitRewardSheet
 import com.example.ui.components.TargetCelebrationOverlay
+import com.example.ui.components.VeeryaDockTab
+import com.example.ui.components.VeeryaSlidingMenuBar
 import com.example.ui.components.rememberActiveDateKey
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.screens.CharyaScreen
@@ -116,23 +86,18 @@ import com.example.ui.screens.TutorialScreen
 import com.example.ui.screens.VeeryaProPaywallScreen
 import com.example.ui.screens.WellnessScreen
 import com.example.ui.screens.findActivity
-import com.example.ui.theme.CrimsonAccent
+import com.example.domain.UnifiedHeatmapAggregator
+import com.example.ui.share.VeeryaStoryData
+import com.example.ui.share.VeeryaStoryShareScreen
+import com.example.ui.share.buildVeeryaStoryData
 import com.example.ui.theme.VeeryaTheme
 import com.example.ui.theme.readableAccentText
+import com.example.ui.train.ActiveSessionScreen
+import com.example.ui.train.SessionSummaryModal
+import com.example.ui.train.TrainHomeScreen
 import com.example.viewmodel.VeeryaViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-
-private enum class LumaDockTab(
-    val label: String,
-    val icon: ImageVector,
-    val module: ModuleName
-) {
-    Home("Home", Icons.Filled.Home, ModuleName.Home),
-    Charya("Charya", Icons.Filled.LocalFireDepartment, ModuleName.Charya),
-    Train("Train", Icons.Filled.FitnessCenter, ModuleName.Train),
-    Fuel("Fuel", Icons.Filled.Restaurant, ModuleName.Nutrition),
-    Wellness("Wellness", Icons.Filled.Favorite, ModuleName.Wellness)
-}
 
 private val secondaryModules = setOf(
     ModuleName.Steps,
@@ -173,6 +138,46 @@ fun VeeryaApp(
     var showAacharyaSheet by remember { mutableStateOf(false) }
     var lastOriginLabel by remember { mutableStateOf("Profile") }
     var hideBottomDock by remember { mutableStateOf(false) }
+    var activeSessionMinimized by remember { mutableStateOf(false) }
+    var activeStoryShareData by remember { mutableStateOf<VeeryaStoryData?>(null) }
+
+    // Auto-restore full-screen ActiveSessionScreen whenever a new session starts or reloads from disk
+    LaunchedEffect(uiState.activeSessionDraft?.sessionId) {
+        if (uiState.activeSessionDraft != null) {
+            activeSessionMinimized = false
+        }
+    }
+
+    val unifiedDisciplineDays = remember(
+        uiState.workouts,
+        uiState.foodLogs,
+        uiState.nutritionGoal,
+        uiState.habits,
+        uiState.trainingProfile,
+        activeDateKey
+    ) {
+        UnifiedHeatmapAggregator.buildFourMonthGrid(
+            workouts = uiState.workouts,
+            foodLogs = uiState.foodLogs,
+            nutritionGoal = uiState.nutritionGoal,
+            habits = uiState.habits,
+            trainingProfile = uiState.trainingProfile
+        )
+    }
+
+    val openStoryShare: (String, Int?, Int?) -> Unit = { milestoneLabel, overrideMins, overrideBurn ->
+        activeStoryShareData = buildVeeryaStoryData(
+            milestoneLabel = milestoneLabel,
+            workouts = uiState.workouts,
+            foodLogs = uiState.foodLogs,
+            nutritionGoal = uiState.nutritionGoal,
+            habits = uiState.habits,
+            bodyWeightKg = uiState.customization.bodyWeightKg,
+            overrideSessionMinutes = overrideMins,
+            overrideCaloriesBurned = overrideBurn,
+            unifiedDisciplineDays = unifiedDisciplineDays
+        )
+    }
 
     val showUndoDeleteSnackbar: (String, () -> Unit) -> Unit = { message, onUndo ->
         coroutineScope.launch {
@@ -327,24 +332,68 @@ fun VeeryaApp(
         }
     }
 
-    val selectTab: (LumaDockTab) -> Unit = { tab ->
-        haptics.tap()
+    val dockTabs = remember { VeeryaDockTab.entries }
+    val initialPagerIndex = remember {
+        dockTabs.indexOfFirst { it.module == uiState.activePage }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(
+        initialPage = initialPagerIndex,
+        pageCount = { dockTabs.size }
+    )
+
+    val selectTabIndex: (Int) -> Unit = { index ->
+        val safeIdx = index.coerceIn(0, dockTabs.lastIndex)
         showProfileHub = false
-        viewModel.navigateTo(tab.module)
+        val targetModule = dockTabs[safeIdx].module
+        viewModel.navigateTo(targetModule)
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(
+                page = safeIdx,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
     }
 
-    val activeTab: LumaDockTab? = when {
-        showProfileHub -> null
-        uiState.activePage == ModuleName.Home -> LumaDockTab.Home
-        uiState.activePage == ModuleName.Charya -> LumaDockTab.Charya
-        uiState.activePage == ModuleName.Train -> LumaDockTab.Train
-        uiState.activePage == ModuleName.Nutrition -> LumaDockTab.Fuel
-        uiState.activePage == ModuleName.Wellness -> LumaDockTab.Wellness
-        else -> null
+    val selectTab: (VeeryaDockTab) -> Unit = { tab ->
+        val idx = dockTabs.indexOf(tab)
+        if (idx >= 0) selectTabIndex(idx)
+    }
+
+    // Bidirectional sync: Pager settled page -> ViewModel activePage
+    LaunchedEffect(pagerState, showProfileHub) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { settled ->
+                if (!showProfileHub && uiState.activePage !in secondaryModules) {
+                    val targetModule = dockTabs.getOrNull(settled)?.module ?: return@collect
+                    if (uiState.activePage != targetModule) {
+                        viewModel.navigateTo(targetModule)
+                    }
+                }
+            }
+    }
+
+    // Bidirectional sync: ViewModel programmatic navigation -> Pager
+    LaunchedEffect(uiState.activePage, showProfileHub) {
+        if (!showProfileHub) {
+            val targetIdx = dockTabs.indexOfFirst { it.module == uiState.activePage }
+            if (targetIdx >= 0 && pagerState.currentPage != targetIdx && !pagerState.isScrollInProgress) {
+                pagerState.animateScrollToPage(
+                    page = targetIdx,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+        }
     }
 
     val canNavigateBack = showProfileHub || uiState.activePage != ModuleName.Home
-    BackHandler(enabled = canNavigateBack) {
+    BackHandler(enabled = canNavigateBack && activeStoryShareData == null) {
         when {
             !showProfileHub && uiState.activePage in secondaryModules && lastOriginLabel == "Profile" -> {
                 showProfileHub = true
@@ -359,432 +408,446 @@ fun VeeryaApp(
         }
     }
 
-    val scrollState = rememberScrollState()
+    val secondaryScrollState = rememberScrollState()
     LaunchedEffect(uiState.activePage, showProfileHub) {
         if (uiState.activePage != ModuleName.Train || showProfileHub) {
             hideBottomDock = false
         }
-        scrollState.scrollTo(0)
+        if (showProfileHub || uiState.activePage in secondaryModules) {
+            secondaryScrollState.scrollTo(0)
+        }
     }
 
-    val shouldShowBottomDock = !hideBottomDock &&
-        !showProfileHub &&
-        uiState.activePage !in secondaryModules
+    val isFullScreenActiveSession = uiState.activeSessionDraft != null && !activeSessionMinimized
+    val isOverlayScreenActive = showProfileHub || uiState.activePage in secondaryModules
+    val shouldShowBottomDock = !hideBottomDock && !isOverlayScreenActive && !isFullScreenActiveSession && activeStoryShareData == null
+
+    val todayKeyForReadiness = activeDateKey
+    val todayReadiness = remember(
+        uiState.wellnessLogs,
+        uiState.workouts,
+        uiState.customization.sleepTargetHours,
+        uiState.customization.restingHrBaselineBpm,
+        todayKeyForReadiness
+    ) {
+        TrainingIntelligence.computeDailyReadiness(
+            todayWellness = uiState.wellnessLogs.firstOrNull { it.date == todayKeyForReadiness }
+                ?: uiState.wellnessLogs.firstOrNull(),
+            workouts = uiState.workouts,
+            sleepTargetHours = uiState.customization.sleepTargetHours,
+            restingHrBaselineBpm = uiState.customization.restingHrBaselineBpm,
+            referenceDateKey = todayKeyForReadiness
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBackground()
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(activeTab, shouldShowBottomDock) {
-                    if (!shouldShowBottomDock || activeTab == null) return@pointerInput
-                    var dragTotalX = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragTotalX = 0f },
-                        onDragEnd = {
-                            val tabs = LumaDockTab.entries
-                            val currentIdx = tabs.indexOf(activeTab)
-                            if (currentIdx >= 0) {
-                                if (dragTotalX <= -120f && currentIdx < tabs.lastIndex) {
-                                    selectTab(tabs[currentIdx + 1])
-                                } else if (dragTotalX >= 120f && currentIdx > 0) {
-                                    selectTab(tabs[currentIdx - 1])
-                                }
-                            }
-                            dragTotalX = 0f
-                        },
-                        onDragCancel = { dragTotalX = 0f },
-                        onHorizontalDrag = { _, dragAmount ->
-                            dragTotalX += dragAmount
-                        }
-                    )
-                },
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
-            val viewKey = if (showProfileHub) "PROFILE_HUB" else uiState.activePage.name
-            AnimatedContent(
-                targetState = viewKey,
-                transitionSpec = {
-                    val forward = navigationOrder(targetState) >= navigationOrder(initialState)
-                    if (forward) {
-                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 } +
-                            fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 5 } +
-                                fadeOut(tween(160)))
-                    } else {
-                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 4 } +
-                            fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 } +
-                                fadeOut(tween(160)))
-                    }
-                },
-                label = "luma_module_content",
+            // PRIMARY 5-TAB HORIZONTAL PAGER (Bidirectionally synced with VeeryaSlidingMenuBar)
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = shouldShowBottomDock,
+                beyondViewportPageCount = 1,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 700.dp)
-            ) { targetKey ->
-                val todayKeyForReadiness = activeDateKey
-                val todayReadiness = remember(
-                    uiState.wellnessLogs,
-                    uiState.workouts,
-                    uiState.customization.sleepTargetHours,
-                    uiState.customization.restingHrBaselineBpm,
-                    todayKeyForReadiness
-                ) {
-                    TrainingIntelligence.computeDailyReadiness(
-                        todayWellness = uiState.wellnessLogs.firstOrNull { it.date == todayKeyForReadiness }
-                            ?: uiState.wellnessLogs.firstOrNull(),
-                        workouts = uiState.workouts,
-                        sleepTargetHours = uiState.customization.sleepTargetHours,
-                        restingHrBaselineBpm = uiState.customization.restingHrBaselineBpm,
-                        referenceDateKey = todayKeyForReadiness
-                    )
-                }
-
-                if (targetKey == ModuleName.Home.name) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                    ) {
-                        HomeScreen(
-                            userProfile = uiState.userProfile,
-                            profilePhotoPath = uiState.customization.profilePhotoPath,
-                            completedTasks = uiState.completedTasks,
-                            todoTasks = uiState.todoTasks,
-                            todoXp = uiState.todoXp,
-                            todoRemindersEnabled = uiState.todoRemindersEnabled,
-                            habits = uiState.habits,
-                            workouts = uiState.workouts,
-                            stepLog = uiState.stepLog,
-                            foodLogs = uiState.foodLogs,
-                            nutritionGoal = uiState.nutritionGoal,
-                            wellnessLogs = uiState.wellnessLogs,
-                            goals = uiState.goals,
-                            theme = uiState.theme,
-                            customization = uiState.customization,
-                            dailyReadiness = todayReadiness,
-                            isPro = uiState.isProEffective,
-                            onToggleTask = viewModel::toggleTask,
-                            onAddTodoTask = viewModel::addTodoTask,
-                            onToggleTodoTask = viewModel::toggleTodoTask,
-                            onDeleteTodoTask = { id ->
-                                val removed = uiState.todoTasks.firstOrNull { it.id == id }
-                                viewModel.deleteTodoTask(id)
-                                if (removed != null) {
-                                    showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
-                                        viewModel.restoreTodoTask(removed)
+            ) { pageIndex ->
+                when (dockTabs[pageIndex]) {
+                    VeeryaDockTab.Home -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                        ) {
+                            HomeScreen(
+                                userProfile = uiState.userProfile,
+                                profilePhotoPath = uiState.customization.profilePhotoPath,
+                                completedTasks = uiState.completedTasks,
+                                todoTasks = uiState.todoTasks,
+                                todoXp = uiState.todoXp,
+                                todoRemindersEnabled = uiState.todoRemindersEnabled,
+                                habits = uiState.habits,
+                                workouts = uiState.workouts,
+                                stepLog = uiState.stepLog,
+                                foodLogs = uiState.foodLogs,
+                                nutritionGoal = uiState.nutritionGoal,
+                                wellnessLogs = uiState.wellnessLogs,
+                                goals = uiState.goals,
+                                theme = uiState.theme,
+                                customization = uiState.customization,
+                                dailyReadiness = todayReadiness,
+                                isPro = uiState.isProEffective,
+                                onToggleTask = viewModel::toggleTask,
+                                onAddTodoTask = viewModel::addTodoTask,
+                                onToggleTodoTask = viewModel::toggleTodoTask,
+                                onDeleteTodoTask = { id ->
+                                    val removed = uiState.todoTasks.firstOrNull { it.id == id }
+                                    viewModel.deleteTodoTask(id)
+                                    if (removed != null) {
+                                        showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
+                                            viewModel.restoreTodoTask(removed)
+                                        }
                                     }
-                                }
-                            },
-                            onToggleTodoReminders = viewModel::setTodoRemindersEnabled,
-                            onToggleTheme = viewModel::toggleTheme,
-                            onOpenTutorial = viewModel::openTutorial,
-                            onOpenProfile = { showProfileHub = true },
-                            onNavigate = navigateFromHome,
-                            isWideLayout = isWideLayout,
-                            aacharyaWaitlist = uiState.aacharyaWaitlist,
-                            onOpenExplore = { showExploreSheet = true },
-                            onOpenAacharya = { showAacharyaSheet = true },
-                            appUpdateInfo = uiState.appUpdateInfo?.takeIf {
-                                !uiState.updateBannerDismissed && it.isOptionalUpdateAvailable
-                            },
-                            onDownloadUpdate = { viewModel.openAppUpdateDownload(context) },
-                            onDismissUpdate = viewModel::dismissUpdateBanner,
-                            tapasyaUnlocked = uiState.tapasyaUnlocked,
-                            onUnlockTapasyaMode = viewModel::unlockTapasyaMode,
-                            trainingProfile = uiState.trainingProfile,
-                            onToggleHabit = viewModel::toggleHabit,
-                            onLogWaterPour = { liters -> viewModel.logWaterPour(liters) }
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(scrollState)
-                            .statusBarsPadding()
-                            .imePadding()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 12.dp, bottom = if (!shouldShowBottomDock) 28.dp else 120.dp)
-                            .navigationBarsPadding()
-                    ) {
-                        if (targetKey == "PROFILE_HUB") {
-                            ProfileHubScreen(
-                                uiState = uiState,
-                                onNavigate = navigateFromProfile,
-                                onBack = { showProfileHub = false },
+                                },
+                                onToggleTodoReminders = viewModel::setTodoRemindersEnabled,
                                 onToggleTheme = viewModel::toggleTheme,
-                                onReplayTutorial = viewModel::openTutorial,
-                                onReplayBrandReveal = onReplayBrandReveal,
-                                onSignOut = onSignOut,
-                                onOpenPaywall = viewModel::openPaywall,
+                                onOpenTutorial = viewModel::openTutorial,
+                                onOpenProfile = { showProfileHub = true },
+                                onNavigate = navigateFromHome,
+                                isWideLayout = isWideLayout,
+                                aacharyaWaitlist = uiState.aacharyaWaitlist,
+                                onOpenExplore = { showExploreSheet = true },
+                                onOpenAacharya = { showAacharyaSheet = true },
+                                appUpdateInfo = uiState.appUpdateInfo?.takeIf {
+                                    !uiState.updateBannerDismissed && it.isOptionalUpdateAvailable
+                                },
+                                onDownloadUpdate = { viewModel.openAppUpdateDownload(context) },
+                                onDismissUpdate = viewModel::dismissUpdateBanner,
+                                tapasyaUnlocked = uiState.tapasyaUnlocked,
+                                onUnlockTapasyaMode = viewModel::unlockTapasyaMode,
+                                trainingProfile = uiState.trainingProfile,
+                                onToggleHabit = viewModel::toggleHabit,
+                                onLogWaterPour = { liters -> viewModel.logWaterPour(liters) },
+                                unifiedDisciplineDays = unifiedDisciplineDays
+                            )
+                        }
+                    }
+
+                    VeeryaDockTab.Charya -> {
+                        val charyaScroll = rememberScrollState()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(charyaScroll)
+                                .statusBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp, bottom = 120.dp)
+                                .navigationBarsPadding()
+                        ) {
+                            CharyaScreen(
+                                habits = uiState.habits,
+                                onAddHabit = { title, cat, sched, win, remEn, remH, remM, days, mins, plan, day1Tasks ->
+                                    viewModel.addHabit(
+                                        title = title,
+                                        category = cat,
+                                        schedule = sched,
+                                        windowMonths = win,
+                                        reminderEnabled = remEn,
+                                        reminderHour = remH,
+                                        reminderMinute = remM,
+                                        targetDays = days,
+                                        dailyFocusMinutes = mins,
+                                        completionPlan = plan,
+                                        day1Tasks = day1Tasks
+                                    )
+                                },
+                                onUpdateHabit = { id, title, cat, sched, win, remEn, remH, remM, days, mins, plan ->
+                                    viewModel.updateHabit(
+                                        id = id,
+                                        title = title,
+                                        category = cat,
+                                        schedule = sched,
+                                        windowMonths = win,
+                                        reminderEnabled = remEn,
+                                        reminderHour = remH,
+                                        reminderMinute = remM,
+                                        targetDays = days,
+                                        dailyFocusMinutes = mins,
+                                        completionPlan = plan
+                                    )
+                                },
+                                onMoveHabit = viewModel::moveHabit,
+                                onDeleteHabit = { id ->
+                                    val removed = uiState.habits.firstOrNull { it.id == id }
+                                    viewModel.deleteHabit(id)
+                                    if (removed != null) {
+                                        showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
+                                            viewModel.restoreHabit(removed)
+                                        }
+                                    }
+                                },
+                                onToggleHabit = viewModel::toggleHabit,
+                                onToggleHabitDate = viewModel::toggleHabitOnDate,
+                                onToggleChecklistItem = viewModel::toggleCharyaChecklistItem,
+                                onAddDayTask = viewModel::addCharyaDayTask,
+                                onDeleteDayTask = viewModel::deleteCharyaDayTask,
+                                onApplyDayTemplate = viewModel::applyCharyaDayTemplate,
+                                onCompleteCharyaDay = viewModel::completeCharyaDay,
+                                unifiedDisciplineDays = unifiedDisciplineDays
+                            )
+                        }
+                    }
+
+                    VeeryaDockTab.Train -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .imePadding()
+                        ) {
+                            TrainHomeScreen(
+                                workouts = uiState.workouts,
+                                customSplits = uiState.customSplits,
+                                activeSessionDraft = uiState.activeSessionDraft,
+                                weightUnit = uiState.customization.weightUnit,
+                                todayCaloriesBurned = uiState.todayCaloriesBurned,
+                                onToggleWeightUnit = viewModel::setWeightUnit,
+                                onStartAutoSplit = { title, splitType, exercises ->
+                                    activeSessionMinimized = false
+                                    viewModel.startNewActiveSession(title, splitType, exercises)
+                                },
+                                onStartCustomSplit = { split ->
+                                    activeSessionMinimized = false
+                                    viewModel.startActiveSessionFromCustomSplit(split)
+                                },
+                                onResumeActiveSession = { activeSessionMinimized = false },
+                                onSaveCustomSplit = viewModel::saveCustomWorkoutSplit,
+                                onDeleteCustomSplit = viewModel::deleteCustomWorkoutSplit,
+                                onOpenStoryShare = { openStoryShare("Workout Complete", null, null) }
+                            )
+                        }
+                    }
+
+                    VeeryaDockTab.Fuel -> {
+                        val fuelScroll = rememberScrollState()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(fuelScroll)
+                                .statusBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp, bottom = 120.dp)
+                                .navigationBarsPadding()
+                        ) {
+                            NutritionScreen(
+                                foodLogs = uiState.foodLogs,
+                                nutritionGoal = uiState.nutritionGoal,
+                                aiFoodState = uiState.aiFoodState,
+                                onCalculateFoodAi = viewModel::calculateFoodNutritionWithAi,
+                                onClearAiFoodState = viewModel::clearAiFoodState,
+                                onAddFood = viewModel::addFood,
+                                onDeleteFood = { id ->
+                                    val removed = uiState.foodLogs.firstOrNull { it.id == id }
+                                    viewModel.deleteFood(id)
+                                    if (removed != null) {
+                                        showUndoDeleteSnackbar("Removed \"${removed.name.take(28)}\"") {
+                                            viewModel.restoreFood(removed)
+                                        }
+                                    }
+                                },
+                                onUpdateGoal = viewModel::updateNutritionGoal,
+                                todayCaloriesBurned = uiState.todayCaloriesBurned,
+                                bodyWeightKg = uiState.customization.bodyWeightKg,
+                                weightUnit = uiState.customization.weightUnit,
+                                gender = uiState.customization.gender,
+                                ageYears = uiState.customization.ageYears,
+                                heightCm = uiState.customization.heightCm,
                                 onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
                                 onUpdateBodyMetrics = viewModel::updateBodyMetrics,
-                                onUpdateCustomization = viewModel::updateCustomization
+                                isPro = uiState.isProEffective,
+                                remainingSmartUsesToday = uiState.remainingSmartUsesToday,
+                                dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
+                                onOpenPaywall = viewModel::openPaywall,
+                                supplements = uiState.supplementStack,
+                                supplementLogs = uiState.supplementLogs,
+                                onToggleSupplementTaken = viewModel::toggleSupplementTaken,
+                                onAddSupplement = viewModel::addCustomSupplement,
+                                onDeleteSupplement = viewModel::deleteSupplement,
+                                onRestoreDefaultSupplements = viewModel::restoreDefaultSupplements,
+                                onUpdateSupplementReminder = viewModel::updateSupplementReminder
                             )
-                        } else {
-                            val targetModule = ModuleName.entries.firstOrNull { it.name == targetKey }
-                                ?: uiState.activePage
-                            when (targetModule) {
-                                ModuleName.Home -> Unit
-                                ModuleName.Charya -> CharyaScreen(
-                                    habits = uiState.habits,
-                                    onAddHabit = { title, cat, sched, win, remEn, remH, remM, days, mins, plan, day1Tasks ->
-                                        viewModel.addHabit(
-                                            title = title,
-                                            category = cat,
-                                            schedule = sched,
-                                            windowMonths = win,
-                                            reminderEnabled = remEn,
-                                            reminderHour = remH,
-                                            reminderMinute = remM,
-                                            targetDays = days,
-                                            dailyFocusMinutes = mins,
-                                            completionPlan = plan,
-                                            day1Tasks = day1Tasks
-                                        )
-                                    },
-                                    onUpdateHabit = { id, title, cat, sched, win, remEn, remH, remM, days, mins, plan ->
-                                        viewModel.updateHabit(
-                                            id = id,
-                                            title = title,
-                                            category = cat,
-                                            schedule = sched,
-                                            windowMonths = win,
-                                            reminderEnabled = remEn,
-                                            reminderHour = remH,
-                                            reminderMinute = remM,
-                                            targetDays = days,
-                                            dailyFocusMinutes = mins,
-                                            completionPlan = plan
-                                        )
-                                    },
-                                    onMoveHabit = viewModel::moveHabit,
-                                    onDeleteHabit = { id ->
-                                        val removed = uiState.habits.firstOrNull { it.id == id }
-                                        viewModel.deleteHabit(id)
-                                        if (removed != null) {
-                                            showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
-                                                viewModel.restoreHabit(removed)
-                                            }
-                                        }
-                                    },
-                                    onToggleHabit = viewModel::toggleHabit,
-                                    onToggleHabitDate = viewModel::toggleHabitOnDate,
-                                    onToggleChecklistItem = viewModel::toggleCharyaChecklistItem,
-                                    onAddDayTask = viewModel::addCharyaDayTask,
-                                    onDeleteDayTask = viewModel::deleteCharyaDayTask,
-                                    onApplyDayTemplate = viewModel::applyCharyaDayTemplate,
-                                    onCompleteCharyaDay = viewModel::completeCharyaDay
-                                )
-                                ModuleName.Train -> TrainScreen(
-                                    workouts = uiState.workouts,
-                                    trainingProfile = uiState.trainingProfile,
-                                    isGeneratingSplitPlan = uiState.isGeneratingSplitPlan,
-                                    aiWorkoutState = uiState.aiWorkoutState,
-                                    activeGuidedWorkout = uiState.activeGuidedWorkout,
-                                    weightUnit = uiState.customization.weightUnit,
-                                    bodyWeightKg = uiState.customization.bodyWeightKg,
-                                    gender = uiState.customization.gender,
-                                    ageYears = uiState.customization.ageYears,
-                                    heightCm = uiState.customization.heightCm,
-                                    todayCaloriesBurned = uiState.todayCaloriesBurned,
-                                    dailyReadiness = todayReadiness,
-                                    onOpenWellness = { selectTab(LumaDockTab.Wellness) },
-                                    onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
-                                    onUpdateBodyMetrics = viewModel::updateBodyMetrics,
-                                    onCompleteOnboarding = viewModel::completeTrainingOnboarding,
-                                    onSwitchDiscipline = viewModel::switchTrainingDiscipline,
-                                    onUpdateVariationsPerSession = viewModel::updateVariationsPerSession,
-                                    onAdvanceSplitDay = viewModel::advanceCompletedSplitDay,
-                                    onUnlockBonusSession = { startImmediately ->
-                                        viewModel.unlockBonusSplitSessionToday(startGuidedImmediately = startImmediately)
-                                    },
-                                    onStartGuidedWorkout = viewModel::startGuidedWorkoutSession,
-                                    onCompleteGuidedSet = viewModel::completeActiveWorkoutSet,
-                                    onGuidedRestFinished = viewModel::advanceActiveWorkoutAfterRest,
-                                    onSkipGuidedRest = viewModel::skipActiveWorkoutRest,
-                                    onExtendGuidedRest = viewModel::extendActiveWorkoutRest,
-                                    onJumpGuidedExercise = viewModel::jumpToActiveWorkoutExercise,
-                                    onMinimizeGuidedWorkout = viewModel::setActiveWorkoutMinimized,
-                                    onFinishGuidedWorkoutEarly = viewModel::finishActiveGuidedWorkoutEarly,
-                                    onCancelGuidedWorkout = viewModel::cancelActiveGuidedWorkout,
-                                    onSwapSplitExercise = viewModel::swapSplitExercise,
-                                    onGenerateWorkout = viewModel::generateAiWorkout,
-                                    onLogGeneratedExercises = viewModel::logGeneratedExercises,
-                                    onAddWorkout = { ex, s, r, w, d, h, c ->
-                                        viewModel.addWorkout(ex, s, r, w, d, h, c)
-                                    },
-                                    onLogCustomWorkoutActivity = viewModel::logCustomWorkoutActivity,
-                                    onFinishWorkoutSession = { title ->
-                                        viewModel.finishWorkoutSession(sessionTitle = title, advanceSplitDay = false)
-                                    },
-                                    onDeleteWorkout = { id ->
-                                        val removed = uiState.workouts.firstOrNull { it.id == id }
-                                        viewModel.deleteWorkout(id)
-                                        if (removed != null) {
-                                            showUndoDeleteSnackbar("Removed \"${removed.exercise.take(28)}\"") {
-                                                viewModel.restoreWorkout(removed)
-                                            }
-                                        }
-                                    },
-                                    customExercises = uiState.customExercises,
-                                    onAddCustomExercise = viewModel::addCustomExercise,
-                                    onDeleteCustomExercise = viewModel::deleteCustomExercise,
-                                    isPro = uiState.isProEffective,
-                                    remainingSmartUsesToday = uiState.remainingSmartUsesToday,
-                                    dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
-                                    onOpenPaywall = viewModel::openPaywall,
-                                    onHideBottomBarChanged = { hideBottomDock = it },
-                                    onResetScroll = {
-                                        coroutineScope.launch { scrollState.scrollTo(0) }
-                                    }
-                                )
-                                ModuleName.Nutrition -> NutritionScreen(
-                                    foodLogs = uiState.foodLogs,
-                                    nutritionGoal = uiState.nutritionGoal,
-                                    aiFoodState = uiState.aiFoodState,
-                                    onCalculateFoodAi = viewModel::calculateFoodNutritionWithAi,
-                                    onClearAiFoodState = viewModel::clearAiFoodState,
-                                    onAddFood = viewModel::addFood,
-                                    onDeleteFood = { id ->
-                                        val removed = uiState.foodLogs.firstOrNull { it.id == id }
-                                        viewModel.deleteFood(id)
-                                        if (removed != null) {
-                                            showUndoDeleteSnackbar("Removed \"${removed.name.take(28)}\"") {
-                                                viewModel.restoreFood(removed)
-                                            }
-                                        }
-                                    },
-                                    onUpdateGoal = viewModel::updateNutritionGoal,
-                                    todayCaloriesBurned = uiState.todayCaloriesBurned,
-                                    bodyWeightKg = uiState.customization.bodyWeightKg,
-                                    weightUnit = uiState.customization.weightUnit,
-                                    gender = uiState.customization.gender,
-                                    ageYears = uiState.customization.ageYears,
-                                    heightCm = uiState.customization.heightCm,
-                                    onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
-                                    onUpdateBodyMetrics = viewModel::updateBodyMetrics,
-                                    isPro = uiState.isProEffective,
-                                    remainingSmartUsesToday = uiState.remainingSmartUsesToday,
-                                    dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
-                                    onOpenPaywall = viewModel::openPaywall,
-                                    supplements = uiState.supplementStack,
-                                    supplementLogs = uiState.supplementLogs,
-                                    onToggleSupplementTaken = viewModel::toggleSupplementTaken,
-                                    onAddSupplement = viewModel::addCustomSupplement,
-                                    onDeleteSupplement = viewModel::deleteSupplement,
-                                    onRestoreDefaultSupplements = viewModel::restoreDefaultSupplements,
-                                    onUpdateSupplementReminder = viewModel::updateSupplementReminder
-                                )
-                                ModuleName.Wellness -> WellnessScreen(
-                                    logs = uiState.wellnessLogs,
-                                    workouts = uiState.workouts,
-                                    onSaveLog = viewModel::saveWellnessLog,
-                                    onLogWaterPour = viewModel::logWaterPour,
-                                    onUpdateWaterTarget = viewModel::updateWaterTargetLiters,
-                                    onApplySyncedSleep = viewModel::applySyncedSleep,
-                                    onApplySyncedWatchVitals = viewModel::applySyncedWatchVitals,
-                                    onSaveManualWatchVitals = viewModel::saveManualWatchVitals,
-                                    onSaveMorningCheckIn = viewModel::saveMorningRecoveryCheckIn,
-                                    onLogVagalPulseCheck = viewModel::logVagalPulseCheck,
-                                    onShowStatus = viewModel::showStatus,
-                                    customization = uiState.customization,
-                                    isPro = uiState.isProEffective,
-                                    onOpenPaywall = viewModel::openPaywall
-                                )
-                                ModuleName.Steps -> StepsScreen(
-                                    stepLog = uiState.stepLog,
-                                    sensorStatus = uiState.stepSensorStatus,
-                                    onRefreshStepPermission = viewModel::refreshStepPermission,
-                                    onToggleAutoSync = viewModel::setStepAutoSync,
-                                    onSaveSteps = viewModel::saveSteps,
-                                    backLabel = lastOriginLabel,
-                                    onBack = navigateBackFromSubModule
-                                )
-                                ModuleName.Grow -> GrowScreen(
-                                    goals = uiState.goals,
-                                    onAddGoal = viewModel::addGoal,
-                                    onUpdateGoal = viewModel::updateGoal,
-                                    onDeleteGoal = { id ->
-                                        val removed = uiState.goals.firstOrNull { it.id == id }
-                                        viewModel.deleteGoal(id)
-                                        if (removed != null) {
-                                            showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
-                                                viewModel.restoreGoal(removed)
-                                            }
-                                        }
-                                    },
-                                    backLabel = lastOriginLabel,
-                                    onBack = navigateBackFromSubModule
-                                )
-                                ModuleName.Insights -> InsightsScreen(
-                                    habits = uiState.habits,
-                                    workouts = uiState.workouts,
-                                    wellnessLogs = uiState.wellnessLogs,
-                                    goals = uiState.goals,
-                                    stepLog = uiState.stepLog,
-                                    isWideLayout = isWideLayout,
-                                    isPro = uiState.isProEffective,
-                                    onOpenPaywall = viewModel::openPaywall,
-                                    backLabel = lastOriginLabel,
-                                    onBack = navigateBackFromSubModule
-                                )
-                                ModuleName.Settings -> SettingsScreen(
-                                    theme = uiState.theme,
-                                    customization = uiState.customization,
-                                    stepLog = uiState.stepLog,
-                                    foodLogs = uiState.foodLogs,
-                                    nutritionGoal = uiState.nutritionGoal,
-                                    wellnessLogs = uiState.wellnessLogs,
-                                    workouts = uiState.workouts,
-                                    habits = uiState.habits,
-                                    todoTasks = uiState.todoTasks,
-                                    todoXp = uiState.todoXp,
-                                    todoRemindersEnabled = uiState.todoRemindersEnabled,
-                                    userProfile = uiState.userProfile,
-                                    userPhoneNumber = uiState.userPhoneNumber,
-                                    onThemeChange = viewModel::setTheme,
-                                    onUpdateCustomization = viewModel::updateCustomization,
-                                    onUpdateProfile = viewModel::updateProfileSettings,
-                                    onSelectProfilePhoto = viewModel::setProfilePhotoFromUri,
-                                    onRemoveProfilePhoto = viewModel::removeProfilePhoto,
-                                    onSendTestThreeHourAlert = viewModel::sendTestThreeHourAlert,
-                                    onSendTestFoodAlert = viewModel::sendTestFoodAlert,
-                                    onSendTestStepAlert = viewModel::sendTestStepAlert,
-                                    onPinHydrationWidget = viewModel::pinHydrationWidget,
-                                    onPinPriorityWidget = viewModel::pinPriorityWidget,
-                                    onPinStepsWidget = viewModel::pinStepsWidget,
-                                    onPinFuelWidget = viewModel::pinFuelWidget,
-                                    onPinChecklistWidget = viewModel::pinChecklistWidget,
+                        }
+                    }
+
+                    VeeryaDockTab.Wellness -> {
+                        val wellnessScroll = rememberScrollState()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(wellnessScroll)
+                                .statusBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp, bottom = 120.dp)
+                                .navigationBarsPadding()
+                        ) {
+                            WellnessScreen(
+                                logs = uiState.wellnessLogs,
+                                workouts = uiState.workouts,
+                                onSaveLog = viewModel::saveWellnessLog,
+                                onLogWaterPour = viewModel::logWaterPour,
+                                onUpdateWaterTarget = viewModel::updateWaterTargetLiters,
+                                onApplySyncedSleep = viewModel::applySyncedSleep,
+                                onApplySyncedWatchVitals = viewModel::applySyncedWatchVitals,
+                                onSaveManualWatchVitals = viewModel::saveManualWatchVitals,
+                                onSaveMorningCheckIn = viewModel::saveMorningRecoveryCheckIn,
+                                onLogVagalPulseCheck = viewModel::logVagalPulseCheck,
+                                onShowStatus = viewModel::showStatus,
+                                customization = uiState.customization,
+                                isPro = uiState.isProEffective,
+                                onOpenPaywall = viewModel::openPaywall
+                            )
+                        }
+                    }
+                }
+            }
+
+            // SECONDARY & PROFILE OVERLAYS (preserves HorizontalPager state cleanly underneath)
+            AnimatedVisibility(
+                visible = isOverlayScreenActive,
+                enter = slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(200)),
+                exit = slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 4 } + fadeOut(tween(150)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    AmbientBackground()
+                    val overlayKey = if (showProfileHub) "PROFILE_HUB" else uiState.activePage.name
+                    AnimatedContent(
+                        targetState = overlayKey,
+                        transitionSpec = {
+                            val forward = navigationOrder(targetState) >= navigationOrder(initialState)
+                            if (forward) {
+                                (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(180))) togetherWith
+                                    (slideOutHorizontally(tween(180)) { -it / 5 } + fadeOut(tween(140)))
+                            } else {
+                                (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 4 } + fadeIn(tween(180))) togetherWith
+                                    (slideOutHorizontally(tween(180)) { it / 4 } + fadeOut(tween(140)))
+                            }
+                        },
+                        label = "secondary_overlay_content",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 700.dp)
+                    ) { targetKey ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(secondaryScrollState)
+                                .statusBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp, bottom = 28.dp)
+                                .navigationBarsPadding()
+                        ) {
+                            if (targetKey == "PROFILE_HUB") {
+                                ProfileHubScreen(
+                                    uiState = uiState,
+                                    onNavigate = navigateFromProfile,
+                                    onBack = { showProfileHub = false },
+                                    onToggleTheme = viewModel::toggleTheme,
                                     onReplayTutorial = viewModel::openTutorial,
+                                    onReplayBrandReveal = onReplayBrandReveal,
                                     onSignOut = onSignOut,
-                                    onExportData = triggerExport,
-                                    onImportData = triggerImport,
-                                    onClearAllData = viewModel::clearAllData,
-                                    isPro = uiState.isProEffective,
-                                    proState = uiState.proState,
-                                    remainingSmartUsesToday = uiState.remainingSmartUsesToday,
-                                    dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
                                     onOpenPaywall = viewModel::openPaywall,
-                                    onRestorePurchases = viewModel::restoreProPurchases,
-                                    onOpenSmartLimitSheet = { viewModel.openSmartLimitSheet("Daily Smart Quota") },
-                                    onOpenHealthConnect = { selectTab(LumaDockTab.Wellness) },
-                                    onNavigateToTrain = { selectTab(LumaDockTab.Train) },
-                                    appUpdateInfo = uiState.appUpdateInfo,
-                                    onDownloadUpdate = { viewModel.openAppUpdateDownload(context) },
-                                    selectedAppIconBackground = uiState.selectedAppIconBackground,
-                                    matchAppIconToTheme = uiState.matchAppIconToTheme,
-                                    isRoyalGoldIconUnlocked = uiState.isRoyalGoldIconUnlocked,
-                                    tapasyaUnlocked = uiState.tapasyaUnlocked,
-                                    onSelectAppIconBackground = viewModel::selectAppIconBackground,
-                                    onToggleMatchAppIconToTheme = viewModel::setMatchAppIconToTheme,
-                                    onShowMessage = viewModel::showStatus,
-                                    backLabel = lastOriginLabel,
-                                    onBack = navigateBackFromSubModule
+                                    onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
+                                    onUpdateBodyMetrics = viewModel::updateBodyMetrics,
+                                    onUpdateCustomization = viewModel::updateCustomization
                                 )
+                            } else {
+                                val targetModule = ModuleName.entries.firstOrNull { it.name == targetKey }
+                                    ?: uiState.activePage
+                                when (targetModule) {
+                                    ModuleName.Steps -> StepsScreen(
+                                        stepLog = uiState.stepLog,
+                                        sensorStatus = uiState.stepSensorStatus,
+                                        onRefreshStepPermission = viewModel::refreshStepPermission,
+                                        onToggleAutoSync = viewModel::setStepAutoSync,
+                                        onSaveSteps = viewModel::saveSteps,
+                                        backLabel = lastOriginLabel,
+                                        onBack = navigateBackFromSubModule
+                                    )
+                                    ModuleName.Grow -> GrowScreen(
+                                        goals = uiState.goals,
+                                        onAddGoal = viewModel::addGoal,
+                                        onUpdateGoal = viewModel::updateGoal,
+                                        onDeleteGoal = { id ->
+                                            val removed = uiState.goals.firstOrNull { it.id == id }
+                                            viewModel.deleteGoal(id)
+                                            if (removed != null) {
+                                                showUndoDeleteSnackbar("Deleted \"${removed.title.take(28)}\"") {
+                                                    viewModel.restoreGoal(removed)
+                                                }
+                                            }
+                                        },
+                                        backLabel = lastOriginLabel,
+                                        onBack = navigateBackFromSubModule
+                                    )
+                                    ModuleName.Insights -> InsightsScreen(
+                                        habits = uiState.habits,
+                                        workouts = uiState.workouts,
+                                        wellnessLogs = uiState.wellnessLogs,
+                                        goals = uiState.goals,
+                                        stepLog = uiState.stepLog,
+                                        isWideLayout = isWideLayout,
+                                        isPro = uiState.isProEffective,
+                                        onOpenPaywall = viewModel::openPaywall,
+                                        backLabel = lastOriginLabel,
+                                        onBack = navigateBackFromSubModule
+                                    )
+                                    ModuleName.Settings -> SettingsScreen(
+                                        theme = uiState.theme,
+                                        customization = uiState.customization,
+                                        stepLog = uiState.stepLog,
+                                        foodLogs = uiState.foodLogs,
+                                        nutritionGoal = uiState.nutritionGoal,
+                                        wellnessLogs = uiState.wellnessLogs,
+                                        workouts = uiState.workouts,
+                                        habits = uiState.habits,
+                                        todoTasks = uiState.todoTasks,
+                                        todoXp = uiState.todoXp,
+                                        todoRemindersEnabled = uiState.todoRemindersEnabled,
+                                        userProfile = uiState.userProfile,
+                                        userPhoneNumber = uiState.userPhoneNumber,
+                                        onThemeChange = viewModel::setTheme,
+                                        onUpdateCustomization = viewModel::updateCustomization,
+                                        onUpdateProfile = viewModel::updateProfileSettings,
+                                        onSelectProfilePhoto = viewModel::setProfilePhotoFromUri,
+                                        onRemoveProfilePhoto = viewModel::removeProfilePhoto,
+                                        onSendTestThreeHourAlert = viewModel::sendTestThreeHourAlert,
+                                        onSendTestFoodAlert = viewModel::sendTestFoodAlert,
+                                        onSendTestStepAlert = viewModel::sendTestStepAlert,
+                                        onPinHydrationWidget = viewModel::pinHydrationWidget,
+                                        onPinPriorityWidget = viewModel::pinPriorityWidget,
+                                        onPinStepsWidget = viewModel::pinStepsWidget,
+                                        onPinFuelWidget = viewModel::pinFuelWidget,
+                                        onPinChecklistWidget = viewModel::pinChecklistWidget,
+                                        onReplayTutorial = viewModel::openTutorial,
+                                        onSignOut = onSignOut,
+                                        onExportData = triggerExport,
+                                        onImportData = triggerImport,
+                                        onClearAllData = viewModel::clearAllData,
+                                        isPro = uiState.isProEffective,
+                                        proState = uiState.proState,
+                                        remainingSmartUsesToday = uiState.remainingSmartUsesToday,
+                                        dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
+                                        onOpenPaywall = viewModel::openPaywall,
+                                        onRestorePurchases = viewModel::restoreProPurchases,
+                                        onOpenSmartLimitSheet = { viewModel.openSmartLimitSheet("Daily Smart Quota") },
+                                        onOpenHealthConnect = { selectTab(VeeryaDockTab.Wellness) },
+                                        onNavigateToTrain = { selectTab(VeeryaDockTab.Train) },
+                                        appUpdateInfo = uiState.appUpdateInfo,
+                                        onDownloadUpdate = { viewModel.openAppUpdateDownload(context) },
+                                        selectedAppIconBackground = uiState.selectedAppIconBackground,
+                                        matchAppIconToTheme = uiState.matchAppIconToTheme,
+                                        isRoyalGoldIconUnlocked = uiState.isRoyalGoldIconUnlocked,
+                                        tapasyaUnlocked = uiState.tapasyaUnlocked,
+                                        onSelectAppIconBackground = viewModel::selectAppIconBackground,
+                                        onToggleMatchAppIconToTheme = viewModel::setMatchAppIconToTheme,
+                                        onShowMessage = viewModel::showStatus,
+                                        backLabel = lastOriginLabel,
+                                        onBack = navigateBackFromSubModule
+                                    )
+                                    else -> Unit
+                                }
                             }
                         }
                     }
@@ -805,7 +868,7 @@ fun VeeryaApp(
                 shape = RoundedCornerShape(16.dp),
                 containerColor = if (vc.isDark) Color.Black else vc.surfaceElevated,
                 contentColor = if (vc.isDark) Color.White else vc.foreground,
-                actionColor = readableAccentText(CrimsonAccent, vc.isDark),
+                actionColor = readableAccentText(vc.accent, vc.isDark),
                 modifier = Modifier.border(
                     BorderStroke(1.dp, if (vc.isDark) Color.White.copy(alpha = 0.24f) else vc.border),
                     RoundedCornerShape(16.dp)
@@ -819,15 +882,19 @@ fun VeeryaApp(
             exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            LumaFloatingPillDock(
-                activeTab = activeTab,
-                onSelectTab = selectTab
+            VeeryaSlidingMenuBar(
+                pagerState = pagerState,
+                tabs = dockTabs,
+                onTabSelected = selectTabIndex
             )
         }
 
         TargetCelebrationOverlay(
             event = uiState.activeCelebration,
-            onDismiss = viewModel::dismissCelebration
+            onDismiss = viewModel::dismissCelebration,
+            onShareStory = {
+                openStoryShare("Daily Charya Complete", null, null)
+            }
         )
 
         if (uiState.paywallVisible) {
@@ -853,6 +920,54 @@ fun VeeryaApp(
                 onShowMessage = viewModel::showStatus,
                 onDismiss = viewModel::dismissPaywall
             )
+        }
+
+        // FULL-SCREEN DISTRACTION-FREE ACTIVE WORKOUT SESSION (hides bottom sliding menubar)
+        val liveDraft = uiState.activeSessionDraft
+        AnimatedVisibility(
+            visible = liveDraft != null && !activeSessionMinimized,
+            enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (liveDraft != null) {
+                ActiveSessionScreen(
+                    draft = liveDraft,
+                    weightUnit = uiState.customization.weightUnit,
+                    workoutHistory = uiState.workouts,
+                    onToggleWeightUnit = viewModel::setWeightUnit,
+                    onUpdateSetValues = viewModel::updateDraftSetValues,
+                    onCompleteSet = viewModel::swipeCompleteDraftSet,
+                    onUncompleteSet = viewModel::uncompleteDraftSet,
+                    onAddExtraSet = viewModel::addExtraSetToDraftExercise,
+                    onSwapVariation = viewModel::swapDraftExerciseVariation,
+                    onAdjustRestSeconds = viewModel::adjustDraftRestSeconds,
+                    onSkipRest = viewModel::skipDraftRest,
+                    onFinishSession = viewModel::finishActiveSessionDraft,
+                    onMinimizeSession = { activeSessionMinimized = true },
+                    onDiscardSession = {
+                        activeSessionMinimized = false
+                        viewModel.discardActiveSessionDraft()
+                    }
+                )
+            }
+        }
+
+        // COMPLETION-TRIGGERED STRAVA-STYLE 9:16 STORY SHARE STUDIO
+        val storyData = activeStoryShareData
+        AnimatedVisibility(
+            visible = storyData != null,
+            enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (storyData != null) {
+                VeeryaStoryShareScreen(
+                    data = storyData,
+                    onDismiss = { activeStoryShareData = null },
+                    onStatusMessage = viewModel::showStatus
+                )
+            }
         }
     }
 
@@ -908,181 +1023,31 @@ fun VeeryaApp(
         PostWorkoutSummaryModal(
             summary = workoutSummary,
             weightUnit = uiState.customization.weightUnit,
-            onDismiss = viewModel::dismissWorkoutSessionSummary
-        )
-    }
-}
-
-@Composable
-private fun LumaFloatingPillDock(
-    activeTab: LumaDockTab?,
-    onSelectTab: (LumaDockTab) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val vc = VeeryaTheme.colors
-    val dockShape = RoundedCornerShape(999.dp)
-    val dockGlassBrush = if (vc.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xD4161618), // subtle obsidian top specular mist
-                Color(0xBF0F0F0F), // rgba(15, 15, 15, 0.75) liquid obsidian body
-                Color(0xD90A0A0C)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                vc.glassTop.copy(alpha = 0.80f),
-                vc.tabBarBackground
-            )
-        )
-    }
-    val dockSpecularBorder = if (vc.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.10f),
-                Color.White.copy(alpha = 0.04f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.90f),
-                vc.border.copy(alpha = 0.45f)
-            )
-        )
-    }
-    val activeCapsuleBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0x5AE50914), // glossy translucent crimson top specular
-            Color(0x36E50914),
-            Color(0x22E50914)
-        )
-    )
-    val activeCapsuleRim = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.34f), // subtle top highlight
-            CrimsonAccent.copy(alpha = 0.92f), // #E50914 inner rim glow
-            CrimsonAccent.copy(alpha = 0.65f)
-        )
-    )
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .clip(dockShape)
-                .background(dockGlassBrush)
-                .border(BorderStroke(1.dp, dockSpecularBorder), dockShape)
-                .testTag("liquid_glass_bottom_nav")
-        ) {
-            if (!vc.zenMode) {
-                GlossyGlassOpticalOverlay(
-                    cornerRadius = 36.dp,
-                    accentHighlight = false,
-                    modifier = Modifier.matchParentSize()
+            onDismiss = viewModel::dismissWorkoutSessionSummary,
+            onShareStory = {
+                openStoryShare(
+                    "Workout Complete",
+                    workoutSummary.totalDurationMinutes,
+                    workoutSummary.totalCaloriesBurned
                 )
             }
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-            ) {
-                val tabs = LumaDockTab.entries
-                val tabWidth = maxWidth / tabs.size
-                val selectedIndex = activeTab?.let { tabs.indexOf(it) } ?: -1
+        )
+    }
 
-                if (selectedIndex >= 0) {
-                    val indicatorOffset by animateDpAsState(
-                        targetValue = tabWidth * selectedIndex,
-                        animationSpec = spring(
-                            dampingRatio = 0.72f,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "dock_sliding_pill_offset"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .offset(x = indicatorOffset)
-                            .width(tabWidth)
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(activeCapsuleBrush)
-                            .border(BorderStroke(1.dp, activeCapsuleRim), RoundedCornerShape(999.dp))
-                            .testTag("dock_sliding_crimson_pill")
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    tabs.forEach { tab ->
-                        val selected = tab == activeTab
-                        val tintColor by animateColorAsState(
-                            targetValue = if (selected) Color.White else Color(0xFF8E8E93),
-                            animationSpec = tween(200),
-                            label = "dock_pill_tint"
-                        )
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.10f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = 0.62f,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "dock_icon_scale"
-                        )
-                        val interactionSource = remember { MutableInteractionSource() }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 50.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .testTag("bottom_nav_${tab.label.lowercase()}")
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = null,
-                                    onClick = { onSelectTab(tab) }
-                                )
-                                .padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = tintColor,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = tintColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+    val sessionSummary = uiState.completedSessionSummary
+    if (sessionSummary != null) {
+        SessionSummaryModal(
+            summary = sessionSummary,
+            weightUnit = uiState.customization.weightUnit,
+            onDismiss = viewModel::dismissCompletedSessionSummary,
+            onShareStory = {
+                viewModel.dismissCompletedSessionSummary()
+                openStoryShare(
+                    "Workout Complete",
+                    sessionSummary.durationMinutes,
+                    sessionSummary.caloriesBurned
+                )
             }
-        }
+        )
     }
 }

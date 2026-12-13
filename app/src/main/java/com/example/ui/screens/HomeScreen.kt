@@ -122,10 +122,12 @@ import com.example.ui.components.LumaSmoothAreaChart
 import com.example.ui.components.LumaWeekDayItem
 import com.example.ui.components.PillBadge
 import com.example.ui.components.SectionHeading
+import com.example.domain.DailyDisciplineDay
 import com.example.ui.components.TactileTickBadge
 import com.example.ui.components.TapToExpandCard
 import com.example.ui.components.TapasyaModeEasterEggCard
 import com.example.ui.components.TimeWindowEasterEggPill
+import com.example.ui.components.UnifiedDisciplineHeatmap
 import com.example.ui.components.rememberTactileTickMotion
 import com.example.ui.components.triggerTactileTickHaptic
 import com.example.ui.haptics.LocalVeeryaHaptics
@@ -201,7 +203,8 @@ fun HomeScreen(
     onUnlockTapasyaMode: () -> Boolean = { false },
     trainingProfile: TrainingProfile = TrainingProfile(),
     onToggleHabit: (String) -> Unit = {},
-    onLogWaterPour: (Double) -> Unit = {}
+    onLogWaterPour: (Double) -> Unit = {},
+    unifiedDisciplineDays: List<DailyDisciplineDay> = emptyList()
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -875,14 +878,24 @@ fun HomeScreen(
                         trailingBadge = "${habitsDoneToday}/${todayHabits.size}",
                         headerTestTag = "home_charya_momentum_toggle"
                     ) {
-                        HomeCharyaMiniHeatmapCard(
-                            habits = habits,
-                            todayCal = todayCal,
-                            todayKey = todayKey,
-                            streakDays = charyaTopStreakDays,
-                            onToggleHabit = onToggleHabit,
-                            onOpenCharya = { onNavigate(ModuleName.Charya) }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (unifiedDisciplineDays.isNotEmpty()) {
+                                UnifiedDisciplineHeatmap(
+                                    days = unifiedDisciplineDays,
+                                    compact = true,
+                                    title = "3-IN-1 DISCIPLINE HEATMAP",
+                                    testTag = "home_unified_discipline_heatmap"
+                                )
+                            }
+                            HomeCharyaMiniHeatmapCard(
+                                habits = habits,
+                                todayCal = todayCal,
+                                todayKey = todayKey,
+                                streakDays = charyaTopStreakDays,
+                                onToggleHabit = onToggleHabit,
+                                onOpenCharya = { onNavigate(ModuleName.Charya) }
+                            )
+                        }
                     }
                 }
 

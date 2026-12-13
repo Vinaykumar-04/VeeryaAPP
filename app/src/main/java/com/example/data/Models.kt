@@ -956,6 +956,69 @@ object DefaultSupplements {
 }
 
 @Serializable
+data class CustomSplitExercise(
+    val exerciseId: String,
+    val name: String,
+    val primaryMuscleKey: String,
+    val sets: Int = 4,
+    val minReps: Int = 8,
+    val maxReps: Int = 12,
+    val restSeconds: Int = 90
+)
+
+@Serializable
+data class CustomWorkoutSplit(
+    val id: String,
+    val name: String,
+    val focusLabel: String = "Custom",
+    val exercises: List<CustomSplitExercise> = emptyList(),
+    val createdAtEpochMs: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class ActiveSetLogDraft(
+    val setNumber: Int,
+    val weightKg: Double = 0.0,
+    val reps: Int = 8,
+    val completed: Boolean = false,
+    val isPr: Boolean = false,
+    val estimated1RmKg: Double = 0.0
+)
+
+@Serializable
+data class ActiveSessionExerciseDraft(
+    val slotId: String,
+    val baseExerciseId: String,
+    val displayName: String,
+    val primaryMuscleKey: String,
+    val secondaryMuscleKeys: List<String> = emptyList(),
+    val isCompound: Boolean = true,
+    val metValue: Double = 5.5,
+    val minReps: Int = 6,
+    val maxReps: Int = 10,
+    val restSeconds: Int = 90,
+    val sets: List<ActiveSetLogDraft> = emptyList()
+)
+
+@Serializable
+data class ActiveSessionDraft(
+    val sessionId: String,
+    val title: String,
+    val splitType: String = "Auto",
+    val startedAtEpochMs: Long = System.currentTimeMillis(),
+    val restEndEpochMs: Long = 0L,
+    val restDurationSec: Int = 90,
+    val exercises: List<ActiveSessionExerciseDraft> = emptyList()
+) {
+    val totalCompletedSets: Int get() = exercises.sumOf { ex -> ex.sets.count { it.completed } }
+    val totalPrCount: Int get() = exercises.sumOf { ex -> ex.sets.count { it.completed && it.isPr } }
+    fun remainingRestSeconds(nowMs: Long = System.currentTimeMillis()): Int {
+        if (restEndEpochMs <= nowMs) return 0
+        return kotlin.math.ceil((restEndEpochMs - nowMs) / 1000.0).toInt().coerceAtLeast(1)
+    }
+}
+
+@Serializable
 data class PersistedWorkspace(
     val theme: String = "dark",
     val customization: AppCustomization = AppCustomization(),
@@ -970,6 +1033,8 @@ data class PersistedWorkspace(
     val todoRemindersEnabled: Boolean = true,
     val workouts: List<WorkoutLog> = emptyList(),
     val customExercises: List<CustomExerciseItem> = emptyList(),
+    val customSplits: List<CustomWorkoutSplit> = emptyList(),
+    val activeSessionDraft: ActiveSessionDraft? = null,
     val wellnessLogs: List<WellnessLog> = emptyList(),
     val goals: List<LearningGoal> = emptyList(),
     val stepLog: StepLog = StepLog(date = DateUtils.localDateKey(), steps = 0, target = 10000),
@@ -998,6 +1063,7 @@ data class BackupPayload(
     val todoRemindersEnabled: Boolean? = null,
     val workouts: List<WorkoutLog> = emptyList(),
     val customExercises: List<CustomExerciseItem> = emptyList(),
+    val customSplits: List<CustomWorkoutSplit> = emptyList(),
     val wellnessLogs: List<WellnessLog> = emptyList(),
     val goals: List<LearningGoal> = emptyList(),
     val stepLog: StepLog? = null,

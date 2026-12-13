@@ -91,6 +91,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.domain.DailyDisciplineDay
 import com.example.ui.components.CharyaContributionHabitCard
 import com.example.ui.components.CharyaDayWorkspaceSheet
 import com.example.ui.components.CharyaStreakMilestone
@@ -100,6 +101,7 @@ import com.example.ui.components.GuidedCharyaSetupSheet
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StyledTextField
 import com.example.ui.components.TactileTickBadge
+import com.example.ui.components.UnifiedDisciplineHeatmap
 import com.example.ui.components.rememberTactileTickMotion
 import com.example.ui.components.triggerTactileTickHaptic
 import com.example.ui.haptics.LocalVeeryaHaptics
@@ -156,7 +158,8 @@ fun CharyaScreen(
     onAddDayTask: (habitId: String, dayNumber: Int, text: String) -> Unit = { _, _, _ -> },
     onDeleteDayTask: (habitId: String, dayNumber: Int, itemId: String) -> Unit = { _, _, _ -> },
     onApplyDayTemplate: (habitId: String, dayNumber: Int, tasks: List<String>) -> Unit = { _, _, _ -> },
-    onCompleteCharyaDay: (habitId: String, dayNumber: Int) -> Unit = { _, _ -> }
+    onCompleteCharyaDay: (habitId: String, dayNumber: Int) -> Unit = { _, _ -> },
+    unifiedDisciplineDays: List<DailyDisciplineDay> = emptyList()
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -434,6 +437,15 @@ fun CharyaScreen(
                     height = 6.dp
                 )
             }
+        }
+
+        // UNIFIED 3-IN-1 DISCIPLINE HEATMAP (Train + Fuel + Charya)
+        if (unifiedDisciplineDays.isNotEmpty()) {
+            UnifiedDisciplineHeatmap(
+                days = unifiedDisciplineDays,
+                compact = false,
+                testTag = "charya_unified_discipline_heatmap"
+            )
         }
 
         // CONTRIBUTION HEATMAP HABIT CARDS

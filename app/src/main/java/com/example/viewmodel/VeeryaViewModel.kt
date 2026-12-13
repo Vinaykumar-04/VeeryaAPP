@@ -11,17 +11,23 @@ import com.example.ai.AiFoodEstimate
 import com.example.ai.GeneratedExercise
 import com.example.ai.GeneratedWorkoutPlan
 import com.example.ai.VeeryaAiService
+import com.example.data.ActiveSessionDraft
+import com.example.data.ActiveSessionExerciseDraft
+import com.example.data.ActiveSetLogDraft
 import com.example.data.AppCustomization
 import com.example.data.AppIconBackground
 import com.example.data.AppIconManager
 import com.example.data.CharyaChecklistItem
 import com.example.data.CharyaDayPlan
+import com.example.data.CuratedExercise
 import com.example.data.CustomExerciseItem
+import com.example.data.CustomWorkoutSplit
 import com.example.data.DateUtils
 import com.example.data.DefaultSupplements
 import com.example.data.FoodLog
 import com.example.data.Habit
 import com.example.data.HabitSchedule
+import com.example.data.TrainCatalog36
 import com.example.data.LearningGoal
 import com.example.data.ModuleName
 import com.example.data.NutritionGoal
@@ -61,6 +67,9 @@ import com.example.monetization.VeeryaBillingManager
 import com.example.monetization.VeeryaDirectCheckoutManager
 import com.example.monetization.VeeryaProPlanId
 import com.example.monetization.VeeryaRewardedAdManager
+import com.example.domain.MetCalorieCalculator
+import com.example.domain.ProgressionEngine
+import com.example.notifications.RestTimerNotifier
 import com.example.notifications.RhythmCategory
 import com.example.notifications.VeeryaNotificationManager
 import com.example.sensor.DeviceStepTracker
@@ -141,6 +150,28 @@ data class ActiveGuidedWorkoutState(
     fun isResting(nowMs: Long = System.currentTimeMillis()): Boolean = restEndEpochMs > nowMs
 }
 
+data class SessionSummaryExerciseRow(
+    val exerciseName: String,
+    val completedSets: Int,
+    val topWeightKg: Double,
+    val topReps: Int,
+    val volumeKg: Double,
+    val hitPr: Boolean
+)
+
+data class SessionSummaryPayload(
+    val sessionTitle: String,
+    val durationMinutes: Int,
+    val totalSets: Int,
+    val totalVolumeKg: Double,
+    val caloriesBurned: Int,
+    val prCount: Int,
+    val exerciseRows: List<SessionSummaryExerciseRow>,
+    val trainDone: Boolean,
+    val fuelDone: Boolean,
+    val charyaDone: Boolean
+)
+
 data class VeeryaUiState(
     val activePage: ModuleName = ModuleName.Home,
     val theme: String = "dark",
@@ -196,7 +227,10 @@ data class VeeryaUiState(
     val isAnonymousUser: Boolean = false,
     val isLocalGuest: Boolean = false,
     val activeWorkoutSessionSummary: WorkoutSessionSummaryData? = null,
-    val activeGuidedWorkout: ActiveGuidedWorkoutState? = null
+    val activeGuidedWorkout: ActiveGuidedWorkoutState? = null,
+    val customSplits: List<CustomWorkoutSplit> = emptyList(),
+    val activeSessionDraft: ActiveSessionDraft? = null,
+    val completedSessionSummary: SessionSummaryPayload? = null
 ) {
     val isProEffective: Boolean
         get() = proState.isProEffective
@@ -433,6 +467,8 @@ class VeeryaViewModel(
                     supplementLogs = saved.supplementLogs,
                     trainingProfile = saved.trainingProfile,
                     customExercises = saved.customExercises,
+                    customSplits = saved.customSplits,
+                    activeSessionDraft = saved.activeSessionDraft,
                     proState = saved.proState,
                     aacharyaWaitlist = saved.aacharyaWaitlist,
                     aacharyaWaitlistAtEpochMs = saved.aacharyaWaitlistAtEpochMs,
@@ -1547,6 +1583,8 @@ class VeeryaViewModel(
             supplementLogs = state.supplementLogs,
             trainingProfile = state.trainingProfile,
             customExercises = state.customExercises,
+            customSplits = state.customSplits,
+            activeSessionDraft = state.activeSessionDraft,
             proState = state.proState,
             aacharyaWaitlist = state.aacharyaWaitlist,
             aacharyaWaitlistAtEpochMs = state.aacharyaWaitlistAtEpochMs
@@ -2389,7 +2427,8 @@ class VeeryaViewModel(
                     "$title · Milestone achieved"
                 },
                 section = "Charya",
-                badge = CelebrationBadge.FLAME
+                badge = CelebrationBadge.FLAME,
+                showShareStoryCta = true
             )
         }
     }
@@ -2465,7 +2504,8 @@ class VeeryaViewModel(
                     title = "Charya Complete",
                     subtitle = "${scheduledToday.size} / ${scheduledToday.size} habits done today",
                     section = "Charya",
-                    badge = CelebrationBadge.FLAME
+                    badge = CelebrationBadge.FLAME,
+                    showShareStoryCta = true
                 )
             } else if (targetBefore.schedule.isWeekly) {
                 val weekDates = DateUtils.currentWeekKeys().toSet()
@@ -3116,6 +3156,485 @@ class VeeryaViewModel(
             val current = state.activeGuidedWorkout ?: return@update state
             state.copy(activeGuidedWorkout = current.copy(isMinimized = minimized))
         }
+    }
+
+    // ------------------------------------------------------------------------
+    // Train Module v2: KG/LBS Toggle, Custom Split Builder & Crash-Safe Active Session
+    // ------------------------------------------------------------------------
+
+    fun setWeightUnit(unit: String) {
+        val normalized = if (unit.equals("lbs", ignoreCase = true)) "lbs" else "kg"
+        updateCustomization { it.copy(weightUnit = normalized) }
+    }
+
+    fun saveCustomWorkoutSplit(split: CustomWorkoutSplit) {
+        val cleanName = split.name.trim().take(48)
+        if (cleanName.isEmpty() || split.exercises.isEmpty()) return
+        val normalized = split.copy(
+            id = split.id.ifBlank { UUID.randomUUID().toString() },
+            name = cleanName,
+            focusLabel = split.focusLabel.trim().ifBlank { "Custom" }.take(24)
+        )
+        _uiState.update { state ->
+            val exists = state.customSplits.any { it.id == normalized.id }
+            val nextList = if (exists) {
+                state.customSplits.map { if (it.id == normalized.id) normalized else it }
+            } else {
+                listOf(normalized) + state.customSplits
+            }
+            state.copy(customSplits = nextList.take(30))
+        }
+        persistCurrent()
+        showStatus("Saved split: $cleanName")
+    }
+
+    fun deleteCustomWorkoutSplit(id: String) {
+        _uiState.update { state ->
+            state.copy(customSplits = state.customSplits.filterNot { it.id == id })
+        }
+        persistCurrent()
+    }
+
+    fun startNewActiveSession(
+        title: String,
+        splitType: String,
+        exercises: List<CuratedExercise>
+    ) {
+        if (exercises.isEmpty()) return
+        val state = _uiState.value
+        val unit = state.customization.weightUnit
+        val history = state.workouts
+
+        val exerciseDrafts = exercises.map { ex ->
+            val target = ProgressionEngine.computeDoubleProgressionTarget(
+                exercise = ex,
+                displayName = ex.name,
+                history = history,
+                unit = unit
+            )
+            // Always initialize with 5 sets for the Optional 5-Set Execution Zone (3-5 optimal)
+            val sets = (1..5).map { setNum ->
+                ActiveSetLogDraft(
+                    setNumber = setNum,
+                    weightKg = target.suggestedWeightKg,
+                    reps = target.suggestedReps,
+                    completed = false,
+                    isPr = false,
+                    estimated1RmKg = ProgressionEngine.estimatedOneRepMaxKg(target.suggestedWeightKg, target.suggestedReps)
+                )
+            }
+            ActiveSessionExerciseDraft(
+                slotId = UUID.randomUUID().toString(),
+                baseExerciseId = ex.id,
+                displayName = ex.name,
+                primaryMuscleKey = ex.primaryMuscle.name,
+                secondaryMuscleKeys = ex.secondaryMuscles.map { it.name },
+                isCompound = ex.isCompound,
+                metValue = ex.metValue,
+                minReps = ex.minReps,
+                maxReps = ex.maxReps,
+                restSeconds = 90,
+                sets = sets
+            )
+        }
+
+        val draft = ActiveSessionDraft(
+            sessionId = UUID.randomUUID().toString(),
+            title = title.trim().ifBlank { "Training Session" }.take(48),
+            splitType = splitType.ifBlank { "Auto" },
+            startedAtEpochMs = System.currentTimeMillis(),
+            restEndEpochMs = 0L,
+            restDurationSec = 90,
+            exercises = exerciseDrafts
+        )
+        _uiState.update { it.copy(activeSessionDraft = draft, completedSessionSummary = null) }
+        persistCurrent()
+    }
+
+    fun startActiveSessionFromCustomSplit(split: CustomWorkoutSplit) {
+        val state = _uiState.value
+        val unit = state.customization.weightUnit
+        val history = state.workouts
+
+        val exerciseDrafts = split.exercises.mapNotNull { item ->
+            val curated = TrainCatalog36.byId(item.exerciseId) ?: TrainCatalog36.findByName(item.name)
+            val displayName = item.name.ifBlank { curated?.name ?: return@mapNotNull null }
+            val target = if (curated != null) {
+                ProgressionEngine.computeDoubleProgressionTarget(curated, displayName, history, unit)
+            } else null
+            val initialWeightKg = target?.suggestedWeightKg ?: curated?.defaultWeightKg ?: 20.0
+            val initialReps = target?.suggestedReps ?: item.minReps
+            val setCount = item.sets.coerceIn(3, 8).coerceAtLeast(5)
+            ActiveSessionExerciseDraft(
+                slotId = UUID.randomUUID().toString(),
+                baseExerciseId = curated?.id ?: item.exerciseId,
+                displayName = displayName,
+                primaryMuscleKey = curated?.primaryMuscle?.name ?: item.primaryMuscleKey,
+                secondaryMuscleKeys = curated?.secondaryMuscles?.map { it.name }.orEmpty(),
+                isCompound = curated?.isCompound ?: true,
+                metValue = curated?.metValue ?: 5.5,
+                minReps = item.minReps,
+                maxReps = item.maxReps,
+                restSeconds = item.restSeconds.coerceIn(30, 240),
+                sets = (1..setCount).map { setNum ->
+                    ActiveSetLogDraft(
+                        setNumber = setNum,
+                        weightKg = initialWeightKg,
+                        reps = initialReps,
+                        completed = false,
+                        isPr = false,
+                        estimated1RmKg = ProgressionEngine.estimatedOneRepMaxKg(initialWeightKg, initialReps)
+                    )
+                }
+            )
+        }
+        if (exerciseDrafts.isEmpty()) return
+        val draft = ActiveSessionDraft(
+            sessionId = UUID.randomUUID().toString(),
+            title = split.name,
+            splitType = split.focusLabel,
+            startedAtEpochMs = System.currentTimeMillis(),
+            restEndEpochMs = 0L,
+            restDurationSec = 90,
+            exercises = exerciseDrafts
+        )
+        _uiState.update { it.copy(activeSessionDraft = draft, completedSessionSummary = null) }
+        persistCurrent()
+    }
+
+    fun updateDraftSetValues(slotId: String, setNumber: Int, weightKg: Double, reps: Int) {
+        val safeWeight = if (weightKg.isFinite()) weightKg.coerceIn(0.0, 1000.0) else 0.0
+        val safeReps = reps.coerceIn(1, 200)
+        val history = _uiState.value.workouts
+        _uiState.update { state ->
+            val draft = state.activeSessionDraft ?: return@update state
+            val updatedExercises = draft.exercises.map { ex ->
+                if (ex.slotId != slotId) ex
+                else {
+                    val priorBest = ex.sets
+                        .filter { it.completed && it.setNumber != setNumber }
+                        .maxOfOrNull { it.estimated1RmKg } ?: 0.0
+                    ex.copy(
+                        sets = ex.sets.map { set ->
+                            if (set.setNumber != setNumber) set
+                            else {
+                                val est1Rm = ProgressionEngine.estimatedOneRepMaxKg(safeWeight, safeReps)
+                                val isPr = set.completed && ProgressionEngine.isNewPersonalRecord(
+                                    exerciseName = ex.displayName,
+                                    weightKg = safeWeight,
+                                    reps = safeReps,
+                                    history = history,
+                                    sessionPriorBest1RmKg = priorBest
+                                )
+                                set.copy(
+                                    weightKg = safeWeight,
+                                    reps = safeReps,
+                                    estimated1RmKg = est1Rm,
+                                    isPr = isPr
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+            state.copy(activeSessionDraft = draft.copy(exercises = updatedExercises))
+        }
+        persistCurrent()
+    }
+
+    fun swipeCompleteDraftSet(slotId: String, setNumber: Int) {
+        val state = _uiState.value
+        val draft = state.activeSessionDraft ?: return
+        val history = state.workouts
+        var completedExerciseName = ""
+        var restSecToStart = 90
+
+        val updatedExercises = draft.exercises.map { ex ->
+            if (ex.slotId != slotId) ex
+            else {
+                completedExerciseName = ex.displayName
+                restSecToStart = ex.restSeconds.coerceIn(30, 240)
+                val priorBest = ex.sets
+                    .filter { it.completed && it.setNumber != setNumber }
+                    .maxOfOrNull { it.estimated1RmKg } ?: 0.0
+                ex.copy(
+                    sets = ex.sets.map { set ->
+                        if (set.setNumber != setNumber) set
+                        else {
+                            val est1Rm = ProgressionEngine.estimatedOneRepMaxKg(set.weightKg, set.reps)
+                            val isPr = ProgressionEngine.isNewPersonalRecord(
+                                exerciseName = ex.displayName,
+                                weightKg = set.weightKg,
+                                reps = set.reps,
+                                history = history,
+                                sessionPriorBest1RmKg = priorBest
+                            )
+                            set.copy(
+                                completed = true,
+                                estimated1RmKg = est1Rm,
+                                isPr = isPr
+                            )
+                        }
+                    }
+                )
+            }
+        }
+
+        val restEnd = System.currentTimeMillis() + restSecToStart * 1000L
+        val updatedDraft = draft.copy(
+            exercises = updatedExercises,
+            restEndEpochMs = restEnd,
+            restDurationSec = restSecToStart
+        )
+        _uiState.update { it.copy(activeSessionDraft = updatedDraft) }
+        persistCurrent()
+
+        if (completedExerciseName.isNotBlank()) {
+            RestTimerNotifier.showRestCountdown(
+                context = appContext,
+                exerciseName = completedExerciseName,
+                endEpochMs = restEnd
+            )
+        }
+    }
+
+    fun uncompleteDraftSet(slotId: String, setNumber: Int) {
+        _uiState.update { state ->
+            val draft = state.activeSessionDraft ?: return@update state
+            val updated = draft.exercises.map { ex ->
+                if (ex.slotId != slotId) ex
+                else ex.copy(
+                    sets = ex.sets.map { s ->
+                        if (s.setNumber == setNumber) s.copy(completed = false, isPr = false) else s
+                    }
+                )
+            }
+            state.copy(activeSessionDraft = draft.copy(exercises = updated))
+        }
+        persistCurrent()
+    }
+
+    fun addExtraSetToDraftExercise(slotId: String) {
+        _uiState.update { state ->
+            val draft = state.activeSessionDraft ?: return@update state
+            val updated = draft.exercises.map { ex ->
+                if (ex.slotId != slotId || ex.sets.size >= 8) ex
+                else {
+                    val last = ex.sets.lastOrNull()
+                    val nextNum = (last?.setNumber ?: ex.sets.size) + 1
+                    ex.copy(
+                        sets = ex.sets + ActiveSetLogDraft(
+                            setNumber = nextNum,
+                            weightKg = last?.weightKg ?: 20.0,
+                            reps = last?.reps ?: ex.minReps,
+                            completed = false,
+                            isPr = false,
+                            estimated1RmKg = last?.estimated1RmKg ?: 0.0
+                        )
+                    )
+                }
+            }
+            state.copy(activeSessionDraft = draft.copy(exercises = updated))
+        }
+        persistCurrent()
+    }
+
+    /**
+     * In-Session Only Variation Swapper:
+     * Updates the exercise displayName strictly inside the live ActiveSessionDraft
+     * without mutating any saved CustomWorkoutSplit or template.
+     */
+    fun swapDraftExerciseVariation(slotId: String, newVariationName: String) {
+        val clean = newVariationName.trim().take(60)
+        if (clean.isEmpty()) return
+        val state = _uiState.value
+        val unit = state.customization.weightUnit
+        val history = state.workouts
+
+        _uiState.update { s ->
+            val draft = s.activeSessionDraft ?: return@update s
+            val updated = draft.exercises.map { ex ->
+                if (ex.slotId != slotId) ex
+                else {
+                    val curated = TrainCatalog36.byId(ex.baseExerciseId) ?: TrainCatalog36.findByName(clean)
+                    val target = if (curated != null) {
+                        ProgressionEngine.computeDoubleProgressionTarget(curated, clean, history, unit)
+                    } else null
+                    ex.copy(
+                        displayName = clean,
+                        sets = ex.sets.map { set ->
+                            if (set.completed) set
+                            else set.copy(
+                                weightKg = target?.suggestedWeightKg ?: set.weightKg,
+                                reps = target?.suggestedReps ?: set.reps
+                            )
+                        }
+                    )
+                }
+            }
+            s.copy(activeSessionDraft = draft.copy(exercises = updated))
+        }
+        persistCurrent()
+    }
+
+    fun adjustDraftRestSeconds(deltaSec: Int) {
+        val draft = _uiState.value.activeSessionDraft ?: return
+        val now = System.currentTimeMillis()
+        val base = maxOf(now, draft.restEndEpochMs)
+        val nextEnd = (base + deltaSec * 1000L).coerceAtLeast(now)
+        val nextDuration = ((nextEnd - now) / 1000L).toInt().coerceIn(0, 360)
+        _uiState.update { state ->
+            state.copy(
+                activeSessionDraft = draft.copy(
+                    restEndEpochMs = if (nextDuration > 0) nextEnd else 0L,
+                    restDurationSec = maxOf(draft.restDurationSec, nextDuration)
+                )
+            )
+        }
+        persistCurrent()
+        if (nextDuration > 0) {
+            val activeExName = draft.exercises.firstOrNull { ex -> ex.sets.any { !it.completed } }?.displayName
+                ?: draft.title
+            RestTimerNotifier.showRestCountdown(appContext, activeExName, nextEnd)
+        } else {
+            RestTimerNotifier.cancel(appContext)
+        }
+    }
+
+    fun skipDraftRest() {
+        _uiState.update { state ->
+            val draft = state.activeSessionDraft ?: return@update state
+            state.copy(activeSessionDraft = draft.copy(restEndEpochMs = 0L))
+        }
+        RestTimerNotifier.cancel(appContext)
+        persistCurrent()
+    }
+
+    fun discardActiveSessionDraft() {
+        RestTimerNotifier.cancel(appContext)
+        _uiState.update { it.copy(activeSessionDraft = null) }
+        persistCurrent()
+    }
+
+    /**
+     * Completes the live ActiveSessionDraft:
+     * 1. Logs every exercise with >= 1 completed set into WorkoutLog (normalized in kg).
+     * 2. Calculates MET-based calories burned and syncs directly into Fuel & Unified Heatmap.
+     * 3. Clears activeSessionDraft, cancels lock-screen rest timer, and launches frosted-glass SessionSummaryModal.
+     */
+    fun finishActiveSessionDraft() {
+        val state = _uiState.value
+        val draft = state.activeSessionDraft ?: return
+        RestTimerNotifier.cancel(appContext)
+
+        val today = DateUtils.localDateKey()
+        val elapsedMin = (((System.currentTimeMillis() - draft.startedAtEpochMs) / 60_000L).toInt()).coerceIn(5, 240)
+        val bodyWeightKg = state.customization.bodyWeightKg
+
+        val activeExercises = draft.exercises.filter { ex -> ex.sets.any { it.completed } }
+        if (activeExercises.isEmpty()) {
+            _uiState.update { it.copy(activeSessionDraft = null) }
+            persistCurrent()
+            showStatus("No completed sets logged")
+            return
+        }
+
+        val avgMet = activeExercises.map { it.metValue }.average().takeIf { it.isFinite() } ?: 5.5
+        val totalCaloriesBurned = MetCalorieCalculator.calculateSessionCalories(
+            averageMet = avgMet,
+            bodyWeightKg = bodyWeightKg,
+            durationMinutes = elapsedMin
+        )
+        val totalCompletedSets = activeExercises.sumOf { ex -> ex.sets.count { it.completed } }.coerceAtLeast(1)
+
+        val newWorkoutLogs = mutableListOf<WorkoutLog>()
+        val summaryRows = mutableListOf<SessionSummaryExerciseRow>()
+        var totalVolumeKg = 0.0
+        var totalPrCount = 0
+
+        activeExercises.forEach { ex ->
+            val doneSets = ex.sets.filter { it.completed }
+            val topSet = doneSets.maxByOrNull { it.estimated1RmKg } ?: doneSets.first()
+            val exVolume = doneSets.sumOf { (if (it.weightKg > 0.0) it.weightKg else bodyWeightKg * 0.5) * it.reps }
+            val exHitPr = doneSets.any { it.isPr }
+            if (exHitPr) totalPrCount += doneSets.count { it.isPr }
+            totalVolumeKg += exVolume
+
+            val proportionalCalories = ((doneSets.size.toDouble() / totalCompletedSets.toDouble()) * totalCaloriesBurned)
+                .roundToInt().coerceAtLeast(8)
+            val proportionalMinutes = ((doneSets.size.toDouble() / totalCompletedSets.toDouble()) * elapsedMin)
+                .roundToInt().coerceAtLeast(2)
+
+            newWorkoutLogs += WorkoutLog(
+                id = UUID.randomUUID().toString(),
+                date = today,
+                exercise = ex.displayName,
+                sets = doneSets.size.coerceIn(1, 8),
+                reps = topSet.reps.coerceAtLeast(1),
+                weight = topSet.weightKg.coerceAtLeast(0.0),
+                discipline = state.trainingProfile.discipline,
+                durationMinutes = proportionalMinutes,
+                activityCategory = WorkoutActivityCategory.STRENGTH,
+                caloriesBurned = proportionalCalories
+            )
+
+            summaryRows += SessionSummaryExerciseRow(
+                exerciseName = ex.displayName,
+                completedSets = doneSets.size,
+                topWeightKg = topSet.weightKg,
+                topReps = topSet.reps,
+                volumeKg = exVolume,
+                hitPr = exHitPr
+            )
+        }
+
+        val todayFoods = state.foodLogs.filter { it.date == today }
+        val proteinTarget = (state.nutritionGoal?.targetProtein ?: 150).coerceAtLeast(40)
+        val calorieTarget = (state.nutritionGoal?.targetCalories ?: 2200).coerceAtLeast(1000)
+        val todayProtein = todayFoods.sumOf { it.protein }
+        val todayCals = todayFoods.sumOf { it.calories }
+        val fuelDone = todayFoods.isNotEmpty() && (
+            todayProtein >= (proteinTarget * 0.80).toInt() ||
+                todayCals in (calorieTarget * 0.80).toInt()..(calorieTarget * 1.15).toInt()
+            )
+        val todayDow = DateUtils.dayOfWeekJs()
+        val scheduledHabits = state.habits.filter {
+            com.example.data.DomainLogic.isScheduledToday(it.schedule, todayDow, includeWeekly = false)
+        }
+        val charyaDone = if (scheduledHabits.isNotEmpty()) {
+            scheduledHabits.all { today in it.completions }
+        } else {
+            state.habits.any { today in it.completions }
+        }
+
+        val summaryPayload = SessionSummaryPayload(
+            sessionTitle = draft.title,
+            durationMinutes = elapsedMin,
+            totalSets = totalCompletedSets,
+            totalVolumeKg = totalVolumeKg,
+            caloriesBurned = totalCaloriesBurned,
+            prCount = totalPrCount,
+            exerciseRows = summaryRows,
+            trainDone = true,
+            fuelDone = fuelDone,
+            charyaDone = charyaDone
+        )
+
+        _uiState.update { s ->
+            s.copy(
+                workouts = newWorkoutLogs + s.workouts,
+                activeSessionDraft = null,
+                completedSessionSummary = summaryPayload,
+                trainingProfile = s.trainingProfile.copy(
+                    lastCompletedSplitDate = today
+                )
+            )
+        }
+        persistCurrent()
+    }
+
+    fun dismissCompletedSessionSummary() {
+        _uiState.update { it.copy(completedSessionSummary = null) }
     }
 
     fun finishActiveGuidedWorkoutEarly() {
@@ -4079,7 +4598,8 @@ class VeeryaViewModel(
         title: String,
         subtitle: String,
         section: String,
-        badge: CelebrationBadge
+        badge: CelebrationBadge,
+        showShareStoryCta: Boolean = false
     ) {
         _uiState.update {
             it.copy(
@@ -4088,7 +4608,8 @@ class VeeryaViewModel(
                     title = title,
                     subtitle = subtitle,
                     section = section,
-                    badge = badge
+                    badge = badge,
+                    showShareStoryCta = showShareStoryCta
                 )
             )
         }

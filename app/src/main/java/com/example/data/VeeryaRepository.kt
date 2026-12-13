@@ -88,6 +88,7 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             todoRemindersEnabled = workspace.todoRemindersEnabled,
             workouts = workspace.workouts,
             customExercises = workspace.customExercises,
+            customSplits = workspace.customSplits,
             wellnessLogs = workspace.wellnessLogs,
             goals = workspace.goals,
             stepLog = workspace.stepLog,
@@ -134,6 +135,7 @@ class VeeryaRepository(context: Context, userId: String? = null) {
                     todoRemindersEnabled = payload.todoRemindersEnabled ?: true,
                     workouts = payload.workouts,
                     customExercises = payload.customExercises,
+                    customSplits = payload.customSplits,
                     wellnessLogs = payload.wellnessLogs,
                     goals = payload.goals,
                     stepLog = payload.stepLog ?: StepLog(DateUtils.localDateKey(), 0, 10000),
@@ -543,6 +545,25 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             .sortedByDescending { it.takenAtEpochMs }
             .take(365)
 
+        val normalizedCustomSplits = workspace.customSplits
+            .filter { it.name.isNotBlank() && it.exercises.isNotEmpty() }
+            .map { split ->
+                split.copy(
+                    id = split.id.ifBlank { UUID.randomUUID().toString() },
+                    name = split.name.trim().take(48),
+                    focusLabel = split.focusLabel.trim().ifBlank { "Custom" }.take(24),
+                    exercises = split.exercises.map { ex ->
+                        ex.copy(
+                            sets = ex.sets.coerceIn(1, 8),
+                            minReps = ex.minReps.coerceIn(1, 50),
+                            maxReps = ex.maxReps.coerceIn(ex.minReps.coerceIn(1, 50), 60),
+                            restSeconds = ex.restSeconds.coerceIn(15, 300)
+                        )
+                    }.take(12)
+                )
+            }
+            .take(30)
+
         return workspace.copy(
             theme = normalizedTheme,
             customization = normalizedCustom,
@@ -553,6 +574,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             workouts = normalizedWorkouts,
             trainingProfile = normalizedTrainingProfile,
             customExercises = normalizedCustomExercises,
+            customSplits = normalizedCustomSplits,
+            activeSessionDraft = workspace.activeSessionDraft,
             stepLog = normalizedSteps,
             foodLogs = normalizedFoods,
             nutritionGoal = normalizedGoal,

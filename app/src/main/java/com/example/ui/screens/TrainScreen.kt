@@ -195,7 +195,8 @@ fun TrainScreen(
     dailySmartAllowanceToday: Int = 3,
     onOpenPaywall: (String?) -> Unit = {},
     onHideBottomBarChanged: (Boolean) -> Unit = {},
-    onResetScroll: () -> Unit = {}
+    onResetScroll: () -> Unit = {},
+    onShareCompletedWorkout: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -1136,7 +1137,8 @@ fun TrainScreen(
                     todayCaloriesBurned = todayCaloriesBurned,
                     nextDayNumber = upcomingBonusDay?.dayNumber ?: 2,
                     nextDayTitle = upcomingBonusDay?.dayTitle ?: "Next Split Day",
-                    onRequestBonusSession = { showBonusSessionDialog = true }
+                    onRequestBonusSession = { showBonusSessionDialog = true },
+                    onShareCompletedWorkout = onShareCompletedWorkout
                 )
             } else if (isPro && trainingProfile.weeklySplit.isNotEmpty()) {
                 MinimalTodaySplitHubCard(

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -211,6 +212,7 @@ fun CompletedWorkoutCollapsedBar(
     nextDayNumber: Int,
     nextDayTitle: String,
     onRequestBonusSession: () -> Unit,
+    onShareCompletedWorkout: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -349,8 +351,22 @@ fun CompletedWorkoutCollapsedBar(
                     }
                 }
 
+                if (onShareCompletedWorkout != null) {
+                    PrimaryAccentButton(
+                        text = "Share Today's Workout Story",
+                        icon = Icons.Filled.Share,
+                        onClick = {
+                            haptics.select()
+                            onShareCompletedWorkout()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("train_completed_share_story_button")
+                    )
+                }
+
                 // Bonus Session Button (Opens Frosted Glass confirmation pop-up)
-                PrimaryAccentButton(
+                IosSecondaryButton(
                     text = "Bonus Session · Unlock Day $nextDayNumber",
                     icon = Icons.Filled.Bolt,
                     onClick = {

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +91,8 @@ data class TargetCelebrationEvent(
     val title: String,
     val subtitle: String,
     val section: String = "Target Complete",
-    val badge: CelebrationBadge = CelebrationBadge.CHECK
+    val badge: CelebrationBadge = CelebrationBadge.CHECK,
+    val showShareStoryCta: Boolean = false
 )
 
 private data class CelebrationSpark(
@@ -105,6 +107,7 @@ private data class CelebrationSpark(
 fun TargetCelebrationOverlay(
     event: TargetCelebrationEvent?,
     onDismiss: () -> Unit,
+    onShareStory: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -166,7 +169,7 @@ fun TargetCelebrationOverlay(
                     animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
                 )
             }
-            delay(2400L)
+            delay(if (event.showShareStoryCta && onShareStory != null) 6500L else 2400L)
             onDismiss()
         }
     }
@@ -408,6 +411,41 @@ fun TargetCelebrationOverlay(
                             color = vc.muted,
                             textAlign = TextAlign.Center
                         )
+                    }
+
+                    if (current.showShareStoryCta && onShareStory != null) {
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Surface(
+                            onClick = {
+                                haptics.select()
+                                onDismiss()
+                                onShareStory()
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = vc.accent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("celebration_share_story_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Share,
+                                    contentDescription = "Share to Instagram Story",
+                                    tint = vc.onAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Share Today's Win",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = vc.onAccent
+                                )
+                            }
+                        }
                     }
                 }
             }
