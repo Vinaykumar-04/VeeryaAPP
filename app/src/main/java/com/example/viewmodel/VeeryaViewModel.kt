@@ -3812,28 +3812,20 @@ class VeeryaViewModel(
                     activeGoal = activeGoal
                 )
                 _uiState.update { it.copy(aiFoodState = AiFoodState.Success(estimate)) }
-            } catch (e: TimeoutCancellationException) {
-                if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "AI food calculation timed out after fallback attempt", e)
-                }
-                _uiState.update {
-                    it.copy(
-                        aiFoodState = AiFoodState.Error(
-                            "Calorie calculation timed out. Please try again."
-                        )
-                    )
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "AI food calculation failed", e)
+                    Log.w(TAG, "Cloud AI food estimate unavailable (${e.localizedMessage}); using offline estimator", e)
                 }
+                val offlineEstimate = com.example.ai.LocalNutritionEstimator.estimate(
+                    foodQuery = clean,
+                    mealType = mealType
+                )
                 _uiState.update {
                     it.copy(
-                        aiFoodState = AiFoodState.Error(
-                            e.localizedMessage ?: "Failed to estimate calories and macros."
-                        )
+                        aiFoodState = AiFoodState.Success(offlineEstimate),
+                        statusBanner = "Estimated offline · Review & adjust macros if needed"
                     )
                 }
             }

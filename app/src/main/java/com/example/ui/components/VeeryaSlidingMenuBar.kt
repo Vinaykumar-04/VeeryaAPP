@@ -8,9 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,15 +47,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -65,7 +71,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ModuleName
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -82,11 +90,11 @@ enum class VeeryaDockTab(
 }
 
 /**
- * Gesture-driven floating pill bottom navigation bar with:
- * - Bidirectional HorizontalPager synchronization (tracks swipes & taps smoothly)
- * - Tap-to-slide spring physics
- * - Hold-and-drag live scrubbing with haptic ticks across tab boundaries
- * - 100% dynamic adaptation to VeeryaTheme.colors (zero hardcoded theme accents)
+ * Gesture-driven, theme-reactive floating pill bottom navigation bar with:
+ * - Press-and-hold (~160ms) + slide to smoothly move across tabs with haptic ticks
+ * - Instant horizontal slide/scrub with 1:1 HorizontalPager sync
+ * - Crisp tap-to-switch spring animation
+ * - Full theme color adaptation (dock tint, border rim, vivid active pill, and contrast icons/labels)
  */
 @Composable
 fun VeeryaSlidingMenuBar(
@@ -103,77 +111,77 @@ fun VeeryaSlidingMenuBar(
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
 
-    val dockShape = RoundedCornerShape(999.dp)
-    val dockGlassBrush = if (vc.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                vc.surfaceElevated.copy(alpha = 0.88f),
-                vc.tabBarBackground.copy(alpha = 0.92f),
-                vc.background.copy(alpha = 0.94f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                vc.glassTop.copy(alpha = 0.92f),
-                vc.tabBarBackground.copy(alpha = 0.96f)
-            )
-        )
-    }
-
-    val dockSpecularBorder = if (vc.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.18f),
-                vc.accent.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.05f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.95f),
-                vc.border.copy(alpha = 0.55f)
-            )
-        )
-    }
-
-    val activeCapsuleBrush = if (vc.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                vc.accent.copy(alpha = 0.42f),
-                vc.accent.copy(alpha = 0.25f),
-                vc.accent.copy(alpha = 0.16f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                vc.accent.copy(alpha = 0.20f),
-                vc.accent.copy(alpha = 0.12f)
-            )
-        )
-    }
-
-    val activeCapsuleRim = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (vc.isDark) 0.36f else 0.72f),
-            vc.accent.copy(alpha = if (vc.isDark) 0.92f else 0.65f),
-            vc.accent.copy(alpha = if (vc.isDark) 0.60f else 0.40f)
-        )
+    val animatedAccent by animateColorAsState(
+        targetValue = vc.accent,
+        animationSpec = tween(260),
+        label = "dock_theme_accent"
+    )
+    val animatedOnAccent by animateColorAsState(
+        targetValue = vc.onAccent,
+        animationSpec = tween(260),
+        label = "dock_theme_on_accent"
     )
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFloatIndex by remember { mutableFloatStateOf(pagerState.currentPage.toFloat()) }
     var lastHapticTabIndex by remember { mutableIntStateOf(pagerState.currentPage) }
 
-    val pillLiftScale by animateFloatAsState(
-        targetValue = if (isScrubbing) 1.055f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.68f,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "sliding_pill_drag_lift"
+    val dockShape = RoundedCornerShape(999.dp)
+
+    // Dock container dynamically adapts to the active user theme color (both Dark & Light modes)
+    val dockSurfaceBrush = if (vc.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                lerp(vc.surfaceElevated, animatedAccent, 0.24f).copy(alpha = 0.94f),
+                lerp(vc.background, animatedAccent, 0.14f).copy(alpha = 0.97f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                lerp(Color.White, animatedAccent, 0.10f).copy(alpha = 0.97f),
+                lerp(vc.tabBarBackground, animatedAccent, 0.16f).copy(alpha = 0.98f)
+            )
+        )
+    }
+
+    val dockBorderBrush = Brush.verticalGradient(
+        colors = listOf(
+            animatedAccent.copy(alpha = if (isScrubbing) 0.92f else if (vc.isDark) 0.62f else 0.44f),
+            animatedAccent.copy(alpha = if (isScrubbing) 0.68f else if (vc.isDark) 0.30f else 0.22f)
+        )
+    )
+
+    // Vivid theme-colored sliding pill
+    val activeCapsuleBrush = Brush.verticalGradient(
+        colors = listOf(
+            lerp(animatedAccent, Color.White, if (isScrubbing) 0.22f else 0.12f),
+            animatedAccent,
+            lerp(animatedAccent, Color.Black, 0.10f)
+        )
+    )
+
+    val activeCapsuleRim = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (isScrubbing) 0.70f else 0.36f),
+            animatedAccent.copy(alpha = 0.95f)
+        )
+    )
+
+    val pillScaleX by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMedium),
+        label = "sliding_pill_scale_x"
+    )
+    val pillScaleY by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.09f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
+        label = "sliding_pill_scale_y"
+    )
+    val dockLiftScale by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.015f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "dock_hold_lift"
     )
 
     Box(
@@ -187,19 +195,21 @@ fun VeeryaSlidingMenuBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .graphicsLayer {
+                    scaleX = dockLiftScale
+                    scaleY = dockLiftScale
+                }
+                .shadow(
+                    elevation = if (isScrubbing) 16.dp else 10.dp,
+                    shape = dockShape,
+                    ambientColor = animatedAccent.copy(alpha = 0.45f),
+                    spotColor = animatedAccent.copy(alpha = 0.45f)
+                )
                 .clip(dockShape)
-                .background(dockGlassBrush)
-                .border(BorderStroke(1.dp, dockSpecularBorder), dockShape)
+                .background(dockSurfaceBrush)
+                .border(BorderStroke(if (isScrubbing) 1.5.dp else 1.dp, dockBorderBrush), dockShape)
                 .testTag("liquid_glass_bottom_nav")
         ) {
-            if (!vc.zenMode) {
-                GlossyGlassOpticalOverlay(
-                    cornerRadius = 36.dp,
-                    accentHighlight = false,
-                    modifier = Modifier.matchParentSize()
-                )
-            }
-
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,59 +234,98 @@ fun VeeryaSlidingMenuBar(
                         .fillMaxWidth()
                         .testTag("veerya_sliding_menu_bar")
                         .pointerInput(tabCount, tabWidthPx) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { startOffset ->
-                                    isScrubbing = true
-                                    val initialPos = ((startOffset.x / tabWidthPx) - 0.5f)
-                                        .coerceIn(0f, maxIndex.toFloat())
-                                    scrubFloatIndex = initialPos
-                                    val targetIdx = initialPos.roundToInt().coerceIn(0, maxIndex)
-                                    lastHapticTabIndex = targetIdx
-                                    platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val touchSlop = viewConfiguration.touchSlop
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startX = down.position.x
+                                var currentPos = ((startX / tabWidthPx) - 0.5f)
+                                    .coerceIn(0f, maxIndex.toFloat())
+                                var holdEngaged = false
+                                var dragEngaged = false
+
+                                fun syncPagerTo(pos: Float) {
                                     coroutineScope.launch {
-                                        val basePage = floor(initialPos).toInt().coerceIn(0, maxIndex)
-                                        val frac = (initialPos - basePage).coerceIn(0f, 0.999f)
+                                        val basePage = floor(pos).toInt().coerceIn(0, maxIndex)
+                                        val frac = (pos - basePage).coerceIn(0f, 0.999f)
                                         pagerState.scrollToPage(
                                             page = basePage,
                                             pageOffsetFraction = if (basePage == maxIndex) 0f else frac
                                         )
                                     }
-                                },
-                                onHorizontalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val nextPos = (scrubFloatIndex + (dragAmount / tabWidthPx))
-                                        .coerceIn(0f, maxIndex.toFloat())
-                                    scrubFloatIndex = nextPos
-                                    val hoveredIdx = nextPos.roundToInt().coerceIn(0, maxIndex)
-                                    if (hoveredIdx != lastHapticTabIndex) {
-                                        lastHapticTabIndex = hoveredIdx
-                                        platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        haptics.tap()
-                                    }
-                                    coroutineScope.launch {
-                                        val basePage = floor(nextPos).toInt().coerceIn(0, maxIndex)
-                                        val frac = (nextPos - basePage).coerceIn(0f, 0.999f)
-                                        pagerState.scrollToPage(
-                                            page = basePage,
-                                            pageOffsetFraction = if (basePage == maxIndex) 0f else frac
-                                        )
-                                    }
-                                },
-                                onDragEnd = {
-                                    val snapIdx = scrubFloatIndex.roundToInt().coerceIn(0, maxIndex)
-                                    isScrubbing = false
-                                    haptics.select()
-                                    onTabSelected(snapIdx)
-                                },
-                                onDragCancel = {
-                                    val snapIdx = scrubFloatIndex.roundToInt().coerceIn(0, maxIndex)
-                                    isScrubbing = false
-                                    onTabSelected(snapIdx)
                                 }
-                            )
+
+                                // Hold-to-Move activation: holding ~160ms grabs the pill with haptic pulse
+                                val holdJob = coroutineScope.launch {
+                                    delay(160L)
+                                    holdEngaged = true
+                                    isScrubbing = true
+                                    scrubFloatIndex = currentPos
+                                    val targetIdx = currentPos.roundToInt().coerceIn(0, maxIndex)
+                                    lastHapticTabIndex = targetIdx
+                                    platformHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptics.tap()
+                                    syncPagerTo(currentPos)
+                                }
+
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: event.changes.firstOrNull()
+                                            ?: break
+
+                                        if (!change.pressed) {
+                                            holdJob.cancel()
+                                            if (holdEngaged || dragEngaged) {
+                                                val snapIdx = currentPos.roundToInt().coerceIn(0, maxIndex)
+                                                isScrubbing = false
+                                                haptics.select()
+                                                onTabSelected(snapIdx)
+                                            } else {
+                                                val tapIdx = floor(down.position.x / tabWidthPx)
+                                                    .toInt()
+                                                    .coerceIn(0, maxIndex)
+                                                haptics.tap()
+                                                onTabSelected(tapIdx)
+                                            }
+                                            break
+                                        }
+
+                                        val dx = abs(change.position.x - startX)
+                                        if (!dragEngaged && !holdEngaged && dx > touchSlop) {
+                                            holdJob.cancel()
+                                            dragEngaged = true
+                                            isScrubbing = true
+                                            currentPos = ((change.position.x / tabWidthPx) - 0.5f)
+                                                .coerceIn(0f, maxIndex.toFloat())
+                                            scrubFloatIndex = currentPos
+                                            lastHapticTabIndex = currentPos.roundToInt().coerceIn(0, maxIndex)
+                                            platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            syncPagerTo(currentPos)
+                                        }
+
+                                        if (dragEngaged || holdEngaged) {
+                                            change.consume()
+                                            currentPos = ((change.position.x / tabWidthPx) - 0.5f)
+                                                .coerceIn(0f, maxIndex.toFloat())
+                                            scrubFloatIndex = currentPos
+                                            val hoveredIdx = currentPos.roundToInt().coerceIn(0, maxIndex)
+                                            if (hoveredIdx != lastHapticTabIndex) {
+                                                lastHapticTabIndex = hoveredIdx
+                                                platformHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                haptics.tap()
+                                            }
+                                            syncPagerTo(currentPos)
+                                        }
+                                    }
+                                } finally {
+                                    holdJob.cancel()
+                                    isScrubbing = false
+                                }
+                            }
                         }
                 ) {
-                    // Sliding theme-aware pill capsule synced 1:1 with pager / finger scrub
+                    // Vivid theme-colored sliding pill synced 1:1 with pager & hold-to-move scrubbing
                     Box(
                         modifier = Modifier
                             .offset {
@@ -285,8 +334,8 @@ fun VeeryaSlidingMenuBar(
                             .width(tabWidthDp)
                             .height(50.dp)
                             .graphicsLayer {
-                                scaleX = if (isScrubbing) 1.03f else 1f
-                                scaleY = pillLiftScale
+                                scaleX = pillScaleX
+                                scaleY = pillScaleY
                             }
                             .clip(RoundedCornerShape(999.dp))
                             .background(activeCapsuleBrush)
@@ -300,27 +349,25 @@ fun VeeryaSlidingMenuBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         tabs.forEachIndexed { index, tab ->
-                            val selected = index == highlightedIndex
-                            val activeContentColor = if (vc.isDark) Color.White else vc.accent
-                            val inactiveContentColor = if (vc.isDark) {
-                                vc.muted.copy(alpha = 0.88f)
-                            } else {
-                                vc.muted
-                            }
+                            val isSelected = index == highlightedIndex
+                            val inactiveTint = lerp(
+                                vc.muted,
+                                animatedAccent,
+                                if (vc.isDark) 0.22f else 0.18f
+                            )
                             val tintColor by animateColorAsState(
-                                targetValue = if (selected) activeContentColor else inactiveContentColor,
-                                animationSpec = tween(160),
+                                targetValue = if (isSelected) animatedOnAccent else inactiveTint,
+                                animationSpec = tween(150),
                                 label = "dock_pill_tint_$index"
                             )
                             val iconScale by animateFloatAsState(
-                                targetValue = if (selected) 1.12f else 1f,
+                                targetValue = if (isSelected) (if (isScrubbing) 1.18f else 1.10f) else 1f,
                                 animationSpec = spring(
                                     dampingRatio = 0.62f,
                                     stiffness = Spring.StiffnessMedium
                                 ),
                                 label = "dock_icon_scale_$index"
                             )
-                            val interactionSource = remember { MutableInteractionSource() }
 
                             Column(
                                 modifier = Modifier
@@ -328,14 +375,15 @@ fun VeeryaSlidingMenuBar(
                                     .heightIn(min = 50.dp)
                                     .clip(RoundedCornerShape(999.dp))
                                     .testTag("bottom_nav_${tab.label.lowercase()}")
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null,
-                                        onClick = {
+                                    .semantics {
+                                        role = Role.Tab
+                                        selected = isSelected
+                                        onClick(label = tab.label) {
                                             haptics.tap()
                                             onTabSelected(index)
+                                            true
                                         }
-                                    )
+                                    }
                                     .padding(vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
@@ -356,7 +404,7 @@ fun VeeryaSlidingMenuBar(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                     color = tintColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

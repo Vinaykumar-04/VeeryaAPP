@@ -20,8 +20,13 @@
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.instagram.android" />
+        <package android:name="com.snapchat.android" />
         <intent>
             <action android:name="com.instagram.share.ADD_TO_STORY" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
             <data android:mimeType="image/*" />
         </intent>
         <intent>

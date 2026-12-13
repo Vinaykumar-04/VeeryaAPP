@@ -1,6 +1,7 @@
 package com.example.ui.share
 
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,8 +11,11 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,28 +25,37 @@ import kotlin.math.max
 
 const val VEERYA_STORY_ATTRIBUTION_URL = "https://vinaykumar-04.github.io/VeeryaAPP/"
 const val INSTAGRAM_PACKAGE_NAME = "com.instagram.android"
+const val SNAPCHAT_PACKAGE_NAME = "com.snapchat.android"
 const val INSTAGRAM_ADD_TO_STORY_ACTION = "com.instagram.share.ADD_TO_STORY"
 const val STORY_EXPORT_WIDTH = 1080
 const val STORY_EXPORT_HEIGHT = 1920
 
+enum class SocialTarget {
+    INSTAGRAM,
+    SNAPCHAT,
+    GENERAL
+}
+
 sealed class StoryShareResult {
     data object OpenedInstagram : StoryShareResult()
+    data object OpenedSnapchat : StoryShareResult()
     data object OpenedSystemShare : StoryShareResult()
+    data class SavedToGallery(val uri: Uri) : StoryShareResult()
     data class Failed(val message: String) : StoryShareResult()
 }
 
 object SocialStorySharer {
 
-    fun isInstagramInstalled(context: Context): Boolean {
+    fun isPackageInstalled(context: Context, packageName: String): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(
-                    INSTAGRAM_PACKAGE_NAME,
+                    packageName,
                     PackageManager.PackageInfoFlags.of(0)
                 )
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(INSTAGRAM_PACKAGE_NAME, 0)
+                context.packageManager.getPackageInfo(packageName, 0)
             }
             true
         } catch (_: Exception) {
@@ -51,8 +64,66 @@ object SocialStorySharer {
     }
 
     /**
-     * Scales the captured 9:16 bitmap cleanly to 1080x1920 PNG in cache/stories and returns
-     * a FileProvider content:// URI safe to share externally.
+     * Permanently saves a crisp 1080x1920 PNG to the device Gallery (Pictures/VeeryaCharya)
+     * via MediaStore (zero runtime storage permissions required on Android 10+).
+     */
+    suspend fun saveToGallery(
+        context: Context,
+        sourceBitmap: Bitmap
+    ): StoryShareResult = withContext(Dispatchers.IO) {
+        try {
+            val rendered = renderExactStoryResolution(sourceBitmap, STORY_EXPORT_WIDTH, STORY_EXPORT_HEIGHT)
+            val filename = "VeeryaCharya_${System.currentTimeMillis()}.png"
+
+            val savedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/VeeryaCharya")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        rendered.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        out.flush()
+                    }
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                }
+                uri
+            } else {
+                @Suppress("DEPRECATION")
+                val picturesDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "VeeryaCharya"
+                ).apply { mkdirs() }
+                val file = File(picturesDir, filename)
+                FileOutputStream(file).use { out ->
+                    rendered.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    out.flush()
+                }
+                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/png"), null)
+                Uri.fromFile(file)
+            }
+
+            if (rendered !== sourceBitmap) rendered.recycle()
+
+            if (savedUri != null) {
+                StoryShareResult.SavedToGallery(savedUri)
+            } else {
+                StoryShareResult.Failed("Could not save image to Gallery.")
+            }
+        } catch (e: Exception) {
+            StoryShareResult.Failed(e.localizedMessage ?: "Failed to save image to Gallery.")
+        }
+    }
+
+    /**
+     * Scales the captured 9:16 bitmap cleanly to software ARGB_8888 1080x1920 PNG in cache/stories
+     * and returns a FileProvider content:// URI safe to share to Instagram, Snapchat, or any app.
      */
     suspend fun exportStoryBitmapToUri(
         context: Context,
@@ -60,7 +131,6 @@ object SocialStorySharer {
     ): Uri? = withContext(Dispatchers.IO) {
         try {
             val storiesDir = File(context.cacheDir, "stories").apply { mkdirs() }
-            // Prune older story exports so cache stays lightweight
             storiesDir.listFiles()
                 ?.sortedByDescending { it.lastModified() }
                 ?.drop(4)
@@ -92,39 +162,104 @@ object SocialStorySharer {
     }
 
     /**
-     * Shares a full-bleed 1080x1920 PNG directly into Instagram Stories via ADD_TO_STORY
-     * with Veerya attribution URL, falling back gracefully to Android's system share sheet
-     * if Instagram is not installed or cannot resolve the intent.
+     * Direct share dispatcher for Instagram Stories, Snapchat, or System Share sheet,
+     * with explicit URI permissions, ClipData attachment, and graceful fallbacks.
      */
+    fun shareToSocial(
+        context: Context,
+        imageUri: Uri,
+        target: SocialTarget,
+        attributionUrl: String = VEERYA_STORY_ATTRIBUTION_URL
+    ): StoryShareResult {
+        return when (target) {
+            SocialTarget.INSTAGRAM -> shareToInstagramStoryOrFallback(context, imageUri, attributionUrl)
+            SocialTarget.SNAPCHAT -> shareToSnapchatOrFallback(context, imageUri, attributionUrl)
+            SocialTarget.GENERAL -> shareViaSystemSheet(context, imageUri, attributionUrl)
+        }
+    }
+
     fun shareToInstagramStoryOrFallback(
         context: Context,
         imageUri: Uri,
         attributionUrl: String = VEERYA_STORY_ATTRIBUTION_URL
     ): StoryShareResult {
-        return try {
-            val instagramIntent = Intent(INSTAGRAM_ADD_TO_STORY_ACTION).apply {
+        // 1. Primary: Direct Instagram Stories ADD_TO_STORY intent
+        try {
+            val storyIntent = Intent(INSTAGRAM_ADD_TO_STORY_ACTION).apply {
+                setPackage(INSTAGRAM_PACKAGE_NAME)
                 setDataAndType(imageUri, "image/png")
+                clipData = ClipData.newRawUri("Veerya Story", imageUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra("source_application", context.packageName)
                 putExtra("content_url", attributionUrl)
             }
+            context.grantUriPermission(
+                INSTAGRAM_PACKAGE_NAME,
+                imageUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            if (storyIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(storyIntent)
+                return StoryShareResult.OpenedInstagram
+            }
+        } catch (_: Exception) {
+            // Fall through to direct Instagram ACTION_SEND
+        }
 
-            val resolved = instagramIntent.resolveActivity(context.packageManager)
-            if (resolved != null) {
+        // 2. Secondary: Direct ACTION_SEND to Instagram app (Stories / Feed / DM picker)
+        if (isPackageInstalled(context, INSTAGRAM_PACKAGE_NAME)) {
+            try {
+                val directSend = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    setPackage(INSTAGRAM_PACKAGE_NAME)
+                    putExtra(Intent.EXTRA_STREAM, imageUri)
+                    clipData = ClipData.newRawUri("Veerya Story", imageUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 context.grantUriPermission(
                     INSTAGRAM_PACKAGE_NAME,
                     imageUri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-                context.startActivity(instagramIntent)
-                StoryShareResult.OpenedInstagram
-            } else {
-                shareViaSystemSheet(context, imageUri, attributionUrl)
+                context.startActivity(directSend)
+                return StoryShareResult.OpenedInstagram
+            } catch (_: Exception) {
+                // Fall through to system share sheet
             }
-        } catch (_: Exception) {
-            shareViaSystemSheet(context, imageUri, attributionUrl)
         }
+
+        return shareViaSystemSheet(context, imageUri, attributionUrl)
+    }
+
+    fun shareToSnapchatOrFallback(
+        context: Context,
+        imageUri: Uri,
+        attributionUrl: String = VEERYA_STORY_ATTRIBUTION_URL
+    ): StoryShareResult {
+        if (isPackageInstalled(context, SNAPCHAT_PACKAGE_NAME)) {
+            try {
+                val snapIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    setPackage(SNAPCHAT_PACKAGE_NAME)
+                    putExtra(Intent.EXTRA_STREAM, imageUri)
+                    clipData = ClipData.newRawUri("Veerya Story", imageUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.grantUriPermission(
+                    SNAPCHAT_PACKAGE_NAME,
+                    imageUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                context.startActivity(snapIntent)
+                return StoryShareResult.OpenedSnapchat
+            } catch (_: Exception) {
+                // Fall through to system share sheet
+            }
+        }
+        return shareViaSystemSheet(context, imageUri, attributionUrl)
     }
 
     fun shareViaSystemSheet(
@@ -143,8 +278,9 @@ object SocialStorySharer {
                 clipData = ClipData.newRawUri("Veerya Story", imageUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(shareIntent, "Share Veerya Story").apply {
+            val chooser = Intent.createChooser(shareIntent, "Share Today's Summary").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(chooser)
             StoryShareResult.OpenedSystemShare
@@ -153,10 +289,6 @@ object SocialStorySharer {
         }
     }
 
-    /**
-     * Safely decodes a photo picked via Android Photo Picker (PickVisualMedia) with bounded
-     * dimensions to prevent OOM while keeping crisp 9:16 story quality.
-     */
     suspend fun decodePickedPhotoBitmap(
         context: Context,
         uri: Uri,
@@ -202,31 +334,49 @@ object SocialStorySharer {
         }
     }
 
+    /**
+     * Converts Hardware Bitmaps (returned by Compose GraphicsLayer.toImageBitmap on Android 10+)
+     * safely to software ARGB_8888 before drawing onto the 1080x1920 export canvas.
+     */
     private fun renderExactStoryResolution(
         source: Bitmap,
         targetWidth: Int,
         targetHeight: Int
     ): Bitmap {
-        if (source.width == targetWidth && source.height == targetHeight && source.config == Bitmap.Config.ARGB_8888) {
-            return source
+        val softwareSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.config == Bitmap.Config.HARDWARE) {
+            source.copy(Bitmap.Config.ARGB_8888, false) ?: source
+        } else {
+            source
         }
+
+        if (softwareSource.width == targetWidth &&
+            softwareSource.height == targetHeight &&
+            softwareSource.config == Bitmap.Config.ARGB_8888
+        ) {
+            return softwareSource
+        }
+
         val output = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        val srcRatio = source.width.toFloat() / source.height.toFloat().coerceAtLeast(1f)
+        val srcRatio = softwareSource.width.toFloat() / softwareSource.height.toFloat().coerceAtLeast(1f)
         val dstRatio = targetWidth.toFloat() / targetHeight.toFloat()
         val srcRect = if (srcRatio > dstRatio) {
-            val croppedWidth = (source.height * dstRatio).toInt().coerceIn(1, source.width)
-            val left = (source.width - croppedWidth) / 2
-            Rect(left, 0, left + croppedWidth, source.height)
+            val croppedWidth = (softwareSource.height * dstRatio).toInt().coerceIn(1, softwareSource.width)
+            val left = (softwareSource.width - croppedWidth) / 2
+            Rect(left, 0, left + croppedWidth, softwareSource.height)
         } else {
-            val croppedHeight = (source.width / dstRatio).toInt().coerceIn(1, source.height)
-            val top = (source.height - croppedHeight) / 2
-            Rect(0, top, source.width, top + croppedHeight)
+            val croppedHeight = (softwareSource.width / dstRatio).toInt().coerceIn(1, softwareSource.height)
+            val top = (softwareSource.height - croppedHeight) / 2
+            Rect(0, top, softwareSource.width, top + croppedHeight)
         }
         val dstRect = Rect(0, 0, targetWidth, targetHeight)
-        canvas.drawBitmap(source, srcRect, dstRect, paint)
+        canvas.drawBitmap(softwareSource, srcRect, dstRect, paint)
+
+        if (softwareSource !== source) {
+            softwareSource.recycle()
+        }
         return output
     }
 }

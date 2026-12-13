@@ -33,11 +33,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -387,80 +387,196 @@ fun ActiveSessionScreen(
         }
         HorizontalDivider(thickness = 1.dp, color = hairline)
 
-        // Scrollable Exercise Execution Deck
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                Text(
-                    text = "Swipe right on any set row (or tap the check circle) to lock it in & auto-start 90s rest.",
-                    color = vc.muted,
-                    fontSize = 11.5.sp,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
+        // Active Exercise Focus Index (zero-scroll single-exercise execution)
+        val totalExercises = draft.exercises.size
+        var activeIndex by remember(draft.sessionId, totalExercises) {
+            val firstIncomplete = draft.exercises.indexOfFirst { ex -> ex.sets.any { !it.completed } }
+            mutableIntStateOf(if (firstIncomplete >= 0) firstIncomplete else 0)
+        }
+        val safeIndex = activeIndex.coerceIn(0, (totalExercises - 1).coerceAtLeast(0))
 
-            items(draft.exercises, key = { it.slotId }) { exercise ->
+        // Compact Horizontal Exercise Stepper (1/5, 2/5, 3/5...)
+        if (totalExercises > 0) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cardBg)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "EXERCISE ${safeIndex + 1} OF $totalExercises",
+                        color = vc.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "Swipe row or tap circle · 90s rest",
+                        color = vc.muted,
+                        fontSize = 10.5.sp
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    draft.exercises.forEachIndexed { idx, ex ->
+                        val isSelected = idx == safeIndex
+                        val doneSets = ex.sets.count { it.completed }
+                        val isCompleted = doneSets >= 3 && ex.sets.all { it.completed }
+                        val pillBg = when {
+                            isSelected -> vc.accent
+                            isCompleted -> vc.accent.copy(alpha = if (vc.isDark) 0.22f else 0.14f)
+                            else -> if (vc.isDark) Color(0xFF17171C) else Color(0xFFF1F1F6)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .testTag("exercise_stepper_pill_${idx + 1}")
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(pillBg)
+                                .border(
+                                    1.dp,
+                                    if (isSelected || isCompleted) vc.accent else hairline,
+                                    RoundedCornerShape(9.dp)
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    activeIndex = idx
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isCompleted && !isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Exercise ${idx + 1} done",
+                                    tint = vc.accent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "${idx + 1}",
+                                    color = if (isSelected) vc.onAccent else vc.foreground,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(thickness = 1.dp, color = hairline)
+        }
+
+        // Single Focused Exercise Card (zero vertical scrolling across multiple cards)
+        val currentExercise = draft.exercises.getOrNull(safeIndex)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (currentExercise != null) {
                 ActiveExerciseExecutionCard(
-                    exercise = exercise,
+                    exercise = currentExercise,
                     weightUnit = weightUnit,
                     workoutHistory = workoutHistory,
                     onUpdateSetValues = { setNum, weightKg, reps ->
-                        onUpdateSetValues(exercise.slotId, setNum, weightKg, reps)
+                        onUpdateSetValues(currentExercise.slotId, setNum, weightKg, reps)
                     },
                     onCompleteSet = { setNum ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onCompleteSet(exercise.slotId, setNum)
+                        onCompleteSet(currentExercise.slotId, setNum)
                     },
                     onUncompleteSet = { setNum ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onUncompleteSet(exercise.slotId, setNum)
+                        onUncompleteSet(currentExercise.slotId, setNum)
                     },
                     onTapEditSet = { set ->
-                        editSetTarget = Triple(exercise, set, weightUnit)
+                        editSetTarget = Triple(currentExercise, set, weightUnit)
                     },
                     onAddExtraSet = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAddExtraSet(exercise.slotId)
+                        onAddExtraSet(currentExercise.slotId)
                     },
-                    onOpenSwap = { swapTargetExercise = exercise },
+                    onOpenSwap = { swapTargetExercise = currentExercise },
                     onOpenGuide = {
-                        val curated = TrainCatalog36.byId(exercise.baseExerciseId)
-                            ?: TrainCatalog36.findByName(exercise.displayName)
+                        val curated = TrainCatalog36.byId(currentExercise.baseExerciseId)
+                            ?: TrainCatalog36.findByName(currentExercise.displayName)
                         if (curated != null) guideTargetExercise = curated
                     }
                 )
             }
+        }
 
-            item {
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = {
+        // Fixed Bottom Prev / Next Exercise / Complete Bar
+        HorizontalDivider(thickness = 1.dp, color = hairline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cardBg)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = {
+                    if (safeIndex > 0) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        activeIndex = safeIndex - 1
+                    }
+                },
+                enabled = safeIndex > 0,
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier
+                    .weight(0.9f)
+                    .height(48.dp)
+                    .testTag("active_session_prev_exercise_btn")
+            ) {
+                Text(
+                    text = "← Prev",
+                    color = if (safeIndex > 0) vc.foreground else vc.muted.copy(alpha = 0.45f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            val isLastExercise = safeIndex >= totalExercises - 1
+            Button(
+                onClick = {
+                    if (isLastExercise) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onFinishSession()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = vc.accent,
-                        contentColor = vc.onAccent
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("active_session_bottom_finish_button")
-                ) {
-                    Text(
-                        text = "COMPLETE WORKOUT (${draft.totalCompletedSets} SETS)",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp
-                    )
-                }
-                Spacer(Modifier.height(24.dp))
+                    } else {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        activeIndex = (safeIndex + 1).coerceAtMost(totalExercises - 1)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = vc.accent,
+                    contentColor = vc.onAccent
+                ),
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier
+                    .weight(1.5f)
+                    .height(48.dp)
+                    .testTag(if (isLastExercise) "active_session_bottom_finish_button" else "active_session_next_exercise_btn")
+            ) {
+                Text(
+                    text = if (isLastExercise) "Complete Workout (${draft.totalCompletedSets} Sets)" else "Next Exercise →",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
         }
     }

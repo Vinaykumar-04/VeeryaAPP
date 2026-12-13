@@ -225,7 +225,7 @@ fun onGoogleSignInClicked(
         return
     }
 
-    // Primary single-option request (keeps Credential Manager responsive on Android 16 / API 36)
+    // Primary Google Sign-In option (filterByAuthorizedAccounts = false ensures brand-new & returning accounts work cleanly)
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -239,37 +239,38 @@ fun onGoogleSignInClicked(
                 throw primaryErr
             } catch (primaryErr: CancellationException) {
                 throw primaryErr
-            } catch (primaryErr: Exception) {
-                // Separate single-option fallback for devices where SignInWithGoogleOption throws NoCredential/Interrupted
-                if (primaryErr is NoCredentialException ||
-                    primaryErr is GetCredentialInterruptedException ||
-                    primaryErr is GetCredentialCustomException
-                ) {
-                    authLogW("Primary Google Sign-In sheet failed (${primaryErr.javaClass.simpleName}), trying GetGoogleIdOption fallback")
-                    val fallbackOption = GetGoogleIdOption.Builder()
-                        .setFilterByAuthorizedAccounts(false)
-                        .setServerClientId(clientId)
-                        .setAutoSelectEnabled(false)
-                        .build()
-                    val fallbackRequest = GetCredentialRequest.Builder()
-                        .addCredentialOption(fallbackOption)
-                        .build()
-                    credentialManager.getCredential(activity, fallbackRequest).credential
-                } else {
-                    throw primaryErr
-                }
+            } catch (primaryErr: GetCredentialException) {
+                // Fallback to GetGoogleIdOption with setFilterByAuthorizedAccounts(false) & no nonce
+                authLogW("Primary Google Sign-In sheet failed (${primaryErr.javaClass.simpleName}: ${primaryErr.type}), trying GetGoogleIdOption fallback")
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credentialManager.getCredential(activity, fallbackRequest).credential
             }
 
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                withContext(NonCancellable) {
+                val idToken = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                if (idToken.isBlank()) {
+                    onAuthError("Google returned an empty sign-in token. Please try again.")
+                    return@launch
+                }
+                val authResult = withContext(NonCancellable) {
                     FirebaseAuth.getInstance().signInWithCredential(
-                        GoogleAuthProvider.getCredential(token, null)
+                        GoogleAuthProvider.getCredential(idToken, null)
                     ).await()
                 }
-                onAuthSuccess()
+                if (authResult.user != null || FirebaseAuth.getInstance().currentUser != null) {
+                    onAuthSuccess()
+                } else {
+                    onAuthError("Sign-in did not establish a session. Please try again.")
+                }
             } else {
-                onAuthError("Unexpected credential type returned by Google Sign-In.")
+                onAuthError("Unexpected credential type (${cred.type}) returned by Google Sign-In.")
             }
         } catch (e: GetCredentialCancellationException) {
             authLogW("Google Sign-In flow cancelled or dismissed: ${e.message}", e)

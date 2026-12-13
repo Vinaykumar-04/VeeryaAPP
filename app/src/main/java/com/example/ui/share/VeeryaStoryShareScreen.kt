@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Palette
@@ -223,7 +225,33 @@ fun VeeryaStoryShareScreen(
         }
     }
 
-    val handleExportAndShare: (preferInstagram: Boolean) -> Unit = { preferInstagram ->
+    val handleDownloadToGallery: () -> Unit = {
+        if (!isExporting) {
+            isExporting = true
+            haptics.select()
+            coroutineScope.launch {
+                try {
+                    val captured = storyGraphicsLayer.toImageBitmap().asAndroidBitmap()
+                    when (val res = SocialStorySharer.saveToGallery(context, captured)) {
+                        is StoryShareResult.SavedToGallery -> {
+                            haptics.success()
+                            onStatusMessage("Saved to Gallery (Pictures/VeeryaCharya)")
+                        }
+                        is StoryShareResult.Failed -> {
+                            onStatusMessage(res.message)
+                        }
+                        else -> Unit
+                    }
+                } catch (_: Exception) {
+                    onStatusMessage("Could not save Story image. Please try again.")
+                } finally {
+                    isExporting = false
+                }
+            }
+        }
+    }
+
+    val handleExportAndShare: (SocialTarget) -> Unit = { target ->
         if (!isExporting) {
             isExporting = true
             haptics.select()
@@ -234,29 +262,17 @@ fun VeeryaStoryShareScreen(
                     if (uri == null) {
                         onStatusMessage("Unable to prepare Story image. Try again.")
                     } else {
-                        val result = if (preferInstagram) {
-                            SocialStorySharer.shareToInstagramStoryOrFallback(
-                                context = context,
-                                imageUri = uri,
-                                attributionUrl = VEERYA_STORY_ATTRIBUTION_URL
-                            )
-                        } else {
-                            SocialStorySharer.shareViaSystemSheet(
-                                context = context,
-                                imageUri = uri,
-                                attributionUrl = VEERYA_STORY_ATTRIBUTION_URL
-                            )
-                        }
-                        when (result) {
-                            StoryShareResult.OpenedInstagram -> {
-                                haptics.success()
-                            }
-                            StoryShareResult.OpenedSystemShare -> {
-                                haptics.tap()
-                            }
-                            is StoryShareResult.Failed -> {
-                                onStatusMessage(result.message)
-                            }
+                        when (val result = SocialStorySharer.shareToSocial(
+                            context = context,
+                            imageUri = uri,
+                            target = target,
+                            attributionUrl = VEERYA_STORY_ATTRIBUTION_URL
+                        )) {
+                            StoryShareResult.OpenedInstagram,
+                            StoryShareResult.OpenedSnapchat -> haptics.success()
+                            StoryShareResult.OpenedSystemShare -> haptics.tap()
+                            is StoryShareResult.Failed -> onStatusMessage(result.message)
+                            else -> Unit
                         }
                     }
                 } catch (_: Exception) {
@@ -393,40 +409,41 @@ fun VeeryaStoryShareScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. BOTTOM SHARE CTA BAR (Outside capture canvas)
+            // 3. BOTTOM SHARE & DOWNLOAD ACTION BAR (Instagram + Snapchat + Download PNG + More)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Primary Instagram CTA
                 Surface(
-                    onClick = { handleExportAndShare(true) },
+                    onClick = { handleExportAndShare(SocialTarget.INSTAGRAM) },
                     enabled = !isExporting,
                     shape = RoundedCornerShape(999.dp),
                     color = vc.accent,
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 54.dp)
+                        .weight(1.15f)
+                        .heightIn(min = 52.dp)
                         .testTag("story_share_instagram_cta")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
                         if (isExporting) {
                             CircularProgressIndicator(
                                 color = vc.onAccent,
-                                strokeWidth = 2.2.dp,
-                                modifier = Modifier.size(18.dp)
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Preparing 9:16 Story…",
+                                text = "Saving…",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = vc.onAccent
@@ -436,29 +453,87 @@ fun VeeryaStoryShareScreen(
                                 imageVector = Icons.Filled.LocalFireDepartment,
                                 contentDescription = null,
                                 tint = vc.onAccent,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Share to Instagram Stories",
+                                text = "Instagram",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = vc.onAccent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
                     }
                 }
 
+                // Direct Snapchat CTA
                 Surface(
-                    onClick = { handleExportAndShare(false) },
+                    onClick = { handleExportAndShare(SocialTarget.SNAPCHAT) },
+                    enabled = !isExporting,
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.White.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .testTag("story_share_snapchat_cta")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CameraAlt,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Snapchat",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Permanent Save to Gallery (Download PNG) button
+                Surface(
+                    onClick = handleDownloadToGallery,
+                    enabled = !isExporting,
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+                    modifier = Modifier
+                        .size(52.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("story_share_download_png_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Download PNG to Gallery",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // General System Share Sheet button
+                Surface(
+                    onClick = { handleExportAndShare(SocialTarget.GENERAL) },
                     enabled = !isExporting,
                     shape = CircleShape,
                     color = Color.White.copy(alpha = 0.10f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(52.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("story_share_system_sheet_button")
                 ) {
@@ -467,7 +542,7 @@ fun VeeryaStoryShareScreen(
                             imageVector = Icons.Filled.Share,
                             contentDescription = "Share via other apps",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }

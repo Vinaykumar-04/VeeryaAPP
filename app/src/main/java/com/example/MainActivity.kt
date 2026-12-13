@@ -13,6 +13,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -137,11 +138,23 @@ private fun VeeryaRootNavigation(
     onReplayBrandReveal: () -> Unit
 ) {
     val context = LocalContext.current
-    val auth = FirebaseAuth.getInstance()
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val auth = remember { FirebaseAuth.getInstance() }
+    var currentUser by remember { mutableStateOf(auth.currentUser) }
     var isLocalGuest by remember { mutableStateOf(GuestSessionStore.isLocalGuest(context)) }
     var pendingAccountSetup by remember { mutableStateOf<PendingAccountSetup?>(null) }
     var pendingGuestNotice by remember { mutableStateOf<String?>(null) }
+
+    // Keep FirebaseAuth listener active even while Credential Manager account picker overlays pause the Activity
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        currentUser = auth.currentUser
+        onDispose {
+            auth.removeAuthStateListener(listener)
+        }
+    }
 
     LaunchedEffect(currentUser) {
         if (currentUser != null && isLocalGuest) {
@@ -161,6 +174,8 @@ private fun VeeryaRootNavigation(
                 onAuthSuccess = {
                     GuestSessionStore.setLocalGuest(context, false)
                     isLocalGuest = false
+                    // Synchronously capture signed-in user to prevent any bounce back to LoginScreen
+                    currentUser = auth.currentUser
                 },
                 onLocalGuestFallback = { notice ->
                     GuestSessionStore.setLocalGuest(context, true)
