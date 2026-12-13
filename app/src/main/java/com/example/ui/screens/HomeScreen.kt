@@ -123,6 +123,7 @@ import com.example.ui.components.LumaWeekDayItem
 import com.example.ui.components.PillBadge
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.TactileTickBadge
+import com.example.ui.components.TapToExpandCard
 import com.example.ui.components.TapasyaModeEasterEggCard
 import com.example.ui.components.TimeWindowEasterEggPill
 import com.example.ui.components.rememberTactileTickMotion
@@ -218,12 +219,21 @@ fun HomeScreen(
     var selectedDateKey by remember { mutableStateOf(todayKey) }
     var calendarExpanded by remember { mutableStateOf(false) }
 
+    var dayTimelineExpanded by remember { mutableStateOf(false) }
+    var charyaMomentumExpanded by remember { mutableStateOf(false) }
+    var checklistExpanded by remember { mutableStateOf(false) }
+    var pulseBentoExpanded by remember { mutableStateOf(false) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val now = Calendar.getInstance()
-                currentHour = now.get(Calendar.HOUR_OF_DAY)
-                currentMinute = now.get(Calendar.MINUTE)
+                val newHour = now.get(Calendar.HOUR_OF_DAY)
+                val newMinute = now.get(Calendar.MINUTE)
+                if (newHour != currentHour) currentHour = newHour
+                if (HomeTimeWindowBadge.forTimeOfDay(newHour, newMinute) != HomeTimeWindowBadge.forTimeOfDay(currentHour, currentMinute)) {
+                    currentMinute = newMinute
+                }
                 val latestKey = DateUtils.localDateKey(now)
                 if (latestKey != todayKey) {
                     if (selectedDateKey == todayKey) {
@@ -328,11 +338,11 @@ fun HomeScreen(
     val todayWorkoutSets = remember(workouts, todayKey) {
         workouts.filter { it.date == todayKey }.sumOf { it.sets.coerceAtLeast(1) }
     }
-    val plannedDailySets = remember(trainingProfile) {
+    val plannedDailySets = remember(trainingProfile, todayKey) {
         val split = trainingProfile.weeklySplit
         if (split.isEmpty()) 12
         else {
-            val day = split[trainingProfile.lastCompletedSplitDay % split.size]
+            val day = split[trainingProfile.displayedSplitDayIndex(todayKey) % split.size]
             day.exercises.sumOf { it.sets }.coerceAtLeast(6)
         }
     }
@@ -725,40 +735,77 @@ fun HomeScreen(
                                     }
 
                                     if (selectedDateEvents.isNotEmpty()) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            selectedDateEvents.take(4).forEach { ev ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(vc.surfaceElevated)
-                                                        .clickable {
-                                                            haptics.tap()
-                                                            onNavigate(ev.module)
-                                                        }
-                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                ) {
-                                                    IosIconTile(
-                                                        icon = ev.icon,
-                                                        backgroundColor = ev.tint,
-                                                        size = 28.dp,
-                                                        iconSize = 14.dp
-                                                    )
-                                                    Text(
-                                                        text = ev.title,
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        color = vc.foreground,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    Text(
-                                                        text = ev.meta,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = vc.muted
-                                                    )
+                                        Surface(
+                                            onClick = {
+                                                haptics.tap()
+                                                dayTimelineExpanded = !dayTimelineExpanded
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = vc.surfaceElevated,
+                                            border = BorderStroke(1.dp, vc.border),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("home_day_events_expand_toggle")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = "${selectedDateEvents.size} logged on $selectedDateLabel",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = vc.foreground,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = if (dayTimelineExpanded) "Hide" else "Tap to expand",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = vc.accent,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+
+                                        AnimatedVisibility(visible = dayTimelineExpanded) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                selectedDateEvents.take(6).forEach { ev ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(vc.surfaceElevated)
+                                                            .clickable {
+                                                                haptics.tap()
+                                                                onNavigate(ev.module)
+                                                            }
+                                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        IosIconTile(
+                                                            icon = ev.icon,
+                                                            backgroundColor = ev.tint,
+                                                            size = 28.dp,
+                                                            iconSize = 14.dp
+                                                        )
+                                                        Text(
+                                                            text = ev.title,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = vc.foreground,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Text(
+                                                            text = ev.meta,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = vc.muted
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -794,28 +841,17 @@ fun HomeScreen(
                     )
                 }
 
-                // 3. CHARYA MOMENTUM MINI-HEATMAP & 1-TAP HABIT PILLS
-                item(key = "home_charya_mini_heatmap") {
-                    HomeCharyaMiniHeatmapCard(
-                        habits = habits,
-                        todayCal = todayCal,
-                        todayKey = todayKey,
-                        streakDays = charyaTopStreakDays,
-                        onToggleHabit = onToggleHabit,
-                        onOpenCharya = { onNavigate(ModuleName.Charya) }
-                    )
-                }
-
-                // 4. TODAY'S WORKOUT SPOTLIGHT
+                // 3. TODAY'S WORKOUT SPOTLIGHT (stays cleanly on "Your workout is complete" once finished)
                 item(key = "home_workout_spotlight") {
                     HomeWorkoutSpotlightCard(
                         trainingProfile = trainingProfile,
                         todayWorkoutSets = todayWorkoutSets,
+                        todayKey = todayKey,
                         onOpenTrain = { onNavigate(ModuleName.Train) }
                     )
                 }
 
-                // 5. QUICK HYDRATION & READINESS STRIP
+                // 4. QUICK HYDRATION & READINESS STRIP
                 item(key = "home_hydration_readiness") {
                     HomeHydrationReadinessStrip(
                         currentWaterLiters = currentWaterLiters,
@@ -827,15 +863,42 @@ fun HomeScreen(
                     )
                 }
 
-                // 6. TODAY'S CHECKLIST (Quick + Add tasks)
-                item(key = "home_checklist_card") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        EditorialSectionHeader(
-                            title = "Checklist",
-                            kicker = "TODAY",
-                            accentColor = vc.accent,
-                            trailing = "${todoTasks.count { it.completed }}/${todoTasks.size}"
+                // 5. CHARYA MOMENTUM (Tap-to-expand minimal card)
+                item(key = "home_charya_mini_heatmap") {
+                    TapToExpandCard(
+                        title = "Charya Momentum",
+                        subtitle = "$habitsDoneToday/${todayHabits.size} habits done · ${charyaTopStreakDays}d streak",
+                        icon = Icons.Filled.VerifiedUser,
+                        iconTint = vc.accent,
+                        expanded = charyaMomentumExpanded,
+                        onToggleExpand = { charyaMomentumExpanded = !charyaMomentumExpanded },
+                        trailingBadge = "${habitsDoneToday}/${todayHabits.size}",
+                        headerTestTag = "home_charya_momentum_toggle"
+                    ) {
+                        HomeCharyaMiniHeatmapCard(
+                            habits = habits,
+                            todayCal = todayCal,
+                            todayKey = todayKey,
+                            streakDays = charyaTopStreakDays,
+                            onToggleHabit = onToggleHabit,
+                            onOpenCharya = { onNavigate(ModuleName.Charya) }
                         )
+                    }
+                }
+
+                // 6. TODAY'S CHECKLIST (Tap-to-expand minimal card)
+                item(key = "home_checklist_card") {
+                    val completedTodos = todoTasks.count { it.completed }
+                    TapToExpandCard(
+                        title = "Today's Checklist",
+                        subtitle = if (todoTasks.isEmpty()) "Tap to add focus tasks" else "$completedTodos/${todoTasks.size} completed · $todoXp XP",
+                        icon = Icons.Filled.Check,
+                        iconTint = vc.green,
+                        expanded = checklistExpanded,
+                        onToggleExpand = { checklistExpanded = !checklistExpanded },
+                        trailingBadge = "$completedTodos/${todoTasks.size}",
+                        headerTestTag = "home_checklist_toggle"
+                    ) {
                         ChecklistCard(
                             tasks = todoTasks,
                             totalXp = todoXp,
@@ -848,18 +911,22 @@ fun HomeScreen(
                     }
                 }
 
-                // 3. USER-ORDERED HOME BENTO CARDS
+                // 7. PULSE & INSIGHTS BENTO DECK (Tap-to-expand minimal overview)
                 item(key = "home_ordered_bento_section") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    TapToExpandCard(
+                        title = "Pulse & Deep Metrics",
+                        subtitle = "$statusLabel readiness · Fuel, Steps, Rituals & Insights",
+                        icon = Icons.Filled.BarChart,
+                        iconTint = vc.accent,
+                        expanded = pulseBentoExpanded,
+                        onToggleExpand = { pulseBentoExpanded = !pulseBentoExpanded },
+                        trailingBadge = "$readinessScore%",
+                        headerTestTag = "home_pulse_bento_toggle"
                     ) {
-                        EditorialSectionHeader(
-                            title = "Pulse",
-                            kicker = "LIVE",
-                            accentColor = vc.accent,
-                            trailing = "$readinessScore%"
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
         @Composable
         fun RenderFuelBentoCard(cardModifier: Modifier) {
             LumaBentoCard(
@@ -1391,6 +1458,7 @@ fun HomeScreen(
                 )
             }
         }
+                    }
                     }
                 }
             }

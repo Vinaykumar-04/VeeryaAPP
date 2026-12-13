@@ -19,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
@@ -81,7 +82,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            var showLaunchReveal by remember {
+            var showLaunchReveal by rememberSaveable {
                 mutableStateOf(
                     FirebaseAuth.getInstance().currentUser != null ||
                         GuestSessionStore.isLocalGuest(this@MainActivity)

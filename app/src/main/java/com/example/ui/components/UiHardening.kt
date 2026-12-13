@@ -48,7 +48,6 @@ fun rememberActiveDateKey(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestCallback by rememberUpdatedState(onDayChanged)
     var activeDateKey by remember { mutableStateOf(DateUtils.localDateKey()) }
-    var resumeTick by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -58,15 +57,11 @@ fun rememberActiveDateKey(
                     activeDateKey = nowKey
                     latestCallback?.invoke()
                 }
-                resumeTick++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    // Reference resumeTick to avoid unused warning while keeping recompositions minimal
-    @Suppress("UNUSED_EXPRESSION")
-    resumeTick
     return activeDateKey
 }
 

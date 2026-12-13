@@ -154,10 +154,15 @@ fun NutritionScreen(
     val haptics = LocalVeeryaHaptics.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var dayEpoch by remember { mutableIntStateOf(0) }
+    var lastObservedDateKey by remember { mutableStateOf(DateUtils.localDateKey()) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                dayEpoch++
+                val latestKey = DateUtils.localDateKey()
+                if (latestKey != lastObservedDateKey) {
+                    lastObservedDateKey = latestKey
+                    dayEpoch++
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

@@ -261,13 +261,14 @@ fun TargetCelebrationOverlay(
                 }
             }
 
-            // Floating glossy glass medallion card
-            LumaBentoCard(
-                accentHighlight = true,
+            // Floating frosted-glass completion pop-up card
+            FrostedGlassPopupSurface(
+                accentColor = accentTint,
+                cornerRadius = 28.dp,
                 contentPadding = PaddingValues(horizontal = 26.dp, vertical = 26.dp),
                 modifier = Modifier
                     .padding(horizontal = 28.dp)
-                    .widthIn(max = 312.dp)
+                    .widthIn(max = 316.dp)
                     .fillMaxWidth()
                     .graphicsLayer {
                         val s = 0.94f + (badgeScale.value - 0.55f).coerceIn(0f, 0.45f) * 0.133f

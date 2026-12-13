@@ -636,42 +636,61 @@ fun HomeCharyaMiniHeatmapCard(
 fun HomeWorkoutSpotlightCard(
     trainingProfile: TrainingProfile,
     todayWorkoutSets: Int,
+    todayKey: String = DateUtils.localDateKey(),
     onOpenTrain: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
 
-    val nextDay: SplitDayPlan? = remember(trainingProfile) {
+    val isCompletedToday = remember(trainingProfile, todayKey) {
+        trainingProfile.isTodaySplitCompleted(todayKey)
+    }
+
+    val displayedDay: SplitDayPlan? = remember(trainingProfile, todayKey) {
         if (trainingProfile.weeklySplit.isEmpty()) null
         else {
-            val idx = trainingProfile.lastCompletedSplitDay % trainingProfile.weeklySplit.size
+            val idx = trainingProfile.displayedSplitDayIndex(todayKey)
             trainingProfile.weeklySplit.getOrNull(idx) ?: trainingProfile.weeklySplit.firstOrNull()
         }
     }
 
+    val kickerText = if (isCompletedToday) "WORKOUT COMPLETE" else "TODAY'S SESSION"
     val titleText = when {
-        nextDay != null -> nextDay.dayTitle
+        isCompletedToday -> "Your workout is complete"
+        displayedDay != null -> displayedDay.dayTitle
         todayWorkoutSets > 0 -> "Session Active"
         else -> "Start Training Split"
     }
     val subtitleText = when {
-        nextDay != null -> {
-            val muscles = nextDay.focusMuscles.take(2).joinToString(" · ").ifBlank { trainingProfile.discipline }
-            "$muscles · ${nextDay.exercises.size} moves · ${nextDay.estimatedMinutes}m"
+        isCompletedToday -> {
+            val dayLabel = displayedDay?.dayTitle ?: "Today's session"
+            "$dayLabel · $todayWorkoutSets sets logged · Tap for summary"
+        }
+        displayedDay != null -> {
+            val muscles = displayedDay.focusMuscles.take(2).joinToString(" · ").ifBlank { trainingProfile.discipline }
+            "$muscles · ${displayedDay.exercises.size} moves · ${displayedDay.estimatedMinutes}m"
         }
         todayWorkoutSets > 0 -> "$todayWorkoutSets sets logged today"
         else -> "Pick your split & track form"
     }
     val ctaLabel = when {
+        isCompletedToday -> "Done"
         todayWorkoutSets > 0 -> "Log"
-        nextDay != null -> "Start"
+        displayedDay != null -> "Start"
         else -> "Setup"
     }
 
     val cardShape = RoundedCornerShape(20.dp)
     val cardBg = if (vc.isDark) DeckCardBg else vc.surfaceElevated
-    val cardBorder = if (vc.isDark) DeckCardBorder else vc.border
+    val accentTint = if (isCompletedToday) vc.green else DeckCrimson
+    val cardBorder = if (isCompletedToday) {
+        vc.green.copy(alpha = 0.42f)
+    } else if (vc.isDark) {
+        DeckCardBorder
+    } else {
+        vc.border
+    }
 
     Row(
         modifier = modifier
@@ -692,14 +711,14 @@ fun HomeWorkoutSpotlightCard(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0x24E50914))
-                .border(BorderStroke(1.dp, DeckCrimson.copy(alpha = 0.45f)), RoundedCornerShape(14.dp)),
+                .background(accentTint.copy(alpha = 0.16f))
+                .border(BorderStroke(1.dp, accentTint.copy(alpha = 0.45f)), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Filled.FitnessCenter,
-                contentDescription = "Today's workout",
-                tint = DeckCrimson,
+                imageVector = if (isCompletedToday) Icons.Filled.Check else Icons.Filled.FitnessCenter,
+                contentDescription = if (isCompletedToday) "Workout complete" else "Today's workout",
+                tint = accentTint,
                 modifier = Modifier.size(21.dp)
             )
         }
@@ -709,11 +728,11 @@ fun HomeWorkoutSpotlightCard(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = "TODAY'S SESSION",
+                text = kickerText,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.7.sp,
-                color = DeckCrimson
+                color = accentTint
             )
             Text(
                 text = titleText,
@@ -738,7 +757,7 @@ fun HomeWorkoutSpotlightCard(
                 onOpenTrain()
             },
             shape = RoundedCornerShape(999.dp),
-            color = DeckCrimson,
+            color = accentTint,
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .testTag("home_workout_spotlight_cta")
@@ -749,7 +768,7 @@ fun HomeWorkoutSpotlightCard(
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.PlayArrow,
+                    imageVector = if (isCompletedToday) Icons.Filled.Check else Icons.Filled.PlayArrow,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(15.dp)

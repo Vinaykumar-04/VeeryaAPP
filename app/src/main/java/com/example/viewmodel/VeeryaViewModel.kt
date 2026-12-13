@@ -28,6 +28,8 @@ import com.example.data.NutritionGoal
 import com.example.data.PersistedWorkspace
 import com.example.data.ProEntitlementState
 import com.example.data.ProfilePhotoStorage
+import com.example.data.SplitDayPlan
+import com.example.data.SplitExerciseItem
 import com.example.data.StepLog
 import com.example.data.SupplementItem
 import com.example.data.SupplementLog
@@ -101,6 +103,44 @@ sealed interface AiFoodState {
     data class Error(val message: String) : AiFoodState
 }
 
+data class ActiveGuidedWorkoutState(
+    val dayTitle: String,
+    val dayNumber: Int,
+    val discipline: String,
+    val exercises: List<SplitExerciseItem>,
+    val currentExerciseIndex: Int = 0,
+    val currentSetIndex: Int = 0,
+    val completedSetsByExercise: Map<Int, Set<Int>> = emptyMap(),
+    val loggedExerciseIndices: Set<Int> = emptySet(),
+    val startedAtEpochMs: Long = System.currentTimeMillis(),
+    val restEndEpochMs: Long = 0L,
+    val restTotalSeconds: Int = 60,
+    val pendingNextExerciseIndex: Int = 0,
+    val pendingNextSetIndex: Int = 0,
+    val isSplitDaySession: Boolean = true,
+    val isMinimized: Boolean = false
+) {
+    val currentExercise: SplitExerciseItem?
+        get() = exercises.getOrNull(currentExerciseIndex)
+
+    val totalSetsPlanned: Int
+        get() = exercises.sumOf {
+            it.sets.coerceIn(WorkoutConstraints.MIN_SETS_PER_EXERCISE, WorkoutConstraints.MAX_SETS_PER_EXERCISE)
+        }.coerceAtLeast(1)
+
+    val totalSetsCompleted: Int
+        get() = completedSetsByExercise.values.sumOf { it.size }
+
+    fun remainingRestSeconds(nowMs: Long = System.currentTimeMillis()): Int {
+        if (restEndEpochMs <= 0L) return 0
+        val diff = restEndEpochMs - nowMs
+        if (diff <= 0L) return 0
+        return kotlin.math.ceil(diff / 1000.0).toInt().coerceAtLeast(1)
+    }
+
+    fun isResting(nowMs: Long = System.currentTimeMillis()): Boolean = restEndEpochMs > nowMs
+}
+
 data class VeeryaUiState(
     val activePage: ModuleName = ModuleName.Home,
     val theme: String = "dark",
@@ -155,7 +195,8 @@ data class VeeryaUiState(
     val isAuthenticated: Boolean = true,
     val isAnonymousUser: Boolean = false,
     val isLocalGuest: Boolean = false,
-    val activeWorkoutSessionSummary: WorkoutSessionSummaryData? = null
+    val activeWorkoutSessionSummary: WorkoutSessionSummaryData? = null,
+    val activeGuidedWorkout: ActiveGuidedWorkoutState? = null
 ) {
     val isProEffective: Boolean
         get() = proState.isProEffective
@@ -490,12 +531,16 @@ class VeeryaViewModel(
                 }
                 .collect { profile ->
                     if (profile != null) {
-                        var newlyUnlockedTierLabel: String? = null
+                        var shouldPersistProSync = false
                         _uiState.update { state ->
                             val wasProActive = state.proState.proActive
-                            val mergedPro = mergeCloudProEntitlement(state.proState, profile)
+                            val mergedRaw = mergeCloudProEntitlement(state.proState, profile)
+                            // Hydrating Pro status on login or profile sync must NEVER replay the one-time unlock pop-up
+                            val mergedPro = mergedRaw.copy(
+                                proWelcomeShown = state.proState.proWelcomeShown || mergedRaw.proActive
+                            )
                             if (!wasProActive && mergedPro.proActive) {
-                                newlyUnlockedTierLabel = mergedPro.displayTierLabel()
+                                shouldPersistProSync = true
                             }
                             val effectiveProfile = if (
                                 System.currentTimeMillis() < optimisticTrialGuardUntilMs &&
@@ -524,14 +569,8 @@ class VeeryaViewModel(
                                 smartLimitSheetVisible = if (mergedPro.proActive) false else state.smartLimitSheetVisible
                             )
                         }
-                        if (newlyUnlockedTierLabel != null) {
+                        if (shouldPersistProSync) {
                             persistCurrent()
-                            triggerCelebration(
-                                title = "Veerya Pro Unlocked",
-                                subtitle = "$newlyUnlockedTierLabel is now active on your account",
-                                section = "Veerya Pro",
-                                badge = CelebrationBadge.TROPHY
-                            )
                         }
                     }
                 }
@@ -1145,6 +1184,7 @@ class VeeryaViewModel(
                         val expiresTimestamp = Timestamp(Date(expiresMs))
                         optimisticTrialGuardUntilMs = System.currentTimeMillis() + 8_000L
 
+                        val shouldShowFirstProWelcome = !_uiState.value.proState.proWelcomeShown
                         _uiState.update { state ->
                             val updatedProfile = (state.userProfile ?: UserProfile(
                                 id = activeUserId,
@@ -1170,7 +1210,8 @@ class VeeryaViewModel(
                                     proPlan = ProEntitlementState.TIER_TRIAL_7D,
                                     proTier = ProEntitlementState.TIER_TRIAL_7D,
                                     proProductId = ProEntitlementState.TIER_TRIAL_7D,
-                                    proExpiresAtEpochMs = expiresMs
+                                    proExpiresAtEpochMs = expiresMs,
+                                    proWelcomeShown = true
                                 ),
                                 paywallVisible = false,
                                 paywallSourceFeature = null,
@@ -1179,12 +1220,14 @@ class VeeryaViewModel(
                             )
                         }
                         persistCurrent()
-                        triggerCelebration(
-                            title = "Veerya Pro Unlocked",
-                            subtitle = "7-Day Pro Trial is now active on your account",
-                            section = "Veerya Pro",
-                            badge = CelebrationBadge.TROPHY
-                        )
+                        if (shouldShowFirstProWelcome) {
+                            triggerCelebration(
+                                title = "Veerya Pro Unlocked",
+                                subtitle = "7-Day Pro Trial is now active on your account",
+                                section = "Veerya Pro",
+                                badge = CelebrationBadge.TROPHY
+                            )
+                        }
                     }
                     TrialActivationOutcome.AlreadyUsed -> {
                         val usedMsg = "This account has already used its 7-day trial."
@@ -1364,7 +1407,10 @@ class VeeryaViewModel(
                 isAnonymous = authUser.isAnonymous
             )
             result.onSuccess { profile ->
-                val merged = mergeCloudProEntitlement(_uiState.value.proState, profile)
+                val mergedRaw = mergeCloudProEntitlement(_uiState.value.proState, profile)
+                val merged = mergedRaw.copy(
+                    proWelcomeShown = _uiState.value.proState.proWelcomeShown || mergedRaw.proActive
+                )
                 _uiState.update { current ->
                     current.copy(
                         userProfile = profile,
@@ -1374,7 +1420,9 @@ class VeeryaViewModel(
                 }
                 if (merged.proActive) {
                     persistCurrent()
-                    showStatus("Veerya Pro synced from your account!")
+                    if (!silentIfFree) {
+                        showStatus("Veerya Pro synced from your account!")
+                    }
                 } else if (!silentIfFree) {
                     showStatus("No completed payment synced to your account yet.")
                 }
@@ -2648,7 +2696,10 @@ class VeeryaViewModel(
         val updatedDraft = current.copy(variationsPerSession = clamped)
         val updatedProfile = if (current.weeklySplit.isNotEmpty()) {
             TrainingIntelligence.buildDeterministicWeeklySplit(updatedDraft).copy(
-                lastCompletedSplitDay = current.lastCompletedSplitDay
+                lastCompletedSplitDay = current.lastCompletedSplitDay,
+                lastCompletedSplitDate = current.lastCompletedSplitDate,
+                completedSplitDayIndexToday = current.completedSplitDayIndexToday,
+                bonusUnlockedDate = current.bonusUnlockedDate
             )
         } else {
             updatedDraft
@@ -2807,9 +2858,15 @@ class VeeryaViewModel(
         if (advanceSplitDay) {
             _uiState.update { state ->
                 val count = state.trainingProfile.weeklySplit.size.coerceAtLeast(1)
-                val nextCompleted = (state.trainingProfile.lastCompletedSplitDay + 1) % count
+                val completedIndex = state.trainingProfile.displayedSplitDayIndex(today)
+                val nextCompleted = (completedIndex + 1) % count
                 state.copy(
-                    trainingProfile = state.trainingProfile.copy(lastCompletedSplitDay = nextCompleted)
+                    trainingProfile = state.trainingProfile.copy(
+                        lastCompletedSplitDay = nextCompleted,
+                        lastCompletedSplitDate = today,
+                        completedSplitDayIndexToday = completedIndex,
+                        bonusUnlockedDate = ""
+                    )
                 )
             }
         }
@@ -2827,10 +2884,251 @@ class VeeryaViewModel(
         _uiState.update { state ->
             state.copy(
                 activeWorkoutSessionSummary = summary,
+                activeGuidedWorkout = null,
                 statusBanner = "Session complete · ${summary.totalCaloriesBurned} kcal burned synced to Fuel."
             )
         }
         persistCurrent()
+    }
+
+    fun unlockBonusSplitSessionToday(startGuidedImmediately: Boolean = false) {
+        val today = DateUtils.localDateKey()
+        _uiState.update { state ->
+            state.copy(
+                trainingProfile = state.trainingProfile.copy(
+                    bonusUnlockedDate = today
+                )
+            )
+        }
+        persistCurrent()
+        if (startGuidedImmediately) {
+            val nextDay = TrainingIntelligence.nextScheduledSplitDay(_uiState.value.trainingProfile, today)
+            if (nextDay != null && nextDay.exercises.isNotEmpty()) {
+                startGuidedWorkoutSession(
+                    dayTitle = nextDay.dayTitle,
+                    dayNumber = nextDay.dayNumber,
+                    discipline = nextDay.discipline,
+                    exercises = nextDay.exercises,
+                    isSplitDaySession = true
+                )
+            }
+        }
+    }
+
+    fun startGuidedWorkoutSession(
+        dayTitle: String,
+        dayNumber: Int,
+        discipline: String,
+        exercises: List<SplitExerciseItem>,
+        startIndex: Int = 0,
+        isSplitDaySession: Boolean = true
+    ) {
+        if (exercises.isEmpty()) return
+        val today = DateUtils.localDateKey()
+        val todayLoggedKeys = _uiState.value.workouts
+            .filter { it.date == today }
+            .map { TrainingIntelligence.normalizeExerciseKey(it.exercise) }
+            .toSet()
+
+        val initialCompletedMap = mutableMapOf<Int, Set<Int>>()
+        val initialLoggedIndices = mutableSetOf<Int>()
+        exercises.forEachIndexed { idx, ex ->
+            if (TrainingIntelligence.normalizeExerciseKey(ex.name) in todayLoggedKeys) {
+                val sets = ex.sets.coerceIn(
+                    WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                    WorkoutConstraints.MAX_SETS_PER_EXERCISE
+                )
+                initialCompletedMap[idx] = (0 until sets).toSet()
+                initialLoggedIndices.add(idx)
+            }
+        }
+        val firstOpenIndex = startIndex.coerceIn(0, exercises.lastIndex).let { requested ->
+            if (requested !in initialLoggedIndices) requested
+            else exercises.indices.firstOrNull { it !in initialLoggedIndices } ?: requested
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                activeGuidedWorkout = ActiveGuidedWorkoutState(
+                    dayTitle = dayTitle,
+                    dayNumber = dayNumber,
+                    discipline = discipline,
+                    exercises = exercises,
+                    currentExerciseIndex = firstOpenIndex,
+                    currentSetIndex = 0,
+                    completedSetsByExercise = initialCompletedMap,
+                    loggedExerciseIndices = initialLoggedIndices,
+                    startedAtEpochMs = System.currentTimeMillis(),
+                    restEndEpochMs = 0L,
+                    restTotalSeconds = exercises[firstOpenIndex].restSeconds.coerceIn(15, 240),
+                    pendingNextExerciseIndex = firstOpenIndex,
+                    pendingNextSetIndex = 0,
+                    isSplitDaySession = isSplitDaySession,
+                    isMinimized = false
+                )
+            )
+        }
+    }
+
+    fun completeActiveWorkoutSet(
+        reps: Int,
+        weightKg: Double,
+        holdSeconds: Int
+    ) {
+        val current = _uiState.value.activeGuidedWorkout ?: return
+        val exIndex = current.currentExerciseIndex
+        val ex = current.exercises.getOrNull(exIndex) ?: return
+        val totalSetsForEx = ex.sets.coerceIn(
+            WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+            WorkoutConstraints.MAX_SETS_PER_EXERCISE
+        )
+        val existingDone = current.completedSetsByExercise[exIndex].orEmpty()
+        val setToMark = current.currentSetIndex.coerceIn(0, totalSetsForEx - 1)
+        val updatedDone = existingDone + setToMark
+        val updatedCompletedMap = current.completedSetsByExercise + (exIndex to updatedDone)
+        var updatedLoggedIndices = current.loggedExerciseIndices
+
+        val allSetsForCurrentDone = updatedDone.size >= totalSetsForEx
+        if (allSetsForCurrentDone && exIndex !in updatedLoggedIndices) {
+            addWorkout(
+                exercise = ex.name,
+                sets = totalSetsForEx,
+                reps = reps.coerceAtLeast(1),
+                weight = weightKg.coerceAtLeast(0.0),
+                discipline = current.discipline,
+                holdSeconds = holdSeconds.coerceAtLeast(0),
+                completedAllSets = false
+            )
+            updatedLoggedIndices = updatedLoggedIndices + exIndex
+        }
+
+        // Determine next set or next exercise in the continuous flow
+        if (!allSetsForCurrentDone) {
+            val nextSet = (0 until totalSetsForEx).firstOrNull { it !in updatedDone } ?: (totalSetsForEx - 1)
+            val restSec = ex.restSeconds.coerceIn(15, 240)
+            _uiState.update { state ->
+                state.copy(
+                    activeGuidedWorkout = current.copy(
+                        completedSetsByExercise = updatedCompletedMap,
+                        loggedExerciseIndices = updatedLoggedIndices,
+                        restTotalSeconds = restSec,
+                        restEndEpochMs = System.currentTimeMillis() + restSec * 1000L,
+                        pendingNextExerciseIndex = exIndex,
+                        pendingNextSetIndex = nextSet
+                    )
+                )
+            }
+        } else {
+            val nextExerciseIndex = current.exercises.indices.firstOrNull { idx ->
+                idx > exIndex && idx !in updatedLoggedIndices
+            } ?: current.exercises.indices.firstOrNull { idx ->
+                idx !in updatedLoggedIndices
+            }
+
+            if (nextExerciseIndex != null) {
+                val restSec = ex.restSeconds.coerceIn(20, 240)
+                _uiState.update { state ->
+                    state.copy(
+                        activeGuidedWorkout = current.copy(
+                            completedSetsByExercise = updatedCompletedMap,
+                            loggedExerciseIndices = updatedLoggedIndices,
+                            restTotalSeconds = restSec,
+                            restEndEpochMs = System.currentTimeMillis() + restSec * 1000L,
+                            pendingNextExerciseIndex = nextExerciseIndex,
+                            pendingNextSetIndex = 0
+                        )
+                    )
+                }
+            } else {
+                // Entire workout day is complete! Lock today's split day and display Frosted Glass celebration summary.
+                _uiState.update { state -> state.copy(activeGuidedWorkout = null) }
+                finishWorkoutSession(
+                    sessionTitle = current.dayTitle,
+                    advanceSplitDay = current.isSplitDaySession
+                )
+            }
+        }
+    }
+
+    fun advanceActiveWorkoutAfterRest() {
+        _uiState.update { state ->
+            val current = state.activeGuidedWorkout ?: return@update state
+            val nextExIdx = current.pendingNextExerciseIndex.coerceIn(0, current.exercises.lastIndex)
+            val nextExSets = current.exercises[nextExIdx].sets.coerceIn(
+                WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                WorkoutConstraints.MAX_SETS_PER_EXERCISE
+            )
+            val nextSetIdx = current.pendingNextSetIndex.coerceIn(0, nextExSets - 1)
+            state.copy(
+                activeGuidedWorkout = current.copy(
+                    currentExerciseIndex = nextExIdx,
+                    currentSetIndex = nextSetIdx,
+                    restEndEpochMs = 0L
+                )
+            )
+        }
+    }
+
+    fun skipActiveWorkoutRest() {
+        advanceActiveWorkoutAfterRest()
+    }
+
+    fun extendActiveWorkoutRest(extraSeconds: Int = 15) {
+        _uiState.update { state ->
+            val current = state.activeGuidedWorkout ?: return@update state
+            val now = System.currentTimeMillis()
+            val base = maxOf(now, current.restEndEpochMs)
+            val addedMs = extraSeconds * 1000L
+            state.copy(
+                activeGuidedWorkout = current.copy(
+                    restEndEpochMs = base + addedMs,
+                    restTotalSeconds = (current.restTotalSeconds + extraSeconds).coerceAtMost(360)
+                )
+            )
+        }
+    }
+
+    fun jumpToActiveWorkoutExercise(index: Int) {
+        _uiState.update { state ->
+            val current = state.activeGuidedWorkout ?: return@update state
+            val targetIdx = index.coerceIn(0, current.exercises.lastIndex)
+            val targetSets = current.exercises[targetIdx].sets.coerceIn(
+                WorkoutConstraints.MIN_SETS_PER_EXERCISE,
+                WorkoutConstraints.MAX_SETS_PER_EXERCISE
+            )
+            val doneSet = current.completedSetsByExercise[targetIdx].orEmpty()
+            val nextSet = (0 until targetSets).firstOrNull { it !in doneSet } ?: 0
+            state.copy(
+                activeGuidedWorkout = current.copy(
+                    currentExerciseIndex = targetIdx,
+                    currentSetIndex = nextSet,
+                    pendingNextExerciseIndex = targetIdx,
+                    pendingNextSetIndex = nextSet,
+                    restEndEpochMs = 0L,
+                    isMinimized = false
+                )
+            )
+        }
+    }
+
+    fun setActiveWorkoutMinimized(minimized: Boolean) {
+        _uiState.update { state ->
+            val current = state.activeGuidedWorkout ?: return@update state
+            state.copy(activeGuidedWorkout = current.copy(isMinimized = minimized))
+        }
+    }
+
+    fun finishActiveGuidedWorkoutEarly() {
+        val current = _uiState.value.activeGuidedWorkout ?: return
+        _uiState.update { state -> state.copy(activeGuidedWorkout = null) }
+        finishWorkoutSession(
+            sessionTitle = current.dayTitle,
+            advanceSplitDay = current.isSplitDaySession
+        )
+    }
+
+    fun cancelActiveGuidedWorkout() {
+        _uiState.update { state -> state.copy(activeGuidedWorkout = null) }
     }
 
     fun dismissWorkoutSessionSummary() {

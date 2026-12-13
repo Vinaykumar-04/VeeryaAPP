@@ -361,8 +361,30 @@ data class TrainingProfile(
     val progressionStyle: String = "Add Weight Steadily",
     val planSummary: String = "",
     val weeklySplit: List<SplitDayPlan> = emptyList(),
-    val lastCompletedSplitDay: Int = 0
-)
+    val lastCompletedSplitDay: Int = 0,
+    val lastCompletedSplitDate: String = "",
+    val completedSplitDayIndexToday: Int = -1,
+    val bonusUnlockedDate: String = ""
+) {
+    fun isTodaySplitCompleted(todayKey: String = DateUtils.localDateKey()): Boolean {
+        return weeklySplit.isNotEmpty() &&
+            lastCompletedSplitDate == todayKey &&
+            bonusUnlockedDate != todayKey
+    }
+
+    fun displayedSplitDayIndex(todayKey: String = DateUtils.localDateKey()): Int {
+        if (weeklySplit.isEmpty()) return 0
+        if (isTodaySplitCompleted(todayKey) && completedSplitDayIndexToday in weeklySplit.indices) {
+            return completedSplitDayIndexToday
+        }
+        return lastCompletedSplitDay.coerceAtLeast(0) % weeklySplit.size
+    }
+
+    fun nextUpcomingSplitDayIndex(): Int {
+        if (weeklySplit.isEmpty()) return 0
+        return lastCompletedSplitDay.coerceAtLeast(0) % weeklySplit.size
+    }
+}
 
 @Serializable
 data class LearningGoal(
@@ -725,6 +747,7 @@ data class ProEntitlementState(
     val proProductId: String = "",
     val proExpiresAtEpochMs: Long? = null,
     val postOnboardingPaywallShown: Boolean = false,
+    val proWelcomeShown: Boolean = false,
     val smartUsageDate: String = DateUtils.localDateKey(),
     val smartUsesCount: Int = 0,
     val rewardedBonusUses: Int = 0

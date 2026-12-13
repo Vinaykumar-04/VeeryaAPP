@@ -448,6 +448,7 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             proProductId = if (activeFromDisk) rawPro.proProductId.take(80) else "",
             proExpiresAtEpochMs = if (activeFromDisk) rawPro.proExpiresAtEpochMs else null,
             postOnboardingPaywallShown = rawPro.postOnboardingPaywallShown,
+            proWelcomeShown = rawPro.proWelcomeShown || activeFromDisk,
             smartUsageDate = today,
             smartUsesCount = if (isSameDayQuota) rawPro.smartUsesCount.coerceAtLeast(0) else 0,
             rewardedBonusUses = if (isSameDayQuota) rawPro.rewardedBonusUses.coerceIn(0, 20) else 0

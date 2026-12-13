@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -904,15 +905,14 @@ fun PostWorkoutSummaryModal(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
+        FrostedGlassPopupSurface(
+            accentColor = CrimsonAccent,
+            cornerRadius = 28.dp,
+            contentPadding = PaddingValues(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
                 .padding(horizontal = 20.dp, vertical = 24.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Color.Black)
-                .border(BorderStroke(1.25.dp, CrimsonAccent), RoundedCornerShape(28.dp))
-                .padding(22.dp)
                 .testTag("post_workout_summary_modal")
         ) {
             Column(
@@ -921,24 +921,24 @@ fun PostWorkoutSummaryModal(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Session Complete badge
+                // Top Session Complete frosted badge
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color.Black)
+                        .background(CrimsonAccent.copy(alpha = 0.22f))
                         .border(BorderStroke(1.dp, brightCrimson.copy(alpha = 0.72f)), RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.LocalFireDepartment,
-                        contentDescription = "Session Complete",
+                        contentDescription = "Workout Complete",
                         tint = brightCrimson,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "SESSION COMPLETE",
+                        text = "WORKOUT COMPLETE",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -948,8 +948,16 @@ fun PostWorkoutSummaryModal(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
+                    text = "You have completed your workout",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
                     text = summary.sessionTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = silverLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -990,12 +998,12 @@ fun PostWorkoutSummaryModal(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // 3-Column Metrics Strip — Pure #000000 OLED with crisp white border
+                // 3-Column Metrics Strip — Translucent frosted glass sub-panel
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.Black)
+                        .background(Color.White.copy(alpha = 0.08f))
                         .border(BorderStroke(1.dp, crispBorder), RoundedCornerShape(18.dp))
                         .padding(vertical = 15.dp, horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,

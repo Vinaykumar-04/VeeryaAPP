@@ -562,10 +562,16 @@ object TrainingIntelligence {
         )
     }
 
-    fun nextScheduledSplitDay(profile: TrainingProfile): SplitDayPlan? {
+    fun nextScheduledSplitDay(profile: TrainingProfile, todayKey: String = DateUtils.localDateKey()): SplitDayPlan? {
         if (profile.weeklySplit.isEmpty()) return null
-        val nextIndex = profile.lastCompletedSplitDay.coerceAtLeast(0) % profile.weeklySplit.size
-        return profile.weeklySplit.getOrNull(nextIndex) ?: profile.weeklySplit.firstOrNull()
+        val index = profile.displayedSplitDayIndex(todayKey)
+        return profile.weeklySplit.getOrNull(index) ?: profile.weeklySplit.firstOrNull()
+    }
+
+    fun upcomingBonusSplitDay(profile: TrainingProfile): SplitDayPlan? {
+        if (profile.weeklySplit.isEmpty()) return null
+        val index = profile.nextUpcomingSplitDayIndex()
+        return profile.weeklySplit.getOrNull(index) ?: profile.weeklySplit.firstOrNull()
     }
 
     fun groupWorkoutsIntoSessions(

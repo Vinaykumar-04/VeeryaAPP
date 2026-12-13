@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -123,18 +124,30 @@ fun TryAndLogExerciseSheet(
 
     val isHoldExercise = autoHoldSec > 0 || (session.discipline == TrainingDiscipline.CALISTHENICS && (holdSecondsText.toIntOrNull() ?: 0) > 0)
     val totalRest = session.initialRestSeconds.coerceIn(15, 240)
+    var restEndEpochMs by remember { mutableLongStateOf(0L) }
     var restRemaining by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(restRemaining) {
-        if (restRemaining > 0) {
-            delay(1000L)
-            val next = restRemaining - 1
-            restRemaining = next
-            if (next == 0) {
-                haptics.restComplete()
-            } else if (next <= 3) {
-                haptics.countdownTick()
+    LaunchedEffect(restEndEpochMs) {
+        if (restEndEpochMs > 0L) {
+            var lastChimed = -1
+            while (true) {
+                val leftMs = restEndEpochMs - System.currentTimeMillis()
+                if (leftMs <= 0L) {
+                    restRemaining = 0
+                    restEndEpochMs = 0L
+                    haptics.restComplete()
+                    break
+                }
+                val sec = kotlin.math.ceil(leftMs / 1000.0).toInt().coerceAtLeast(1)
+                restRemaining = sec
+                if (sec in 1..3 && lastChimed != sec) {
+                    lastChimed = sec
+                    haptics.countdownTick()
+                }
+                delay(250L)
             }
+        } else {
+            restRemaining = 0
         }
     }
 
@@ -338,7 +351,8 @@ fun TryAndLogExerciseSheet(
                         Surface(
                             onClick = {
                                 haptics.tap()
-                                restRemaining += 15
+                                val base = maxOf(System.currentTimeMillis(), restEndEpochMs)
+                                restEndEpochMs = base + 15_000L
                             },
                             shape = RoundedCornerShape(999.dp),
                             color = vc.surfaceElevated
@@ -353,6 +367,7 @@ fun TryAndLogExerciseSheet(
                         Surface(
                             onClick = {
                                 haptics.tap()
+                                restEndEpochMs = 0L
                                 restRemaining = 0
                             },
                             shape = RoundedCornerShape(999.dp),
@@ -400,7 +415,7 @@ fun TryAndLogExerciseSheet(
                             .clip(RoundedCornerShape(999.dp))
                             .clickable {
                                 haptics.tap()
-                                restRemaining = totalRest
+                                restEndEpochMs = System.currentTimeMillis() + totalRest * 1000L
                             }
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -449,7 +464,7 @@ fun TryAndLogExerciseSheet(
                                 haptics.select()
                                 completedSetIndices = completedSetIndices + idx
                                 if (completedSetIndices.size < setsCount) {
-                                    restRemaining = totalRest
+                                    restEndEpochMs = System.currentTimeMillis() + totalRest * 1000L
                                 }
                             }
                         },
