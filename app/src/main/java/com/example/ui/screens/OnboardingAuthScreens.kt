@@ -108,6 +108,7 @@ import com.example.firebase.PendingAccountSetup
 import com.example.firebase.PendingOnboardingStore
 import com.example.firebase.ProfileConstraints
 import com.example.firebase.createAccountWithEmailPassword
+import com.example.firebase.findActivity
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.sendPasswordReset
 import com.example.firebase.sendPhoneVerificationCode
@@ -173,7 +174,7 @@ fun OnboardingAuthFlow(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { CredentialManager.create(context.findActivity() ?: context) }
 
     var currentRoute by remember { mutableStateOf(AuthScreenRoute.Login) }
     var isAutoSigningIn by remember { mutableStateOf(false) }

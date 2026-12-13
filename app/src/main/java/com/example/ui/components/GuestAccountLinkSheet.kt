@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.example.firebase.findActivity
 import com.example.firebase.linkGuestWithEmailPassword
 import com.example.firebase.linkGuestWithGoogle
 import com.example.firebase.linkGuestWithPhoneOtp
@@ -78,7 +79,7 @@ fun GuestAccountLinkSheet(
     val haptics = LocalVeeryaHaptics.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { CredentialManager.create(context.findActivity() ?: context) }
 
     var activeTab by remember { mutableStateOf(LinkMethodTab.GOOGLE) }
     var isLoading by remember { mutableStateOf(false) }

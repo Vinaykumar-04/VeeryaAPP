@@ -40,12 +40,17 @@ import com.example.firebase.signOutWithGoogle
 import com.example.notifications.VeeryaNotificationManager
 import com.example.sensor.DeviceStepTracker
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.VeeryaApp
 import com.example.ui.components.VeeryaLaunchRevealOverlay
 import com.example.ui.screens.OnboardingAuthFlow
 import com.example.ui.theme.VeeryaCharyaTheme
 import com.example.viewmodel.VeeryaViewModel
+import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
@@ -138,21 +143,30 @@ private fun VeeryaRootNavigation(
     onReplayBrandReveal: () -> Unit
 ) {
     val context = LocalContext.current
-    val auth = remember { FirebaseAuth.getInstance() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val auth = remember { Firebase.auth }
     var currentUser by remember { mutableStateOf(auth.currentUser) }
     var isLocalGuest by remember { mutableStateOf(GuestSessionStore.isLocalGuest(context)) }
     var pendingAccountSetup by remember { mutableStateOf<PendingAccountSetup?>(null) }
     var pendingGuestNotice by remember { mutableStateOf<String?>(null) }
 
-    // Keep FirebaseAuth listener active even while Credential Manager account picker overlays pause the Activity
-    DisposableEffect(auth) {
+    // Keep FirebaseAuth listener active even while Credential Manager account picker overlays pause the Activity,
+    // and re-sync on ON_RESUME in case auth state changed while the overlay was covering the Activity.
+    DisposableEffect(auth, lifecycleOwner) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             currentUser = firebaseAuth.currentUser
         }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                currentUser = auth.currentUser
+            }
+        }
         auth.addAuthStateListener(listener)
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         currentUser = auth.currentUser
         onDispose {
             auth.removeAuthStateListener(listener)
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
         }
     }
 

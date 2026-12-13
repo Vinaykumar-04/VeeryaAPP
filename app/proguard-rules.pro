@@ -62,6 +62,7 @@
 -keep class androidx.health.connect.** { *; }
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
 -dontwarn androidx.health.connect.**
 
 # Google Play Billing & AdMob
