@@ -92,10 +92,13 @@ import com.example.data.Habit
 import com.example.data.LearningGoal
 import com.example.data.ModuleName
 import com.example.data.NutritionGoal
+import com.example.data.QuoteScreenContext
+import com.example.data.ScheduleWittyQuotes
 import com.example.data.StepLog
 import com.example.data.TodoTask
 import com.example.data.TrainingIntelligence
 import com.example.data.TrainingProfile
+import com.example.data.UserScheduleContext
 import com.example.data.WellnessLog
 import com.example.data.WorkoutLog
 import com.example.firebase.UserProfile
@@ -121,6 +124,7 @@ import com.example.ui.components.LumaSegmentedProgressBar
 import com.example.ui.components.LumaSmoothAreaChart
 import com.example.ui.components.LumaWeekDayItem
 import com.example.ui.components.PillBadge
+import com.example.ui.components.ScheduleQuoteWhisper
 import com.example.ui.components.SectionHeading
 import com.example.domain.DailyDisciplineDay
 import com.example.ui.components.TactileTickBadge
@@ -335,7 +339,7 @@ fun HomeScreen(
             todayCal = todayCal,
             todayKey = todayKey,
             activeDateKeys = activeDateKeys,
-            count = 14
+            count = 7
         )
     }
     val todayWorkoutSets = remember(workouts, todayKey) {
@@ -381,23 +385,18 @@ fun HomeScreen(
         scores to labels
     }
 
-    // Deterministic Monday-first start of the current week (Mon..Sun, never shifts on Sunday locales)
+    // Anchor the 7-day calendar window to Today first, moving forward (+0..+6)
     val startOfCurrentWeek = remember(todayCal) {
-        (todayCal.clone() as Calendar).apply {
-            val dow = get(Calendar.DAY_OF_WEEK)
-            val daysSinceMonday = (dow - Calendar.MONDAY + 7) % 7
-            add(Calendar.DAY_OF_YEAR, -daysSinceMonday)
-        }
+        todayCal.clone() as Calendar
     }
 
     val monthLabelForWeekOffset: (Int) -> String = remember(startOfCurrentWeek) {
         val monthFmt = SimpleDateFormat("MMMM yyyy", Locale.US)
         val formatter: (Int) -> String = { offset ->
-            val midWeek = (startOfCurrentWeek.clone() as Calendar).apply {
-                add(Calendar.WEEK_OF_YEAR, offset)
-                add(Calendar.DAY_OF_YEAR, 3)
+            val anchor = (startOfCurrentWeek.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, offset * 7)
             }
-            monthFmt.format(midWeek.time)
+            monthFmt.format(anchor.time)
         }
         formatter
     }
@@ -537,8 +536,18 @@ fun HomeScreen(
     val workspaceTitle = remember(customization.customHomeTitle, fullDisplayName) {
         customization.customHomeTitle.ifBlank { fullDisplayName }
     }
-    val workspaceMotto = remember(customization.customHomeMotto) {
-        customization.customHomeMotto.ifBlank { "Let's continue your Charya's" }
+    val userScheduleContext = remember(customization, todayWellness) {
+        UserScheduleContext.from(customization, todayWellness)
+    }
+    val workspaceMotto = remember(customization.customHomeMotto, currentHour, currentMinute, todayKey, userScheduleContext) {
+        customization.customHomeMotto.ifBlank {
+            ScheduleWittyQuotes.heroMottoFor(
+                hourOfDay = currentHour,
+                minuteOfDay = currentMinute,
+                dateKey = todayKey,
+                schedule = userScheduleContext
+            )
+        }
     }
 
     val density = LocalDensity.current
@@ -633,6 +642,16 @@ fun HomeScreen(
                         items = datePills,
                         selectedDateKey = selectedDateKey,
                         onSelectDate = { selectedDateKey = it }
+                    )
+                }
+
+                // 0b. FRIENDLY TIME-SCHEDULED WITTY QUOTE WHISPER (Tap to cycle)
+                item(key = "home_schedule_quote") {
+                    ScheduleQuoteWhisper(
+                        context = QuoteScreenContext.HOME,
+                        customization = customization,
+                        todayWellness = todayWellness,
+                        isPro = isPro
                     )
                 }
 
@@ -1490,6 +1509,7 @@ fun HomeScreen(
                 tapasyaUnlocked = tapasyaUnlocked,
                 onTapGeometricEmblem = handleGeometricEmblemTap,
                 customization = customization,
+                isPro = isPro,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 

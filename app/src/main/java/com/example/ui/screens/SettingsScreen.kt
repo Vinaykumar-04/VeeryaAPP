@@ -665,6 +665,7 @@ fun SettingsScreen(
                         primaryGoal = primaryGoal,
                         stepTarget = stepTarget,
                         customization = customization,
+                        isPro = isPro,
                         onLaunchGalleryPicker = launchGalleryPicker,
                         onRemoveProfilePhoto = onRemoveProfilePhoto,
                         onUpdateProfile = onUpdateProfile,

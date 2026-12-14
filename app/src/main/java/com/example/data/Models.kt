@@ -750,7 +750,8 @@ data class ProEntitlementState(
     val proWelcomeShown: Boolean = false,
     val smartUsageDate: String = DateUtils.localDateKey(),
     val smartUsesCount: Int = 0,
-    val rewardedBonusUses: Int = 0
+    val rewardedBonusUses: Int = 0,
+    val foodEstimateUsesCount: Int = 0
 ) {
     val effectivePlan: String
         get() = proPlan.ifBlank { proTier }.ifBlank { TIER_FREE }
@@ -796,6 +797,11 @@ data class ProEntitlementState(
         return FREE_DAILY_SMART_LIMIT + bonus
     }
 
+    fun remainingFoodEstimates(): Int {
+        if (isProEffective) return Int.MAX_VALUE
+        return (FREE_FOOD_ESTIMATE_LIMIT - foodEstimateUsesCount.coerceAtLeast(0)).coerceAtLeast(0)
+    }
+
     fun displayTierLabel(): String = when {
         isProActiveNow() && effectivePlan == TIER_FOUNDER_LIFETIME -> "FOUNDER · LIFETIME"
         isTrialActiveNow() -> {
@@ -816,6 +822,7 @@ data class ProEntitlementState(
         const val TIER_LIFETIME = "lifetime"
         const val TIER_FOUNDER_LIFETIME = "founder_lifetime"
         const val FREE_DAILY_SMART_LIMIT = 3
+        const val FREE_FOOD_ESTIMATE_LIMIT = 5
         val ALLOWED_TIERS = listOf(
             TIER_FREE,
             TIER_TRIAL_7D,

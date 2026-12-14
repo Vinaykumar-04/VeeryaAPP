@@ -27,6 +27,7 @@ import com.example.domain.WizardSplit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -107,6 +108,8 @@ class TrainViewModel(
     )
     val uiState: StateFlow<TrainUiState> = _uiState.asStateFlow()
 
+    private var lastDiscardedSessionId: String? = null
+
     init {
         observeRoomIfAvailable()
     }
@@ -114,34 +117,42 @@ class TrainViewModel(
     private fun observeRoomIfAvailable() {
         val repo = roomRepository ?: return
         viewModelScope.launch {
-            repo.programs.collect { entities ->
-                val blueprints = entities.mapNotNull { entity -> entity.toBlueprintOrNull(json) }
-                val active = entities.firstOrNull { it.isActive }?.toBlueprintOrNull(json)
-                    ?: blueprints.firstOrNull()
-                _uiState.update { state ->
-                    val activityKey = active?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
-                    state.copy(
-                        savedPrograms = blueprints,
-                        activeProgram = active ?: state.activeProgram,
-                        muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(
-                            workouts = state.workouts,
-                            activityLevelKey = activityKey
+            repo.programs
+                .catch { /* Preserve in-memory fallback offline if Room emits transient error */ }
+                .collect { entities ->
+                    val blueprints = entities.mapNotNull { entity -> entity.toBlueprintOrNull(json) }
+                    val active = entities.firstOrNull { it.isActive }?.toBlueprintOrNull(json)
+                        ?: blueprints.firstOrNull()
+                    _uiState.update { state ->
+                        val activityKey = active?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
+                        state.copy(
+                            savedPrograms = blueprints,
+                            activeProgram = active ?: state.activeProgram,
+                            muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(
+                                workouts = state.workouts,
+                                activityLevelKey = activityKey
+                            )
                         )
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
-            repo.inProgressSession.collect { entity ->
-                if (entity != null && _uiState.value.activeSession == null && entity.draftJson.isNotBlank()) {
-                    val restored = runCatching {
-                        json.decodeFromString<ActiveSessionDraft>(entity.draftJson)
-                    }.getOrNull()
-                    if (restored != null) {
-                        _uiState.update { it.copy(activeSession = restored) }
                     }
                 }
-            }
+        }
+        viewModelScope.launch {
+            repo.inProgressSession
+                .catch { /* Keep session runner crash-free if Room stream errors */ }
+                .collect { entity ->
+                    if (entity != null &&
+                        entity.sessionId != lastDiscardedSessionId &&
+                        _uiState.value.activeSession == null &&
+                        entity.draftJson.isNotBlank()
+                    ) {
+                        val restored = runCatching {
+                            json.decodeFromString<ActiveSessionDraft>(entity.draftJson)
+                        }.getOrNull()
+                        if (restored != null) {
+                            _uiState.update { it.copy(activeSession = restored) }
+                        }
+                    }
+                }
         }
     }
 
@@ -459,6 +470,9 @@ class TrainViewModel(
 
     fun discardActiveSession() {
         val id = _uiState.value.activeSession?.sessionId
+        if (id != null) {
+            lastDiscardedSessionId = id
+        }
         _uiState.update {
             it.copy(
                 activeSession = null,
@@ -470,7 +484,9 @@ class TrainViewModel(
         }
         if (id != null) {
             roomRepository?.let { repo ->
-                viewModelScope.launch { repo.discardSession(id) }
+                viewModelScope.launch {
+                    runCatching { repo.discardSession(id) }
+                }
             }
         }
     }

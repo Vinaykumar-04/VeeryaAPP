@@ -133,7 +133,8 @@ fun SmartQuotaChip(
     remainingToday: Int,
     dailyAllowance: Int,
     onUpgradeClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    unitLabel: String = "left today"
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -167,7 +168,7 @@ fun SmartQuotaChip(
                 modifier = Modifier.size(13.dp)
             )
             Text(
-                text = "$remainingToday / $dailyAllowance left today",
+                text = if (low) "0 / $dailyAllowance · Get Pro" else "$remainingToday / $dailyAllowance $unitLabel",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = tint,

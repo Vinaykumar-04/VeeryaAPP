@@ -84,7 +84,9 @@ fun GrowScreen(
     onUpdateGoal: (id: String, progress: Int) -> Unit,
     onDeleteGoal: (String) -> Unit,
     backLabel: String = "Back",
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
+    isPro: Boolean = false
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -141,6 +143,12 @@ fun GrowScreen(
                     }
                 }
             }
+        )
+
+        com.example.ui.components.ScheduleQuoteWhisper(
+            context = com.example.data.QuoteScreenContext.GROW,
+            customization = customization,
+            isPro = isPro
         )
 
         // MASTERY OVERVIEW HERO CARD

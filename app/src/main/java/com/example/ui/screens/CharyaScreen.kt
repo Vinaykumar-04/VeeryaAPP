@@ -63,6 +63,7 @@ import com.example.data.DateUtils
 import com.example.data.DomainLogic
 import com.example.data.Habit
 import com.example.data.HabitSchedule
+import com.example.data.QuoteScreenContext
 import com.example.ui.components.IosBottomSheet
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosLargeTitleHeader
@@ -75,6 +76,7 @@ import com.example.ui.components.LumaWeekStrip
 import com.example.ui.components.MinimalEmptyStateCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.PrimaryAccentButton
+import com.example.ui.components.ScheduleQuoteWhisper
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -159,7 +161,9 @@ fun CharyaScreen(
     onDeleteDayTask: (habitId: String, dayNumber: Int, itemId: String) -> Unit = { _, _, _ -> },
     onApplyDayTemplate: (habitId: String, dayNumber: Int, tasks: List<String>) -> Unit = { _, _, _ -> },
     onCompleteCharyaDay: (habitId: String, dayNumber: Int) -> Unit = { _, _ -> },
-    unifiedDisciplineDays: List<DailyDisciplineDay> = emptyList()
+    unifiedDisciplineDays: List<DailyDisciplineDay> = emptyList(),
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
+    isPro: Boolean = false
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -266,17 +270,24 @@ fun CharyaScreen(
                         Icon(
                             imageVector = Icons.Filled.Add,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = vc.onAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "Create Habit",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White
+                            color = vc.onAccent
                         )
                     }
                 }
             }
+        )
+
+        ScheduleQuoteWhisper(
+            context = QuoteScreenContext.CHARYA,
+            customization = customization,
+            isPro = isPro,
+            modifier = Modifier.fillMaxWidth()
         )
 
         LumaWeekStrip(days = weekDays)

@@ -35,10 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -287,8 +286,8 @@ fun HumanAnatomySelectorCard(
     val haptic = LocalHapticFeedback.current
     var side by remember { mutableStateOf(AnatomySide.FRONT) }
 
-    val cardBg = if (vc.isDark) Color(0xFF0D0D0D) else Color(0xFFFFFFFF)
-    val hairline = if (vc.isDark) Color(0xFF1F1F24) else Color(0xFFE2E2E6)
+    val cardBg = vc.surfaceElevated
+    val hairline = vc.border
 
     // Determine which muscles are illuminated based on either exact muscle tap or group pill
     val highlightedMuscles: Set<AnatomicalMuscle> = remember(selectedFilter, selectedMuscle) {
@@ -338,7 +337,7 @@ fun HumanAnatomySelectorCard(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (vc.isDark) Color(0xFF18181D) else Color(0xFFF0F0F5))
+                    .background(vc.surfaceField)
                     .border(1.dp, hairline, RoundedCornerShape(10.dp))
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -385,7 +384,7 @@ fun HumanAnatomySelectorCard(
             TrainMuscleFilter.entries.forEach { filter ->
                 val isSelected = selectedFilter == filter && (selectedMuscle == null || selectedMuscle.filterGroup == filter)
                 val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) vc.accent else if (vc.isDark) Color(0xFF16161B) else Color(0xFFF3F3F7),
+                    targetValue = if (isSelected) vc.accent else vc.surfaceField,
                     label = "filter_pill_bg"
                 )
                 val pillBorder = if (isSelected) vc.accent else hairline
@@ -428,7 +427,7 @@ fun HumanAnatomySelectorCard(
                     .weight(1.05f)
                     .height(265.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (vc.isDark) Color(0xFF070709) else Color(0xFFF6F6FA))
+                    .background(vc.background)
                     .border(1.dp, hairline, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -489,7 +488,7 @@ fun HumanAnatomySelectorCard(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (isSelected) vc.accent.copy(alpha = if (vc.isDark) 0.16f else 0.10f)
-                                else if (vc.isDark) Color(0xFF141418) else Color(0xFFF6F6FA)
+                                else vc.surfaceField
                             )
                             .border(
                                 1.dp,
@@ -559,11 +558,11 @@ fun HumanAnatomyCanvas(
 ) {
     val vc = VeeryaTheme.colors
     val accent = vc.accent
-    val accentBright = remember(accent) { lerp(accent, Color.White, 0.35f) }
-    val silhouetteFill = if (vc.isDark) Color(0xFF151519) else Color(0xFFEAEAF0)
-    val silhouetteStroke = if (vc.isDark) Color(0xFF2B2B33) else Color(0xFFC8C8D4)
-    val muscleIdleFill = if (vc.isDark) Color(0xFF222229) else Color(0xFFD6D6E0)
-    val muscleIdleStroke = if (vc.isDark) Color(0xFF33333D) else Color(0xFFB5B5C4)
+    val accentBright = remember(accent, vc.onAccent) { lerp(accent, vc.onAccent, 0.35f) }
+    val silhouetteFill = vc.surfaceElevated
+    val silhouetteStroke = vc.border
+    val muscleIdleFill = vc.surfaceField
+    val muscleIdleStroke = vc.muted.copy(alpha = 0.40f)
 
     val regions = remember(side) {
         if (side == AnatomySide.FRONT) HumanAnatomyVectors.FRONT_REGIONS else HumanAnatomyVectors.BACK_REGIONS
@@ -610,62 +609,67 @@ fun HumanAnatomyCanvas(
             size.width / HumanAnatomyVectors.VIEW_W,
             size.height / HumanAnatomyVectors.VIEW_H
         )
+        if (scale <= 0f) return@Canvas
         val dx = (size.width - HumanAnatomyVectors.VIEW_W * scale) / 2f
         val dy = (size.height - HumanAnatomyVectors.VIEW_H * scale) / 2f
+        val invScale = 1f / scale
+        val silhouetteStrokePx = 1.4.dp.toPx() * invScale
+        val highlightStrokePx = 1.5.dp.toPx() * invScale
+        val idleStrokePx = 0.85.dp.toPx() * invScale
+        val glowRadiusPx = 38.dp.toPx()
 
-        val matrix = Matrix().apply {
-            translate(dx, dy)
-            scale(scale, scale)
+        // Zero-allocation Canvas transform reusing pre-parsed vector paths directly
+        withTransform({
+            translate(left = dx, top = dy)
+            scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
+        }) {
+            drawPath(path = parsedSilhouette, color = silhouetteFill, style = Fill)
+            drawPath(path = parsedSilhouette, color = silhouetteStroke, style = Stroke(width = silhouetteStrokePx))
         }
 
-        // Draw athletic silhouette base
-        val scaledSilhouette = Path().apply {
-            addPath(parsedSilhouette)
-            transform(matrix)
-        }
-        drawPath(path = scaledSilhouette, color = silhouetteFill, style = Fill)
-        drawPath(path = scaledSilhouette, color = silhouetteStroke, style = Stroke(width = 1.4.dp.toPx()))
-
-        // Draw each muscle region with dynamic accent lighting or 48-72h fatigue alpha
-        parsedRegions.forEach { (region, basePath) ->
-            val scaledPath = Path().apply {
-                addPath(basePath)
-                transform(matrix)
-            }
-            val isHighlighted = region.muscle in highlightedMuscles
-            val fatigue = (fatigueMap[region.muscle] ?: 0f).coerceIn(0f, 1f)
-
-            val fill = when {
-                isHighlighted -> accent.copy(alpha = 0.88f)
-                fatigue > 0.08f -> lerp(muscleIdleFill, accent, (fatigue * 0.50f).coerceIn(0.14f, 0.50f))
-                else -> muscleIdleFill
-            }
-            val strokeColor = when {
-                isHighlighted -> accentBright
-                fatigue > 0.25f -> accent.copy(alpha = 0.55f)
-                else -> muscleIdleStroke
-            }
-
-            if (isHighlighted) {
+        // Draw subtle accent radial glow behind highlighted regions in canvas coordinates
+        parsedRegions.forEach { (region, _) ->
+            if (region.muscle in highlightedMuscles) {
                 val cx = dx + ((region.hitBox.left + region.hitBox.right) / 2f) * scale
                 val cy = dy + ((region.hitBox.top + region.hitBox.bottom) / 2f) * scale
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(accent.copy(alpha = 0.32f), Color.Transparent),
                         center = Offset(cx, cy),
-                        radius = 38.dp.toPx()
+                        radius = glowRadiusPx
                     ),
-                    radius = 38.dp.toPx(),
+                    radius = glowRadiusPx,
                     center = Offset(cx, cy)
                 )
             }
+        }
 
-            drawPath(path = scaledPath, color = fill, style = Fill)
-            drawPath(
-                path = scaledPath,
-                color = strokeColor,
-                style = Stroke(width = if (isHighlighted) 1.5.dp.toPx() else 0.85.dp.toPx())
-            )
+        withTransform({
+            translate(left = dx, top = dy)
+            scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
+        }) {
+            parsedRegions.forEach { (region, basePath) ->
+                val isHighlighted = region.muscle in highlightedMuscles
+                val fatigue = (fatigueMap[region.muscle] ?: 0f).coerceIn(0f, 1f)
+
+                val fill = when {
+                    isHighlighted -> accent.copy(alpha = 0.88f)
+                    fatigue > 0.08f -> lerp(muscleIdleFill, accent, (fatigue * 0.50f).coerceIn(0.14f, 0.50f))
+                    else -> muscleIdleFill
+                }
+                val strokeColor = when {
+                    isHighlighted -> accentBright
+                    fatigue > 0.25f -> accent.copy(alpha = 0.55f)
+                    else -> muscleIdleStroke
+                }
+
+                drawPath(path = basePath, color = fill, style = Fill)
+                drawPath(
+                    path = basePath,
+                    color = strokeColor,
+                    style = Stroke(width = if (isHighlighted) highlightStrokePx else idleStrokePx)
+                )
+            }
         }
     }
 }

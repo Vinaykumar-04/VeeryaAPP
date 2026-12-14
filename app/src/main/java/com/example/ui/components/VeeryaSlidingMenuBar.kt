@@ -131,48 +131,58 @@ fun VeeryaSlidingMenuBar(
     val deepGlossBase = if (vc.isDark) vc.background else vc.surfaceElevated
 
     // High-gloss rich theme surface base (no frosted blur, zero hardcoded colors)
-    val dockSurfaceBrush = Brush.verticalGradient(
-        colors = listOf(
-            lerp(vc.surfaceElevated, animatedAccent, if (vc.isDark) 0.16f else 0.08f),
-            lerp(deepGlossBase, animatedAccent, if (vc.isDark) 0.10f else 0.14f)
+    val dockSurfaceBrush = remember(vc.surfaceElevated, deepGlossBase, animatedAccent, vc.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                lerp(vc.surfaceElevated, animatedAccent, if (vc.isDark) 0.16f else 0.08f),
+                lerp(deepGlossBase, animatedAccent, if (vc.isDark) 0.10f else 0.14f)
+            )
         )
-    )
+    }
 
     // Crisp 1.dp top specular reflection border (horizontal glossy highlight)
-    val dockSpecularBorderBrush = Brush.horizontalGradient(
-        colors = listOf(
-            animatedAccent.copy(alpha = if (isScrubbing) 0.55f else 0.28f),
-            specularLight.copy(alpha = if (vc.isDark) 0.52f else 0.78f),
-            animatedAccent.copy(alpha = if (isScrubbing) 0.85f else 0.50f),
-            specularLight.copy(alpha = if (vc.isDark) 0.52f else 0.78f),
-            animatedAccent.copy(alpha = if (isScrubbing) 0.55f else 0.28f)
+    val dockSpecularBorderBrush = remember(animatedAccent, specularLight, isScrubbing, vc.isDark) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                animatedAccent.copy(alpha = if (isScrubbing) 0.55f else 0.28f),
+                specularLight.copy(alpha = if (vc.isDark) 0.52f else 0.78f),
+                animatedAccent.copy(alpha = if (isScrubbing) 0.85f else 0.50f),
+                specularLight.copy(alpha = if (vc.isDark) 0.52f else 0.78f),
+                animatedAccent.copy(alpha = if (isScrubbing) 0.55f else 0.28f)
+            )
         )
-    )
+    }
 
     // Subtle top-to-bottom glossy sheen overlay across the top half of the pill
-    val dockGlossSheenBrush = Brush.verticalGradient(
-        0.0f to specularLight.copy(alpha = if (vc.isDark) 0.14f else 0.36f),
-        0.46f to specularLight.copy(alpha = if (vc.isDark) 0.04f else 0.10f),
-        0.50f to vc.background.copy(alpha = 0f),
-        1.0f to vc.background.copy(alpha = if (vc.isDark) 0.12f else 0.04f)
-    )
+    val dockGlossSheenBrush = remember(specularLight, vc.background, vc.isDark) {
+        Brush.verticalGradient(
+            0.0f to specularLight.copy(alpha = if (vc.isDark) 0.14f else 0.36f),
+            0.46f to specularLight.copy(alpha = if (vc.isDark) 0.04f else 0.10f),
+            0.50f to vc.background.copy(alpha = 0f),
+            1.0f to vc.background.copy(alpha = if (vc.isDark) 0.12f else 0.04f)
+        )
+    }
 
     // High-gloss active tab capsule in accentFill
-    val activeCapsuleBrush = Brush.verticalGradient(
-        colors = listOf(
-            lerp(animatedAccent, specularLight, if (isScrubbing) 0.26f else 0.16f),
-            animatedAccent,
-            lerp(animatedAccent, deepGlossBase, 0.18f)
+    val activeCapsuleBrush = remember(animatedAccent, specularLight, deepGlossBase, isScrubbing) {
+        Brush.verticalGradient(
+            colors = listOf(
+                lerp(animatedAccent, specularLight, if (isScrubbing) 0.26f else 0.16f),
+                animatedAccent,
+                lerp(animatedAccent, deepGlossBase, 0.18f)
+            )
         )
-    )
+    }
 
-    val activeCapsuleRim = Brush.horizontalGradient(
-        colors = listOf(
-            animatedAccent.copy(alpha = 0.80f),
-            specularLight.copy(alpha = if (isScrubbing) 0.72f else 0.45f),
-            animatedAccent.copy(alpha = 0.80f)
+    val activeCapsuleRim = remember(animatedAccent, specularLight, isScrubbing) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                animatedAccent.copy(alpha = 0.80f),
+                specularLight.copy(alpha = if (isScrubbing) 0.72f else 0.45f),
+                animatedAccent.copy(alpha = 0.80f)
+            )
         )
-    )
+    }
 
     val pillScaleX by animateFloatAsState(
         targetValue = if (isScrubbing) 1.05f else 1f,

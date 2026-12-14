@@ -37,11 +37,18 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Preserve Firestore POJOs & serialization / Gson models without stripping reflection fields
+# Preserve Firestore POJOs, Room entities & serialization / Gson models without stripping reflection fields
 -keep class com.example.firebase.UserProfile { *; }
 -keep class com.example.firebase.DailyStepRecord { *; }
 -keep class com.example.data.** { *; }
+-keep class com.example.domain.** { *; }
 -keep class com.example.ai.** { *; }
+
+# Room Database generated implementations & entities
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+-dontwarn androidx.room.paging.**
 
 # Firebase Auth, Firestore, Remote Config, App Check & Firebase AI Logic
 -keepclassmembers class * {

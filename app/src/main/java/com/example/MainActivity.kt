@@ -124,6 +124,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!intent.getStringExtra("FIREBASE_APPCHECK_DEBUG_TOKEN").isNullOrEmpty()) {
+            configureAppCheck(this, intent)
+        }
         extractModuleFromIntent(intent)?.let { pendingDeepLinkModule.value = it }
     }
 

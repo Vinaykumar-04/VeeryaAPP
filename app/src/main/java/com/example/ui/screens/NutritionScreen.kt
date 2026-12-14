@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.TrackChanges
@@ -139,8 +140,8 @@ fun NutritionScreen(
     onUpdateBodyWeightKg: (Double) -> Unit = {},
     onUpdateBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit = { _, _, _, w -> onUpdateBodyWeightKg(w) },
     isPro: Boolean = false,
-    remainingSmartUsesToday: Int = 3,
-    dailySmartAllowanceToday: Int = 3,
+    remainingSmartUsesToday: Int = 5,
+    dailySmartAllowanceToday: Int = 5,
     onOpenPaywall: (String?) -> Unit = {},
     supplements: List<SupplementItem> = DefaultSupplements.defaults(),
     supplementLogs: List<SupplementLog> = emptyList(),
@@ -150,7 +151,8 @@ fun NutritionScreen(
     onMoveSupplement: (supplementId: String, direction: Int) -> Unit = { _, _ -> },
     onDeleteSupplement: (String) -> Unit = {},
     onRestoreDefaultSupplements: () -> Unit = {},
-    onUpdateSupplementReminder: (supplementId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> }
+    onUpdateSupplementReminder: (supplementId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> },
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization()
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -248,6 +250,12 @@ fun NutritionScreen(
                     }
                 }
             }
+        )
+
+        com.example.ui.components.ScheduleQuoteWhisper(
+            context = com.example.data.QuoteScreenContext.FUEL,
+            customization = customization,
+            isPro = isPro
         )
 
         // Compact Body Profile chip (Gender · Age · Height · Weight)
@@ -567,7 +575,8 @@ fun NutritionScreen(
                     isPro = isPro,
                     remainingToday = remainingSmartUsesToday,
                     dailyAllowance = dailySmartAllowanceToday,
-                    onUpgradeClick = { onOpenPaywall("Unlimited Fuel Macro Estimates") }
+                    onUpgradeClick = { onOpenPaywall("Unlimited Fuel Macro Estimates") },
+                    unitLabel = "free left"
                 )
             }
             LumaBentoCard(contentPadding = PaddingValues(18.dp)) {
@@ -661,18 +670,33 @@ fun NutritionScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 val isCalculatingAi = aiFoodState is AiFoodState.Loading
-                IosSecondaryButton(
-                    text = if (isCalculatingAi) "Estimating..." else "Estimate Macros",
-                    icon = if (isCalculatingAi) null else Icons.Filled.AutoAwesome,
-                    enabled = foodName.trim().isNotEmpty() && !isCalculatingAi,
-                    onClick = {
-                        haptics.tap()
-                        onCalculateFoodAi(foodName, activeMeal)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("nutrition_ai_calculate_button")
-                )
+                val freeEstimatesExhausted = !isPro && remainingSmartUsesToday <= 0
+                if (freeEstimatesExhausted) {
+                    PrimaryAccentButton(
+                        text = "Get Veerya Pro · Unlimited Estimates",
+                        icon = Icons.Filled.Lock,
+                        onClick = {
+                            haptics.select()
+                            onOpenPaywall("Unlimited Fuel Macro Estimates")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("nutrition_ai_upgrade_pro_button")
+                    )
+                } else {
+                    IosSecondaryButton(
+                        text = if (isCalculatingAi) "Estimating..." else "Estimate Macros",
+                        icon = if (isCalculatingAi) null else Icons.Filled.AutoAwesome,
+                        enabled = foodName.trim().isNotEmpty() && !isCalculatingAi,
+                        onClick = {
+                            haptics.tap()
+                            onCalculateFoodAi(foodName, activeMeal)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("nutrition_ai_calculate_button")
+                    )
+                }
 
                 if (isCalculatingAi) {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -742,7 +766,7 @@ fun NutritionScreen(
                     }
                     is AiFoodState.Error -> {
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
@@ -750,21 +774,65 @@ fun NutritionScreen(
                                 .border(BorderStroke(1.dp, vc.dangerBorder), RoundedCornerShape(16.dp))
                                 .testTag("nutrition_ai_error_banner")
                                 .padding(12.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
-                                contentDescription = null,
-                                tint = vc.red,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = aiFoodState.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = vc.dangerText,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = vc.red,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = aiFoodState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = vc.dangerText,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = onClearAiFoodState,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Dismiss error",
+                                        tint = vc.muted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            if (foodName.trim().isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            haptics.tap()
+                                            onCalculateFoodAi(foodName, activeMeal)
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = vc.accentSoft,
+                                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .heightIn(min = 36.dp)
+                                            .testTag("nutrition_ai_retry_button")
+                                    ) {
+                                        Text(
+                                            text = "Retry",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = vc.accent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     else -> Unit

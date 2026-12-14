@@ -642,7 +642,9 @@ fun VeeryaApp(
                                 onDeleteDayTask = viewModel::deleteCharyaDayTask,
                                 onApplyDayTemplate = viewModel::applyCharyaDayTemplate,
                                 onCompleteCharyaDay = viewModel::completeCharyaDay,
-                                unifiedDisciplineDays = unifiedDisciplineDays
+                                unifiedDisciplineDays = unifiedDisciplineDays,
+                                customization = uiState.customization,
+                                isPro = uiState.isProEffective
                             )
                         }
                     }
@@ -667,7 +669,8 @@ fun VeeryaApp(
                                 onOpenAnatomyHeatmap = { trainViewModel.navigateTo(TrainDestination.ANATOMY_HEATMAP) },
                                 onOpenExerciseLibrary = { trainViewModel.navigateTo(TrainDestination.EXERCISE_LIBRARY) },
                                 onOpenSplitsCustomizer = { trainViewModel.navigateTo(TrainDestination.SPLITS_CUSTOMIZER) },
-                                onOpenWorkoutHistory = { trainViewModel.navigateTo(TrainDestination.WORKOUT_HISTORY) }
+                                onOpenWorkoutHistory = { trainViewModel.navigateTo(TrainDestination.WORKOUT_HISTORY) },
+                                customization = uiState.customization
                             )
                         }
                     }
@@ -710,8 +713,8 @@ fun VeeryaApp(
                                 onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
                                 onUpdateBodyMetrics = viewModel::updateBodyMetrics,
                                 isPro = uiState.isProEffective,
-                                remainingSmartUsesToday = uiState.remainingSmartUsesToday,
-                                dailySmartAllowanceToday = uiState.dailySmartAllowanceToday,
+                                remainingSmartUsesToday = uiState.remainingFoodEstimates,
+                                dailySmartAllowanceToday = uiState.foodEstimateLimit,
                                 onOpenPaywall = viewModel::openPaywall,
                                 supplements = uiState.supplementStack,
                                 supplementLogs = uiState.supplementLogs,
@@ -721,7 +724,8 @@ fun VeeryaApp(
                                 onMoveSupplement = viewModel::moveSupplement,
                                 onDeleteSupplement = viewModel::deleteSupplement,
                                 onRestoreDefaultSupplements = viewModel::restoreDefaultSupplements,
-                                onUpdateSupplementReminder = viewModel::updateSupplementReminder
+                                onUpdateSupplementReminder = viewModel::updateSupplementReminder,
+                                customization = uiState.customization
                             )
                         }
                     }
@@ -824,7 +828,9 @@ fun VeeryaApp(
                                         onToggleAutoSync = viewModel::setStepAutoSync,
                                         onSaveSteps = viewModel::saveSteps,
                                         backLabel = lastOriginLabel,
-                                        onBack = navigateBackFromSubModule
+                                        onBack = navigateBackFromSubModule,
+                                        customization = uiState.customization,
+                                        isPro = uiState.isProEffective
                                     )
                                     ModuleName.Grow -> GrowScreen(
                                         goals = uiState.goals,
@@ -840,7 +846,9 @@ fun VeeryaApp(
                                             }
                                         },
                                         backLabel = lastOriginLabel,
-                                        onBack = navigateBackFromSubModule
+                                        onBack = navigateBackFromSubModule,
+                                        customization = uiState.customization,
+                                        isPro = uiState.isProEffective
                                     )
                                     ModuleName.Insights -> InsightsScreen(
                                         habits = uiState.habits,

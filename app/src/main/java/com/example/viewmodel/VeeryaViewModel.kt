@@ -253,6 +253,12 @@ data class VeeryaUiState(
     val dailySmartAllowanceToday: Int
         get() = proState.dailyAllowanceTotalFor(DateUtils.localDateKey())
 
+    val remainingFoodEstimates: Int
+        get() = proState.remainingFoodEstimates()
+
+    val foodEstimateLimit: Int
+        get() = ProEntitlementState.FREE_FOOD_ESTIMATE_LIMIT
+
     val todayCaloriesBurned: Int
         get() {
             val today = DateUtils.localDateKey()
@@ -3760,9 +3766,7 @@ class VeeryaViewModel(
                 )
                 _uiState.update { it.copy(aiWorkoutState = AiWorkoutState.Success(plan)) }
             } catch (e: TimeoutCancellationException) {
-                if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "Workout generation timed out after fallback attempt", e)
-                }
+                Log.e(TAG, "Workout generation timed out after fallback attempt", e)
                 _uiState.update {
                     it.copy(
                         aiWorkoutState = AiWorkoutState.Error(
@@ -3773,9 +3777,7 @@ class VeeryaViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "Workout generation failed", e)
-                }
+                Log.e(TAG, "Workout generation failed", e)
                 _uiState.update {
                     it.copy(
                         aiWorkoutState = AiWorkoutState.Error(
@@ -3848,12 +3850,19 @@ class VeeryaViewModel(
 
     fun calculateFoodNutritionWithAi(foodQuery: String, mealType: String) {
         val clean = foodQuery.trim()
-        if (clean.isEmpty() || _uiState.value.aiFoodState is AiFoodState.Loading) return
-        val allowed = consumeSmartUseOrGate("Smart Macro Estimator") {
-            calculateFoodNutritionWithAi(clean, mealType)
+        val currentState = _uiState.value
+        if (currentState.aiFoodState is AiFoodState.Loading) return
+        if (!currentState.isProEffective && currentState.proState.remainingFoodEstimates() <= 0) {
+            _uiState.update {
+                it.copy(
+                    statusBanner = "All ${ProEntitlementState.FREE_FOOD_ESTIMATE_LIMIT} free macro estimates used · Upgrade to Veerya Pro for unlimited estimates"
+                )
+            }
+            openPaywall("Unlimited Fuel Macro Estimates")
+            return
         }
-        if (!allowed) return
-        val activeGoal = _uiState.value.nutritionGoal
+        if (clean.isEmpty()) return
+        val activeGoal = currentState.nutritionGoal
         viewModelScope.launch {
             _uiState.update { it.copy(aiFoodState = AiFoodState.Loading) }
             try {
@@ -3862,21 +3871,42 @@ class VeeryaViewModel(
                     mealType = mealType,
                     activeGoal = activeGoal
                 )
-                _uiState.update { it.copy(aiFoodState = AiFoodState.Success(estimate)) }
+                val shouldConsumeFreeCredit = !_uiState.value.isProEffective
+                _uiState.update { state ->
+                    val updatedPro = if (shouldConsumeFreeCredit) {
+                        state.proState.copy(
+                            foodEstimateUsesCount = state.proState.foodEstimateUsesCount.coerceAtLeast(0) + 1
+                        )
+                    } else {
+                        state.proState
+                    }
+                    state.copy(
+                        proState = updatedPro,
+                        aiFoodState = AiFoodState.Success(estimate)
+                    )
+                }
+                if (shouldConsumeFreeCredit) {
+                    persistCurrent()
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Food macro estimation timed out after fallback attempt", e)
+                _uiState.update {
+                    it.copy(
+                        aiFoodState = AiFoodState.Error(
+                            "Macro estimation timed out. Check your connection and try again."
+                        )
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Cloud AI food estimate unavailable (${e.localizedMessage}); using offline estimator", e)
-                }
-                val offlineEstimate = com.example.ai.LocalNutritionEstimator.estimate(
-                    foodQuery = clean,
-                    mealType = mealType
-                )
+                Log.e(TAG, "Cloud AI food estimate failed", e)
                 _uiState.update {
                     it.copy(
-                        aiFoodState = AiFoodState.Success(offlineEstimate),
-                        statusBanner = "Estimated offline · Review & adjust macros if needed"
+                        aiFoodState = AiFoodState.Error(
+                            e.localizedMessage?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "Unable to reach nutrition AI right now. Please try again."
+                        )
                     )
                 }
             }

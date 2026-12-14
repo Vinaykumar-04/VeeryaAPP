@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -168,8 +169,9 @@ fun ActiveSessionScreen(
     var hiitRound by remember(draft.sessionId) { mutableIntStateOf(1) }
     var hiitPaused by remember { mutableStateOf(false) }
 
-    LaunchedEffect(draft.sessionId, draft.isHiitMode, hiitPaused) {
-        while (true) {
+    LaunchedEffect(draft.sessionId, draft.isHiitMode, hiitPaused, draft.restEndEpochMs) {
+        nowMs = System.currentTimeMillis()
+        while ((draft.isHiitMode && !hiitPaused) || draft.restEndEpochMs > nowMs) {
             delay(1000L)
             nowMs = System.currentTimeMillis()
             if (draft.isHiitMode && !hiitPaused) {
@@ -298,35 +300,43 @@ fun ActiveSessionScreen(
     val workingDoneCount = currentExercise.sets.count { it.completed && !it.isWarmUp }
     val hasNextExercise = safeExIndex < draft.exercises.lastIndex
 
-    // Theme-bound premium glossy brushes
-    val cardTopSpecularRim = Brush.horizontalGradient(
-        colors = listOf(
-            vc.foreground.copy(alpha = 0.04f),
-            vc.foreground.copy(alpha = 0.20f),
-            vc.foreground.copy(alpha = 0.04f)
+    // Theme-bound premium glossy brushes (memoized for zero per-recomposition allocation)
+    val cardTopSpecularRim = remember(vc.foreground) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                vc.foreground.copy(alpha = 0.04f),
+                vc.foreground.copy(alpha = 0.20f),
+                vc.foreground.copy(alpha = 0.04f)
+            )
         )
-    )
-    val cardSubtleSheen = Brush.verticalGradient(
-        colors = listOf(
-            vc.foreground.copy(alpha = 0.045f),
-            vc.surfaceElevated.copy(alpha = 0f),
-            vc.background.copy(alpha = 0.06f)
+    }
+    val cardSubtleSheen = remember(vc.foreground, vc.surfaceElevated, vc.background) {
+        Brush.verticalGradient(
+            colors = listOf(
+                vc.foreground.copy(alpha = 0.045f),
+                vc.surfaceElevated.copy(alpha = 0f),
+                vc.background.copy(alpha = 0.06f)
+            )
         )
-    )
-    val glossyAccentSheen = Brush.verticalGradient(
-        colors = listOf(
-            vc.onAccent.copy(alpha = 0.22f),
-            vc.accent.copy(alpha = 0f),
-            vc.foreground.copy(alpha = 0.14f)
+    }
+    val glossyAccentSheen = remember(vc.onAccent, vc.accent, vc.foreground) {
+        Brush.verticalGradient(
+            colors = listOf(
+                vc.onAccent.copy(alpha = 0.22f),
+                vc.accent.copy(alpha = 0f),
+                vc.foreground.copy(alpha = 0.14f)
+            )
         )
-    )
-    val glossyAccentTopRim = Brush.horizontalGradient(
-        colors = listOf(
-            vc.onAccent.copy(alpha = 0.10f),
-            vc.onAccent.copy(alpha = 0.45f),
-            vc.onAccent.copy(alpha = 0.10f)
+    }
+    val glossyAccentTopRim = remember(vc.onAccent) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                vc.onAccent.copy(alpha = 0.10f),
+                vc.onAccent.copy(alpha = 0.45f),
+                vc.onAccent.copy(alpha = 0.10f)
+            )
         )
-    )
+    }
 
     // ═══ ZERO-CHROME FULL-SCREEN CANVAS ═══
     Box(
@@ -335,6 +345,7 @@ fun ActiveSessionScreen(
             .background(vc.background)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp)
     ) {
         // 1. ULTRA-MINIMAL TOP EDGE: Back (Left) · Conditional Inline Rest/HIIT Pill (Center) · Finish (Right)

@@ -82,7 +82,9 @@ fun StepsScreen(
     onToggleAutoSync: (Boolean) -> Unit,
     onSaveSteps: (steps: Int, target: Int) -> Unit,
     backLabel: String = "Back",
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
+    isPro: Boolean = false
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -130,6 +132,12 @@ fun StepsScreen(
                     accentColor = if (sensorStatus.isTracking) vc.green else vc.accent
                 )
             }
+        )
+
+        com.example.ui.components.ScheduleQuoteWhisper(
+            context = com.example.data.QuoteScreenContext.STEPS,
+            customization = customization,
+            isPro = isPro
         )
 
         // LUMINOUS MOVEMENT HERO BENTO CARD

@@ -486,6 +486,13 @@ fun WellnessScreen(
             }
         )
 
+        com.example.ui.components.ScheduleQuoteWhisper(
+            context = com.example.data.QuoteScreenContext.WELLNESS,
+            customization = customization,
+            todayWellness = existingToday,
+            isPro = isPro
+        )
+
         IosSegmentedControl(
             options = listOf("Vitals", "Care"),
             selectedOption = selectedWellnessTab,

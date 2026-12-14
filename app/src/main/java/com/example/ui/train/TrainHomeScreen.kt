@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -32,7 +33,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,25 +49,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ActiveSessionDraft
 import com.example.data.AnatomicalMuscle
+import com.example.data.AppCustomization
 import com.example.data.DateUtils
+import com.example.data.QuoteScreenContext
+import com.example.data.ScheduleWittyQuotes
+import com.example.data.UserScheduleContext
 import com.example.data.WorkoutLog
 import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgramBlueprint
 import com.example.domain.ProgressionEngine
+import com.example.ui.components.rememberLiveClockSnapshot
+import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
-import kotlin.math.abs
 import kotlin.math.roundToInt
-
-private val TRAIN_WITTY_QUOTES = listOf(
-    "Gravity never takes a rest day. Neither should your posture.",
-    "Earn the sore legs. Coffee can only do so much.",
-    "Lift heavy enough that yesterday's excuses look light.",
-    "Zero ego plates. Clean reps only.",
-    "Discipline is doing Set 3 when Set 2 already negotiated surrender.",
-    "Your future self is watching your form right now.",
-    "Progressive overload beats wishful thinking every single week.",
-    "Leave the drama in the locker. Bring crisp tempo to the bar."
-)
 
 /**
  * Sketch-Matched Train Hub:
@@ -90,14 +88,30 @@ fun TrainHomeScreen(
     onOpenAnatomyHeatmap: () -> Unit,
     onOpenExerciseLibrary: () -> Unit,
     onOpenSplitsCustomizer: () -> Unit,
-    onOpenWorkoutHistory: () -> Unit
+    onOpenWorkoutHistory: () -> Unit,
+    customization: AppCustomization = AppCustomization()
 ) {
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
+    val clock = rememberLiveClockSnapshot()
+    var quoteCycle by remember(clock.hourOfDay, clock.dateKey) { mutableIntStateOf(0) }
 
-    val dailyQuote = remember(workouts.size) {
-        val daySeed = DateUtils.localDateKey().hashCode()
-        val idx = abs(daySeed + workouts.size) % TRAIN_WITTY_QUOTES.size
-        TRAIN_WITTY_QUOTES[idx]
+    val todayKey = clock.dateKey
+    val todayCompletedWorkouts = remember(workouts, todayKey) {
+        workouts.filter { it.date == todayKey }
+    }
+    val isDoneForToday = activeSession == null && todayCompletedWorkouts.isNotEmpty()
+
+    val scheduleContext = remember(customization) { UserScheduleContext.from(customization) }
+    val dailyQuote = remember(clock, workouts.size, scheduleContext, quoteCycle) {
+        ScheduleWittyQuotes.quoteFor(
+            context = QuoteScreenContext.TRAIN,
+            hourOfDay = clock.hourOfDay,
+            minuteOfDay = clock.minuteOfDay,
+            dateKey = clock.dateKey,
+            schedule = scheduleContext,
+            cycleOffset = quoteCycle + workouts.size
+        ).text
     }
 
     val autoRec = remember(workouts, activeProgram?.activityLevelKey) {
@@ -150,20 +164,24 @@ fun TrainHomeScreen(
     }
     val highlightMuscle = topReadyMuscles.firstOrNull()?.muscle ?: AnatomicalMuscle.MID_CHEST
 
-    val glossyAccentBrush = Brush.verticalGradient(
-        colors = listOf(
-            vc.onAccent.copy(alpha = 0.22f),
-            vc.accent.copy(alpha = 0f),
-            vc.foreground.copy(alpha = 0.14f)
+    val glossyAccentBrush = remember(vc.onAccent, vc.accent, vc.foreground) {
+        Brush.verticalGradient(
+            colors = listOf(
+                vc.onAccent.copy(alpha = 0.22f),
+                vc.accent.copy(alpha = 0f),
+                vc.foreground.copy(alpha = 0.14f)
+            )
         )
-    )
-    val glossyTopRimBrush = Brush.horizontalGradient(
-        colors = listOf(
-            vc.onAccent.copy(alpha = 0.10f),
-            vc.onAccent.copy(alpha = 0.45f),
-            vc.onAccent.copy(alpha = 0.10f)
+    }
+    val glossyTopRimBrush = remember(vc.onAccent) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                vc.onAccent.copy(alpha = 0.10f),
+                vc.onAccent.copy(alpha = 0.45f),
+                vc.onAccent.copy(alpha = 0.10f)
+            )
         )
-    )
+    }
 
     Column(
         modifier = Modifier
@@ -204,7 +222,13 @@ fun TrainHomeScreen(
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("train_witty_quote")
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            haptics.tap()
+                            quoteCycle += 1
+                        }
+                        .testTag("train_witty_quote")
                 )
                 if (todayCaloriesBurned > 0) {
                     Text(
@@ -342,7 +366,66 @@ fun TrainHomeScreen(
             }
         }
 
-        // ═══ TODAY'S SESSION — PRIMARY FOCAL CARD ═══
+        // ═══ TODAY'S SESSION — MINIMIZED DONE CARD OR PRIMARY FOCAL CARD ═══
+        if (isDoneForToday) {
+            Surface(
+                shape = RoundedCornerShape(vc.cardCornerRadius),
+                color = vc.surfaceElevated,
+                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.40f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("train_todays_session_done_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = vc.accentSoft,
+                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.40f)),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Today's session completed",
+                                tint = vc.accent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "TODAY'S SESSION",
+                            color = vc.accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.2.sp
+                        )
+                        Text(
+                            text = "Done for today",
+                            color = vc.foreground,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Ready for tomorrow",
+                            color = vc.muted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        } else {
         Surface(
             shape = RoundedCornerShape(vc.cardCornerRadius),
             color = vc.surfaceElevated,
@@ -514,6 +597,7 @@ fun TrainHomeScreen(
                     }
                 }
             }
+        }
         }
 
         // ═══ OTHER MENUS SECTION ═══

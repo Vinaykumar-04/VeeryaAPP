@@ -83,6 +83,7 @@ class VeeryaAiService {
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = false
+        coerceInputValues = true
     }
 
     private val workoutSchema = Schema.obj(
@@ -271,18 +272,14 @@ class VeeryaAiService {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            if (BuildConfig.DEBUG) {
-                Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
-            }
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) {
                 throw e
             }
-            if (BuildConfig.DEBUG) {
-                Log.w(TAG, "Primary model hit transient error; falling back", e)
-            }
+            Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }

@@ -209,6 +209,7 @@ internal fun ProfileIdentitySubmenuContent(
     primaryGoal: String,
     stepTarget: Int,
     customization: AppCustomization,
+    isPro: Boolean = false,
     onLaunchGalleryPicker: () -> Unit,
     onRemoveProfilePhoto: () -> Unit,
     onUpdateProfile: (displayName: String, primaryGoal: String, dailyStepTarget: Int) -> Unit,
@@ -263,6 +264,7 @@ internal fun ProfileIdentitySubmenuContent(
                         photoPath = customization.profilePhotoPath,
                         displayName = editedName.ifBlank { displayName },
                         size = 60.dp,
+                        isPro = isPro,
                         contentDescription = "Choose profile picture from gallery"
                     )
                     Box(
@@ -1571,6 +1573,7 @@ internal fun HealthDataSubmenuContent(
     onShowMessage: (String) -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
+    val context = LocalContext.current
     val haptics = LocalVeeryaHaptics.current
     var showLinkGuestSheet by remember { mutableStateOf(false) }
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
@@ -1722,6 +1725,58 @@ internal fun HealthDataSubmenuContent(
                     onRequestClearAll()
                 },
                 modifier = Modifier.testTag("settings_delete_all_button")
+            )
+        }
+
+        // 4. Legal & Support
+        SectionHeading(title = "Legal & Support")
+        LumaBentoCard(contentPadding = PaddingValues(0.dp)) {
+            CompactSettingsMenuRow(
+                title = "Privacy Policy",
+                leadingIcon = Icons.Filled.Lock,
+                leadingTint = vc.blue,
+                onClick = {
+                    haptics.tap()
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://vinaykumar-04.github.io/VeeryaAPP/privacy"))
+                        )
+                    }.onFailure { onShowMessage("Unable to open Privacy Policy link.") }
+                },
+                modifier = Modifier.testTag("settings_privacy_policy_row")
+            )
+            IosHairlineDivider(insetStart = 58.dp)
+            CompactSettingsMenuRow(
+                title = "Terms of Service",
+                leadingIcon = Icons.AutoMirrored.Filled.MenuBook,
+                leadingTint = vc.cyan,
+                onClick = {
+                    haptics.tap()
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://vinaykumar-04.github.io/VeeryaAPP/terms"))
+                        )
+                    }.onFailure { onShowMessage("Unable to open Terms of Service link.") }
+                },
+                modifier = Modifier.testTag("settings_terms_of_service_row")
+            )
+            IosHairlineDivider(insetStart = 58.dp)
+            CompactSettingsMenuRow(
+                title = "Contact Support",
+                leadingIcon = Icons.AutoMirrored.Filled.OpenInNew,
+                leadingTint = vc.accent,
+                trailingValue = "Email",
+                onClick = {
+                    haptics.tap()
+                    runCatching {
+                        val intent = Intent(
+                            Intent.ACTION_SENDTO,
+                            Uri.parse("mailto:vinayvadla2580@gmail.com?subject=${Uri.encode("Veerya Charya Support (v${BuildConfig.VERSION_NAME})")}")
+                        )
+                        context.startActivity(intent)
+                    }.onFailure { onShowMessage("Email vinayvadla2580@gmail.com for support.") }
+                },
+                modifier = Modifier.testTag("settings_contact_support_row")
             )
         }
     }

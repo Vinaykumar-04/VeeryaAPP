@@ -453,7 +453,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             proWelcomeShown = rawPro.proWelcomeShown || activeFromDisk,
             smartUsageDate = today,
             smartUsesCount = if (isSameDayQuota) rawPro.smartUsesCount.coerceAtLeast(0) else 0,
-            rewardedBonusUses = if (isSameDayQuota) rawPro.rewardedBonusUses.coerceIn(0, 20) else 0
+            rewardedBonusUses = if (isSameDayQuota) rawPro.rewardedBonusUses.coerceIn(0, 20) else 0,
+            foodEstimateUsesCount = rawPro.foodEstimateUsesCount.coerceAtLeast(0)
         )
 
         val normalizedTodos = workspace.todoTasks

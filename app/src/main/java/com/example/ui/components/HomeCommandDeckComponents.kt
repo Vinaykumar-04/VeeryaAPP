@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -79,23 +80,17 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val DeckCardBg = Color(0xFF0D0D0D)
-private val DeckCardBorder = Color(0xFF1F1F1F)
-private val DeckCrimson = Color(0xFFE50914)
-private val DeckCrimsonEmpty = Color(0xFF1C0D0F)
-private val DeckMutedText = Color(0xFF8E8E93)
-
 data class HomeDatePillItem(
     val dateKey: String,
-    val topLabel: String, // "TODAY" for first pill, else "THU", "WED"...
+    val topLabel: String, // 3-letter weekday ("MON", "TUE", ...)
     val dayNumber: String,
     val isToday: Boolean,
     val hasActivity: Boolean
 )
 
 /**
- * Horizontal Today-First Date Pills strip for the Home screen.
- * Index 0 is ALWAYS Today's date on the left, followed by recent dates in reverse order.
+ * Horizontal Today-First 7-Day Forward Date Strip for the Home screen.
+ * Index 0 is ALWAYS Today on the left, followed chronologically by the next 6 days.
  */
 @Composable
 fun HomeDatePillsRow(
@@ -106,13 +101,14 @@ fun HomeDatePillsRow(
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
+    val fitSevenRow = items.size <= 7
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .then(if (fitSevenRow) Modifier else Modifier.horizontalScroll(rememberScrollState()))
             .testTag("home_date_pills_row"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (fitSevenRow) 6.dp else 8.dp)
     ) {
         items.forEach { item ->
             val selected = item.dateKey == selectedDateKey
@@ -128,8 +124,8 @@ fun HomeDatePillsRow(
             )
             val bgColor by animateColorAsState(
                 targetValue = when {
-                    selected -> Color(0x2AE50914)
-                    vc.isDark -> DeckCardBg
+                    selected -> vc.accent.copy(alpha = if (vc.isDark) 0.22f else 0.14f)
+                    vc.isDark -> vc.surfaceElevated
                     else -> vc.surfaceElevated
                 },
                 animationSpec = tween(180),
@@ -137,9 +133,8 @@ fun HomeDatePillsRow(
             )
             val borderColor by animateColorAsState(
                 targetValue = when {
-                    selected -> DeckCrimson
-                    item.isToday -> DeckCrimson.copy(alpha = 0.45f)
-                    vc.isDark -> DeckCardBorder
+                    selected -> vc.accent
+                    item.isToday -> vc.accent.copy(alpha = 0.50f)
                     else -> vc.border
                 },
                 animationSpec = tween(180),
@@ -147,9 +142,9 @@ fun HomeDatePillsRow(
             )
             val topColor by animateColorAsState(
                 targetValue = when {
-                    selected -> DeckCrimson
-                    item.isToday -> DeckCrimson.copy(alpha = 0.85f)
-                    else -> DeckMutedText
+                    selected -> vc.accent
+                    item.isToday -> vc.accent.copy(alpha = 0.85f)
+                    else -> vc.muted
                 },
                 animationSpec = tween(180),
                 label = "date_pill_top_${item.dateKey}"
@@ -158,7 +153,7 @@ fun HomeDatePillsRow(
             val pillShape = RoundedCornerShape(16.dp)
             Column(
                 modifier = Modifier
-                    .width(if (item.isToday) 64.dp else 54.dp)
+                    .then(if (fitSevenRow) Modifier.weight(1f) else Modifier.width(54.dp))
                     .height(64.dp)
                     .graphicsLayer {
                         scaleX = scale
@@ -166,7 +161,7 @@ fun HomeDatePillsRow(
                     }
                     .clip(pillShape)
                     .background(bgColor)
-                    .border(BorderStroke(1.dp, borderColor), pillShape)
+                    .border(BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor), pillShape)
                     .testTag(if (item.isToday) "home_date_pill_today" else "home_date_pill_${item.dateKey}")
                     .clickable(
                         interactionSource = interactionSource,
@@ -175,7 +170,7 @@ fun HomeDatePillsRow(
                         haptics.select()
                         onSelectDate(item.dateKey)
                     }
-                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                    .padding(vertical = 7.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -184,16 +179,16 @@ fun HomeDatePillsRow(
                     fontSize = 9.sp,
                     lineHeight = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.4.sp,
+                    letterSpacing = 0.3.sp,
                     color = topColor,
                     maxLines = 1
                 )
                 Text(
                     text = item.dayNumber,
-                    fontSize = 18.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 17.sp,
+                    lineHeight = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (selected || vc.isDark) Color.White else vc.foreground,
+                    color = if (selected) vc.foreground else vc.foreground.copy(alpha = 0.90f),
                     maxLines = 1
                 )
                 Box(
@@ -202,8 +197,9 @@ fun HomeDatePillsRow(
                         .clip(CircleShape)
                         .background(
                             when {
-                                item.hasActivity && selected -> Color.White
-                                item.hasActivity -> DeckCrimson
+                                item.isToday -> vc.accent
+                                item.hasActivity && selected -> vc.foreground
+                                item.hasActivity -> vc.accent.copy(alpha = 0.75f)
                                 else -> Color.Transparent
                             }
                         )
@@ -246,7 +242,7 @@ fun HomeDailyRingsCard(
         fuelProgress, fuelLabel, stepsProgress, stepsLabel, vc
     ) {
         listOf(
-            HomeRingMetric("Charya", charyaLabel, charyaProgress, DeckCrimson, Icons.Filled.LocalFireDepartment, ModuleName.Charya),
+            HomeRingMetric("Charya", charyaLabel, charyaProgress, vc.accent, Icons.Filled.LocalFireDepartment, ModuleName.Charya),
             HomeRingMetric("Train", trainLabel, trainProgress, vc.orange, Icons.Filled.FitnessCenter, ModuleName.Train),
             HomeRingMetric("Fuel", fuelLabel, fuelProgress, vc.green, Icons.Filled.Restaurant, ModuleName.Nutrition),
             HomeRingMetric("Steps", stepsLabel, stepsProgress, vc.cyan, Icons.AutoMirrored.Filled.DirectionsWalk, ModuleName.Steps)
@@ -254,8 +250,8 @@ fun HomeDailyRingsCard(
     }
 
     val cardShape = RoundedCornerShape(20.dp)
-    val cardBg = if (vc.isDark) DeckCardBg else vc.surfaceElevated
-    val cardBorder = if (vc.isDark) DeckCardBorder else vc.border
+    val cardBg = vc.surfaceElevated
+    val cardBorder = vc.border
 
     Column(
         modifier = modifier
@@ -277,7 +273,7 @@ fun HomeDailyRingsCard(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp,
-                color = DeckMutedText
+                color = vc.muted
             )
             val overallPct = (
                 (charyaProgress.coerceIn(0f, 1f) +
@@ -289,7 +285,7 @@ fun HomeDailyRingsCard(
                 text = "$overallPct% COMPLETE",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = if (overallPct >= 80) vc.green else DeckCrimson
+                color = if (overallPct >= 80) vc.green else vc.accent
             )
         }
 
@@ -348,7 +344,7 @@ fun HomeDailyRingsCard(
                         Icon(
                             imageVector = ring.icon,
                             contentDescription = ring.label,
-                            tint = if (ring.progress > 0f) ring.color else DeckMutedText,
+                            tint = if (ring.progress > 0f) ring.color else vc.muted,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -356,13 +352,13 @@ fun HomeDailyRingsCard(
                         text = ring.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (vc.isDark) Color.White else vc.foreground,
+                        color = vc.foreground,
                         maxLines = 1
                     )
                     Text(
                         text = ring.valueLabel,
                         fontSize = 10.sp,
-                        color = DeckMutedText,
+                        color = vc.muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -422,8 +418,12 @@ fun HomeCharyaMiniHeatmapCard(
     }
 
     val cardShape = RoundedCornerShape(20.dp)
-    val cardBg = if (vc.isDark) DeckCardBg else vc.surfaceElevated
-    val cardBorder = if (vc.isDark) DeckCardBorder else vc.border
+    val cardBg = vc.surfaceElevated
+    val cardBorder = vc.border
+    val futureTileColor = vc.surfaceField.copy(alpha = 0.45f)
+    val emptyTileColor = vc.surfaceField
+    val lowTileColor = lerp(vc.surfaceField, vc.accent, 0.35f)
+    val midTileColor = lerp(vc.surfaceField, vc.accent, 0.70f)
 
     Column(
         modifier = modifier
@@ -456,21 +456,21 @@ fun HomeCharyaMiniHeatmapCard(
                 Icon(
                     imageVector = Icons.Filled.LocalFireDepartment,
                     contentDescription = "Charya streak",
-                    tint = DeckCrimson,
+                    tint = vc.accent,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "Charya Pulse",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (vc.isDark) Color.White else vc.foreground
+                    color = vc.foreground
                 )
                 if (streakDays > 0) {
                     Text(
                         text = "· ${streakDays}d",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = DeckCrimson
+                        color = vc.accent
                     )
                 }
             }
@@ -478,11 +478,11 @@ fun HomeCharyaMiniHeatmapCard(
                 text = "Heatmap →",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = DeckMutedText
+                color = vc.muted
             )
         }
 
-        // Compact 12-week x 7-row red contribution pulse grid
+        // Compact 12-week x 7-row accent contribution pulse grid
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val gap = 3.dp
             val tileSize = ((maxWidth - gap * (weekCount - 1)) / weekCount).coerceIn(10.dp, 22.dp)
@@ -494,11 +494,11 @@ fun HomeCharyaMiniHeatmapCard(
                     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                         col.forEach { (_, isToday, ratio) ->
                             val tileColor = when {
-                                ratio < 0f -> Color(0xFF10090A)
-                                ratio <= 0f -> DeckCrimsonEmpty
-                                ratio < 0.45f -> Color(0xFF6B1218)
-                                ratio < 0.85f -> Color(0xFFB91C1C)
-                                else -> DeckCrimson
+                                ratio < 0f -> futureTileColor
+                                ratio <= 0f -> emptyTileColor
+                                ratio < 0.45f -> lowTileColor
+                                ratio < 0.85f -> midTileColor
+                                else -> vc.accent
                             }
                             val tileShape = RoundedCornerShape(3.dp)
                             Box(
@@ -507,7 +507,7 @@ fun HomeCharyaMiniHeatmapCard(
                                     .clip(tileShape)
                                     .background(tileColor)
                                     .then(
-                                        if (isToday) Modifier.border(BorderStroke(1.dp, Color.White), tileShape)
+                                        if (isToday) Modifier.border(BorderStroke(1.dp, vc.foreground), tileShape)
                                         else Modifier
                                     )
                             )
@@ -525,8 +525,8 @@ fun HomeCharyaMiniHeatmapCard(
                     onOpenCharya()
                 },
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0x1FE50914),
-                border = BorderStroke(1.dp, DeckCrimson.copy(alpha = 0.5f)),
+                color = vc.accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
@@ -540,7 +540,7 @@ fun HomeCharyaMiniHeatmapCard(
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = "Add habit",
-                        tint = DeckCrimson,
+                        tint = vc.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -548,7 +548,7 @@ fun HomeCharyaMiniHeatmapCard(
                         text = "Create First Habit",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = vc.foreground
                     )
                 }
             }
@@ -562,12 +562,12 @@ fun HomeCharyaMiniHeatmapCard(
                 habits.take(5).forEach { habit ->
                     val done = todayKey in habit.completions
                     val pillBg by animateColorAsState(
-                        targetValue = if (done) DeckCrimson else Color(0xFF171719),
+                        targetValue = if (done) vc.accent else vc.surfaceField,
                         animationSpec = tween(180),
                         label = "home_habit_bg_${habit.id}"
                     )
                     val pillBorder by animateColorAsState(
-                        targetValue = if (done) DeckCrimson else Color(0xFF2B2B30),
+                        targetValue = if (done) vc.accent else vc.border,
                         animationSpec = tween(180),
                         label = "home_habit_border_${habit.id}"
                     )
@@ -609,7 +609,7 @@ fun HomeCharyaMiniHeatmapCard(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = "Done",
-                                    tint = Color.White,
+                                    tint = vc.onAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -617,7 +617,7 @@ fun HomeCharyaMiniHeatmapCard(
                                 text = habit.title,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (done) Color.White else Color(0xFFD4D4D8),
+                                color = if (done) vc.onAccent else vc.foreground.copy(alpha = 0.88f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -682,12 +682,10 @@ fun HomeWorkoutSpotlightCard(
     }
 
     val cardShape = RoundedCornerShape(20.dp)
-    val cardBg = if (vc.isDark) DeckCardBg else vc.surfaceElevated
-    val accentTint = if (isCompletedToday) vc.green else DeckCrimson
+    val cardBg = vc.surfaceElevated
+    val accentTint = if (isCompletedToday) vc.green else vc.accent
     val cardBorder = if (isCompletedToday) {
         vc.green.copy(alpha = 0.42f)
-    } else if (vc.isDark) {
-        DeckCardBorder
     } else {
         vc.border
     }
@@ -738,14 +736,14 @@ fun HomeWorkoutSpotlightCard(
                 text = titleText,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (vc.isDark) Color.White else vc.foreground,
+                color = vc.foreground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitleText,
                 style = MaterialTheme.typography.bodySmall,
-                color = DeckMutedText,
+                color = vc.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -770,14 +768,14 @@ fun HomeWorkoutSpotlightCard(
                 Icon(
                     imageVector = if (isCompletedToday) Icons.Filled.Check else Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = vc.onAccent,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = ctaLabel,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = vc.onAccent
                 )
             }
         }
@@ -803,8 +801,8 @@ fun HomeHydrationReadinessStrip(
     val waterText = String.format(Locale.US, "%.2f / %.1fL", currentWaterLiters, waterTargetLiters)
 
     val cardShape = RoundedCornerShape(20.dp)
-    val cardBg = if (vc.isDark) DeckCardBg else vc.surfaceElevated
-    val cardBorder = if (vc.isDark) DeckCardBorder else vc.border
+    val cardBg = vc.surfaceElevated
+    val cardBorder = vc.border
 
     Row(
         modifier = modifier
@@ -841,7 +839,7 @@ fun HomeHydrationReadinessStrip(
                         text = waterText,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (vc.isDark) Color.White else vc.foreground
+                        color = vc.foreground
                     )
                 }
                 Surface(
@@ -900,7 +898,7 @@ fun HomeHydrationReadinessStrip(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.6.sp,
-                    color = DeckMutedText
+                    color = vc.muted
                 )
             }
             Row(
@@ -911,12 +909,12 @@ fun HomeHydrationReadinessStrip(
                     text = "$readinessScore%",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (vc.isDark) Color.White else vc.foreground
+                    color = vc.foreground
                 )
                 Text(
                     text = sleepHours?.let { "${it}h" } ?: "Log",
                     style = MaterialTheme.typography.labelSmall,
-                    color = DeckMutedText,
+                    color = vc.muted,
                     modifier = Modifier.padding(bottom = 3.dp)
                 )
             }
@@ -928,19 +926,19 @@ fun buildTodayFirstDatePills(
     todayCal: Calendar,
     todayKey: String,
     activeDateKeys: Set<String>,
-    count: Int = 14
+    count: Int = 7
 ): List<HomeDatePillItem> {
     val dayShortFmt = SimpleDateFormat("EEE", Locale.US)
     val dayNumFmt = SimpleDateFormat("d", Locale.US)
-    return (0 until count).map { daysBack ->
+    return (0 until count).map { daysForward ->
         val cal = (todayCal.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, -daysBack)
+            add(Calendar.DAY_OF_YEAR, daysForward)
         }
         val key = DateUtils.localDateKey(cal)
         val isToday = key == todayKey
         HomeDatePillItem(
             dateKey = key,
-            topLabel = if (isToday) "TODAY" else dayShortFmt.format(cal.time).uppercase(Locale.US).take(3),
+            topLabel = dayShortFmt.format(cal.time).uppercase(Locale.US).take(3),
             dayNumber = dayNumFmt.format(cal.time),
             isToday = isToday,
             hasActivity = key in activeDateKeys

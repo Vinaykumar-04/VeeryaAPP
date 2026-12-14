@@ -140,8 +140,7 @@ abstract class TrainDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrainDatabase::class.java,
                     "veerya_train.db"
-                ).fallbackToDestructiveMigration(dropAllTables = false)
-                    .build()
+                ).build()
                     .also { INSTANCE = it }
             }
         }

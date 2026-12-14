@@ -1,3 +1,4 @@
+// File: app/src/main/java/com/example/ui/screens/VeeryaProPaywallScreen.kt
 package com.example.ui.screens
 
 import android.app.Activity
@@ -39,14 +40,10 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shop
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,55 +86,25 @@ import com.example.monetization.PurchaseLaunchResult
 import com.example.monetization.UpiPaymentOutcome
 import com.example.monetization.VeeryaDirectCheckoutManager
 import com.example.monetization.VeeryaProPlanId
+import com.example.ui.components.FreeVsProComparisonTable
+import com.example.ui.components.FreeVsProOverviewCards
+import com.example.ui.components.FreeVsProTrustFooter
 import com.example.ui.components.GlossyGlassOpticalOverlay
 import com.example.ui.components.GuestAccountLinkSheet
+import com.example.ui.components.VeeryaProFaqAndSupportSection
 import com.example.ui.haptics.LocalVeeryaHaptics
-import com.example.ui.theme.CrimsonAccent
-import com.example.ui.theme.CrimsonAccentBright
+import com.example.ui.theme.VeeryaTheme
 
 private enum class CheckoutChannel {
     DIRECT_UPI_RAZORPAY,
     GOOGLE_PLAY
 }
 
-private data class ProBenefitItem(
-    val title: String,
-    val detail: String,
-    val icon: ImageVector,
-    val tint: Color
-)
-
-private val proBenefits = listOf(
-    ProBenefitItem(
-        title = "Unlimited Session Builder & Fuel Macros",
-        detail = "Generate tailored workouts and instant meal macros with zero daily limit.",
-        icon = Icons.Filled.AutoAwesome,
-        tint = CrimsonAccent
-    ),
-    ProBenefitItem(
-        title = "Calisthenics, Hypertrophy & Strength Splits",
-        detail = "Full 10-question split engine, 3-mode discipline switching & smart swaps.",
-        icon = Icons.Filled.FitnessCenter,
-        tint = Color(0xFF06B6D4)
-    ),
-    ProBenefitItem(
-        title = "Readiness, Watch Sleep Sync & Heat Map",
-        detail = "Daily Readiness Score, Health Connect wearable sleep import & weekly muscle volume map.",
-        icon = Icons.Filled.Watch,
-        tint = Color(0xFF818CF8)
-    ),
-    ProBenefitItem(
-        title = "PR Trophy Wall & Full Insights",
-        detail = "Automatic Personal Records showcase, e1RM tracking & deep 7-day trend curves.",
-        icon = Icons.Filled.EmojiEvents,
-        tint = Color(0xFFF59E0B)
-    ),
-    ProBenefitItem(
-        title = "Custom Themes, Glass & Home Widgets",
-        detail = "Unlock Amber, Cyan, Emerald & Platinum accents, Crystal glass & pinned widgets.",
-        icon = Icons.Filled.Palette,
-        tint = Color(0xFF10B981)
-    )
+// Ordered clearly for pricing decision flow: Monthly -> Annual (Best Value) -> Lifetime
+private val orderedPricingTiers = listOf(
+    VeeryaProPlanId.MONTHLY,
+    VeeryaProPlanId.ANNUAL,
+    VeeryaProPlanId.LIFETIME
 )
 
 @Composable
@@ -163,6 +130,7 @@ fun VeeryaProPaywallScreen(
     onShowMessage: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val vc = VeeryaTheme.colors
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val haptics = LocalVeeryaHaptics.current
@@ -223,28 +191,26 @@ fun VeeryaProPaywallScreen(
 
     BackHandler(onBack = onDismiss)
 
-    val obsidianBg = Color(0xFF000000)
-    val cardSurface = Color(0xFF0D0D11)
     val selectedOffer = billingCatalog.offers[selectedPlan]
         ?: BillingCatalogState.defaultOfferDisplays().getValue(selectedPlan)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(obsidianBg)
+            .background(vc.background)
             .drawBehind {
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            CrimsonAccent.copy(alpha = 0.28f),
-                            CrimsonAccent.copy(alpha = 0.08f),
+                            vc.accent.copy(alpha = if (vc.isDark) 0.24f else 0.14f),
+                            vc.accent.copy(alpha = if (vc.isDark) 0.07f else 0.04f),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * 0.5f, size.height * 0.10f),
+                        center = Offset(size.width * 0.5f, size.height * 0.08f),
                         radius = size.width * 0.85f
                     ),
                     radius = size.width * 0.85f,
-                    center = Offset(size.width * 0.5f, size.height * 0.10f)
+                    center = Offset(size.width * 0.5f, size.height * 0.08f)
                 )
             }
     ) {
@@ -256,7 +222,7 @@ fun VeeryaProPaywallScreen(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Header: Restore (left) & Close (right)
+            // Top Bar: Restore (left), Plans & Pricing (center), Close (right)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -271,8 +237,8 @@ fun VeeryaProPaywallScreen(
                         onRestorePurchases()
                     },
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.07f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    color = vc.surfaceElevated,
+                    border = BorderStroke(1.dp, vc.border),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("paywall_restore_button")
@@ -280,10 +246,17 @@ fun VeeryaProPaywallScreen(
                     Text(
                         text = "Restore",
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = vc.foreground,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
+
+                Text(
+                    text = "Plans & Pricing",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = vc.foreground
+                )
 
                 IconButton(
                     onClick = {
@@ -293,18 +266,19 @@ fun VeeryaProPaywallScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(vc.surfaceElevated)
+                        .border(BorderStroke(1.dp, vc.border), CircleShape)
                         .testTag("paywall_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close Veerya Pro paywall",
-                        tint = Color.White
+                        contentDescription = "Close Veerya Pro pricing",
+                        tint = vc.foreground
                     )
                 }
             }
 
-            // Scrollable Hero + Benefits + Plan Picker
+            // Scrollable Pricing & Free-vs-Pro Comparison Body
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -315,12 +289,12 @@ fun VeeryaProPaywallScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Crimson Crest Badge
+                // Brand Crest Badge
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(CrimsonAccent.copy(alpha = 0.18f))
-                        .border(BorderStroke(1.dp, CrimsonAccent.copy(alpha = 0.65f)), RoundedCornerShape(999.dp))
+                        .background(vc.accent.copy(alpha = 0.15f))
+                        .border(BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)), RoundedCornerShape(999.dp))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -328,7 +302,7 @@ fun VeeryaProPaywallScreen(
                     Icon(
                         imageVector = Icons.Filled.WorkspacePremium,
                         contentDescription = null,
-                        tint = CrimsonAccent,
+                        tint = vc.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -336,111 +310,38 @@ fun VeeryaProPaywallScreen(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
-                        color = Color.White
+                        color = vc.foreground
                     )
                 }
 
-                // Editorial Serif Headline
+                // Editorial Headline
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Unlock Your Full\nDiscipline Edge",
+                        text = "Simple, Transparent\nPlans",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = Color.White,
+                        color = vc.foreground,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         text = if (!featureHighlight.isNullOrBlank()) {
-                            "Unlock $featureHighlight — plus unlimited smart coaching, readiness analytics, and every Pro studio."
+                            "Unlock $featureHighlight — compare Veerya Free and Pro side by side, and pick Monthly, Annual, or Lifetime."
                         } else {
-                            "Train smarter, track recovery from your watch, and build unstoppable consistency for less than ₹2 a day."
+                            "Start free forever with core tracking, or upgrade to Veerya Pro for unlimited AI coaching, Watch sync & Tapasya Gold."
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFB4B4BE),
+                        color = vc.muted,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                // Benefit Cards Stack (Glossy Glass: 50% refraction, 20% depth, dispersion 19, 0% frost)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF181A26).copy(alpha = 0.30f),
-                                    Color(0xFF06060A).copy(alpha = 0.20f)
-                                )
-                            )
-                        )
-                        .border(
-                            BorderStroke(
-                                1.15.dp,
-                                Brush.linearGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color.White.copy(alpha = 0.72f),
-                                        0.24f to Color(0xFF38BDF8).copy(alpha = 0.42f),
-                                        0.52f to Color.White.copy(alpha = 0.16f),
-                                        0.80f to Color(0xFFFF4D6D).copy(alpha = 0.40f),
-                                        1.00f to Color.White.copy(alpha = 0.44f)
-                                    )
-                                )
-                            ),
-                            RoundedCornerShape(24.dp)
-                        )
-                ) {
-                    GlossyGlassOpticalOverlay(
-                        cornerRadius = 24.dp,
-                        accentHighlight = false,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        proBenefits.forEach { benefit ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(benefit.tint.copy(alpha = 0.16f))
-                                        .border(BorderStroke(1.dp, benefit.tint.copy(alpha = 0.35f)), RoundedCornerShape(11.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = benefit.icon,
-                                        contentDescription = null,
-                                        tint = benefit.tint,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = benefit.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = benefit.detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF9A9AA6)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                // 1. Side-by-Side Free vs Pro Tier Summary Cards
+                FreeVsProOverviewCards(
+                    proActive = proActive,
+                    trialUsed = trialUsed
+                )
 
                 // Guest Account Protection Notice before paid checkout
                 if (effectiveIsGuest) {
@@ -448,9 +349,9 @@ fun VeeryaProPaywallScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color.Black)
+                            .background(vc.surfaceElevated)
                             .border(
-                                BorderStroke(1.dp, CrimsonAccentBright.copy(alpha = 0.72f)),
+                                BorderStroke(1.dp, vc.accent.copy(alpha = 0.72f)),
                                 RoundedCornerShape(18.dp)
                             )
                             .padding(14.dp)
@@ -461,12 +362,12 @@ fun VeeryaProPaywallScreen(
                             text = "Link Account Before Checkout",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = vc.foreground
                         )
                         Text(
                             text = "You're currently in Guest mode. Link Google, Email, or Phone first so your ₹10 Pass or Veerya Pro license binds permanently to your account.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFD6D6E0)
+                            color = vc.muted
                         )
                         TextButton(
                             onClick = {
@@ -480,203 +381,224 @@ fun VeeryaProPaywallScreen(
                             Text(
                                 text = "Link Account Now →",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = CrimsonAccentBright,
+                                color = vc.accent,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
 
-                // Contextual Offer / Trial Status Highlight Strip
+                // 2. Choose Your Veerya Pro Tier (Monthly · Annual · Lifetime + 7-Day Pass)
                 val isDirectMode = selectedChannel == CheckoutChannel.DIRECT_UPI_RAZORPAY
-                if (canStartInstantTrial || isTrialActive) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        CrimsonAccent.copy(alpha = 0.22f),
-                                        Color(0xFFF59E0B).copy(alpha = 0.14f)
-                                    )
-                                )
-                            )
-                            .border(
-                                BorderStroke(1.dp, CrimsonAccent.copy(alpha = 0.55f)),
-                                RoundedCornerShape(18.dp)
-                            )
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .testTag("paywall_trial_offer_banner")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(CrimsonAccent.copy(alpha = 0.24f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = CrimsonAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = if (isTrialActive) {
-                                        val dayLabel = if (trialDaysRemaining == 1) "day" else "days"
-                                        "Pro Trial • $trialDaysRemaining $dayLabel left"
-                                    } else {
-                                        "7-Day Pro Trial • ₹10"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = if (isTrialActive) {
-                                        "Enjoying full Veerya Pro? Lock in Annual (₹499/yr) anytime with zero interruption."
-                                    } else {
-                                        "Full Pro access for 7 days • One-time ₹10 pass, no auto-debit."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFD6D6E0)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Inline Razorpay ₹10 Trial Payment ID Verification Card (strictly gated behind !proActive && !trialUsed)
-                val showTrialVerificationCard = canStartInstantTrial &&
-                    (awaitingTrialPaymentVerification || manualTrialVerifyExpanded)
-                AnimatedVisibility(visible = showTrialVerificationCard) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF101918))
-                            .border(
-                                BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.62f)),
-                                RoundedCornerShape(18.dp)
-                            )
-                            .padding(14.dp)
-                            .testTag("paywall_trial_verification_card"),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.VerifiedUser,
-                                contentDescription = null,
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Verify & Activate 7-Day Pass",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(
-                            text = "After completing the ₹10 Razorpay checkout, paste your Payment ID from the confirmation screen or SMS (e.g. pay_Q1a2B3c4D5e6F7).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFD4D4DC)
-                        )
-                        OutlinedTextField(
-                            value = trialPaymentIdInput,
-                            onValueChange = { updated ->
-                                trialPaymentIdInput = updated
-                                if (!trialErrorMessage.isNullOrBlank()) {
-                                    onDismissTrialError()
-                                }
-                            },
-                            singleLine = true,
-                            label = {
-                                Text(
-                                    text = "Razorpay Payment ID",
-                                    color = Color(0xFFA7B3B0)
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    text = "pay_...",
-                                    color = Color(0xFF6B7774)
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = Color(0xFF10B981),
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                                cursorColor = Color(0xFF10B981),
-                                focusedContainerColor = Color.Black.copy(alpha = 0.35f),
-                                unfocusedContainerColor = Color.Black.copy(alpha = 0.25f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("paywall_trial_payment_id_input")
-                        )
-                        Button(
-                            onClick = {
-                                haptics.success()
-                                onActivateFreeTrial(trialPaymentIdInput.trim())
-                            },
-                            enabled = !isActivatingTrial,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF10B981),
-                                contentColor = Color(0xFF04140E),
-                                disabledContainerColor = Color(0xFF10B981).copy(alpha = 0.50f),
-                                disabledContentColor = Color(0xFF04140E)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("paywall_verify_trial_pass_button")
-                        ) {
-                            if (isActivatingTrial) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color(0xFF04140E)
-                                )
-                                Spacer(modifier = Modifier.size(8.dp))
-                                Text(
-                                    text = "Verifying & Activating…",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            } else {
-                                Text(
-                                    text = "Verify & Activate 7-Day Pass",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Plan Cards (Annual, Monthly, Lifetime)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    VeeryaProPlanId.entries.forEach { plan ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "CHOOSE YOUR PRO TIER",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = vc.muted
+                        )
+                        Text(
+                            text = "Monthly · Annual · Lifetime",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vc.accent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // Contextual 7-Day Trial / Active Trial Banner
+                    if (canStartInstantTrial || isTrialActive) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            vc.accent.copy(alpha = if (vc.isDark) 0.22f else 0.14f),
+                                            vc.amber.copy(alpha = if (vc.isDark) 0.14f else 0.10f)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)),
+                                    RoundedCornerShape(18.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("paywall_trial_offer_banner")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(vc.accent.copy(alpha = 0.20f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = vc.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isTrialActive) {
+                                            val dayLabel = if (trialDaysRemaining == 1) "day" else "days"
+                                            "Pro Trial • $trialDaysRemaining $dayLabel left"
+                                        } else {
+                                            "7-Day Pro Trial • ₹10 One-Time Pass"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = vc.foreground
+                                    )
+                                    Text(
+                                        text = if (isTrialActive) {
+                                            "Lock in Monthly, Annual (Save 47%), or Lifetime below with zero interruption."
+                                        } else {
+                                            "Try full Veerya Pro for 7 days for ₹10 — zero auto-debit, or choose a tier directly below."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = vc.muted
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Inline Razorpay ₹10 Trial Payment ID Verification Card
+                    val showTrialVerificationCard = canStartInstantTrial &&
+                        (awaitingTrialPaymentVerification || manualTrialVerifyExpanded)
+                    AnimatedVisibility(visible = showTrialVerificationCard) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(vc.surfaceElevated)
+                                .border(
+                                    BorderStroke(1.dp, vc.green.copy(alpha = 0.65f)),
+                                    RoundedCornerShape(18.dp)
+                                )
+                                .padding(14.dp)
+                                .testTag("paywall_trial_verification_card"),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = vc.green,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Verify & Activate 7-Day Pass",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = vc.foreground,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = "After completing the ₹10 Razorpay checkout, paste your Payment ID from the confirmation screen or SMS (e.g. pay_Q1a2B3c4D5e6F7).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = vc.muted
+                            )
+                            OutlinedTextField(
+                                value = trialPaymentIdInput,
+                                onValueChange = { updated ->
+                                    trialPaymentIdInput = updated
+                                    if (!trialErrorMessage.isNullOrBlank()) {
+                                        onDismissTrialError()
+                                    }
+                                },
+                                singleLine = true,
+                                label = {
+                                    Text(
+                                        text = "Razorpay Payment ID",
+                                        color = vc.muted
+                                    )
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = "pay_...",
+                                        color = vc.muted.copy(alpha = 0.6f)
+                                    )
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = vc.foreground,
+                                    unfocusedTextColor = vc.foreground,
+                                    focusedBorderColor = vc.green,
+                                    unfocusedBorderColor = vc.border,
+                                    cursorColor = vc.green,
+                                    focusedContainerColor = vc.background,
+                                    unfocusedContainerColor = vc.background
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("paywall_trial_payment_id_input")
+                            )
+                            Button(
+                                onClick = {
+                                    haptics.success()
+                                    onActivateFreeTrial(trialPaymentIdInput.trim())
+                                },
+                                enabled = !isActivatingTrial,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = vc.green,
+                                    contentColor = Color(0xFF04140E),
+                                    disabledContainerColor = vc.green.copy(alpha = 0.50f),
+                                    disabledContentColor = Color(0xFF04140E)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("paywall_verify_trial_pass_button")
+                            ) {
+                                if (isActivatingTrial) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFF04140E)
+                                    )
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text(
+                                        text = "Verifying & Activating…",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Verify & Activate 7-Day Pass",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Monthly, Annual & Lifetime Tier Cards
+                    orderedPricingTiers.forEach { plan ->
                         val offer = billingCatalog.offers[plan]
                             ?: BillingCatalogState.defaultOfferDisplays().getValue(plan)
                         ProPlanCard(
@@ -692,46 +614,46 @@ fun VeeryaProPaywallScreen(
                             }
                         )
                     }
-                }
 
-                // Checkout Method Selector (Only visible when BOTH Direct and Play Billing are enabled)
-                if (directEnabled && playBillingEnabled) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), RoundedCornerShape(16.dp))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CheckoutChannelPill(
-                            label = "UPI / Razorpay",
-                            icon = Icons.Filled.AccountBalanceWallet,
-                            selected = selectedChannel == CheckoutChannel.DIRECT_UPI_RAZORPAY,
-                            onClick = {
-                                haptics.select()
-                                selectedChannel = CheckoutChannel.DIRECT_UPI_RAZORPAY
-                                showPreLaunchNotice = false
-                            },
+                    // Checkout Method Selector (when BOTH Direct and Play Billing are enabled)
+                    if (directEnabled && playBillingEnabled) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("paywall_channel_direct")
-                        )
-                        CheckoutChannelPill(
-                            label = "Google Play",
-                            icon = Icons.Filled.Shop,
-                            selected = selectedChannel == CheckoutChannel.GOOGLE_PLAY,
-                            onClick = {
-                                haptics.select()
-                                selectedChannel = CheckoutChannel.GOOGLE_PLAY
-                                showPreLaunchNotice = false
-                                awaitingRazorpayReturn = false
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("paywall_channel_play")
-                        )
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(vc.surfaceElevated)
+                                .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(16.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CheckoutChannelPill(
+                                label = "UPI / Razorpay",
+                                icon = Icons.Filled.AccountBalanceWallet,
+                                selected = selectedChannel == CheckoutChannel.DIRECT_UPI_RAZORPAY,
+                                onClick = {
+                                    haptics.select()
+                                    selectedChannel = CheckoutChannel.DIRECT_UPI_RAZORPAY
+                                    showPreLaunchNotice = false
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("paywall_channel_direct")
+                            )
+                            CheckoutChannelPill(
+                                label = "Google Play",
+                                icon = Icons.Filled.Shop,
+                                selected = selectedChannel == CheckoutChannel.GOOGLE_PLAY,
+                                onClick = {
+                                    haptics.select()
+                                    selectedChannel = CheckoutChannel.GOOGLE_PLAY
+                                    showPreLaunchNotice = false
+                                    awaitingRazorpayReturn = false
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("paywall_channel_play")
+                            )
+                        }
                     }
                 }
 
@@ -741,21 +663,21 @@ fun VeeryaProPaywallScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF101918))
-                            .border(BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.55f)), RoundedCornerShape(18.dp))
+                            .background(vc.surfaceElevated)
+                            .border(BorderStroke(1.dp, vc.green.copy(alpha = 0.55f)), RoundedCornerShape(18.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "Completed Razorpay Payment?",
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
+                            color = vc.foreground,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Pro unlocks automatically in real time as soon as Razorpay confirms your payment — no restart needed. Tap below if you'd like to force a sync.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFD4D4DC)
+                            color = vc.muted
                         )
                         Surface(
                             onClick = {
@@ -763,8 +685,8 @@ fun VeeryaProPaywallScreen(
                                 onRefreshCloudStatus()
                             },
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, Color(0xFF10B981)),
+                            color = vc.green.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, vc.green),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 44.dp)
@@ -778,14 +700,14 @@ fun VeeryaProPaywallScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = vc.foreground,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text(
                                     text = "Check Account Status",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
+                                    color = vc.foreground,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -799,8 +721,8 @@ fun VeeryaProPaywallScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF1C1317))
-                            .border(BorderStroke(1.dp, CrimsonAccent.copy(alpha = 0.55f)), RoundedCornerShape(18.dp))
+                            .background(vc.dangerBg)
+                            .border(BorderStroke(1.dp, vc.dangerBorder), RoundedCornerShape(18.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -811,7 +733,7 @@ fun VeeryaProPaywallScreen(
                                 "Play Console Pre-Launch Mode"
                             },
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
+                            color = vc.foreground,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -821,10 +743,27 @@ fun VeeryaProPaywallScreen(
                                 "Live Google Play checkout activates once SKUs (${VeeryaProPlanId.ANNUAL.sku}, ${VeeryaProPlanId.MONTHLY.sku}, ${VeeryaProPlanId.LIFETIME.sku}) are published in Play Console."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFD4D4DC)
+                            color = vc.dangerText
                         )
                     }
                 }
+
+                // 3. Detailed Free vs Veerya Pro Feature Comparison Matrix
+                FreeVsProComparisonTable()
+
+                // 4. Interactive FAQs & Reachable Support Email CTA
+                VeeryaProFaqAndSupportSection(
+                    onShowMessage = onShowMessage
+                )
+
+                // 5. Transparent Billing Guarantees & Continue with Free Plan
+                FreeVsProTrustFooter(
+                    proActive = proActive,
+                    onContinueFree = {
+                        haptics.tap()
+                        onDismiss()
+                    }
+                )
 
                 Spacer(modifier = Modifier.height(6.dp))
             }
@@ -879,7 +818,7 @@ fun VeeryaProPaywallScreen(
                     .widthIn(max = 640.dp)
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, obsidianBg.copy(alpha = 0.96f), obsidianBg)
+                            listOf(Color.Transparent, vc.background.copy(alpha = 0.96f), vc.background)
                         )
                     )
                     .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -889,13 +828,13 @@ fun VeeryaProPaywallScreen(
                 val primaryCtaText = when {
                     canStartInstantTrial -> "Start 7-Day Trial • ₹10"
                     !proActive && trialUsed && selectedPlan == VeeryaProPlanId.ANNUAL ->
-                        "Trial Ended • Unlock Veerya Pro (${selectedOffer.formattedPrice}/yr)"
+                        "Unlock Annual Pro (${selectedOffer.formattedPrice}/yr)"
                     !proActive && trialUsed ->
-                        "Trial Ended • Unlock Veerya Pro (${selectedOffer.formattedPrice}${selectedOffer.periodSuffix})"
+                        "Unlock ${selectedPlan.title} (${selectedOffer.formattedPrice} ${selectedOffer.periodSuffix})"
                     selectedPlan == VeeryaProPlanId.LIFETIME ->
                         "Unlock Lifetime • ${selectedOffer.formattedPrice}"
                     else ->
-                        "Upgrade to Veerya Pro • ${selectedOffer.formattedPrice}${selectedOffer.periodSuffix}"
+                        "Upgrade to ${selectedPlan.title} • ${selectedOffer.formattedPrice} ${selectedOffer.periodSuffix}"
                 }
 
                 AnimatedVisibility(visible = !trialErrorMessage.isNullOrBlank()) {
@@ -903,8 +842,8 @@ fun VeeryaProPaywallScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF2A0F16))
-                            .border(BorderStroke(1.dp, CrimsonAccent.copy(alpha = 0.72f)), RoundedCornerShape(14.dp))
+                            .background(vc.dangerBg)
+                            .border(BorderStroke(1.dp, vc.dangerBorder), RoundedCornerShape(14.dp))
                             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
                             .testTag("paywall_trial_error_banner"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -913,13 +852,13 @@ fun VeeryaProPaywallScreen(
                         Icon(
                             imageVector = Icons.Filled.Warning,
                             contentDescription = null,
-                            tint = Color(0xFFFF6B81),
+                            tint = vc.red,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = trialErrorMessage.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White,
+                            color = vc.dangerText,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
@@ -934,7 +873,7 @@ fun VeeryaProPaywallScreen(
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "Dismiss trial error",
-                                tint = Color.White.copy(alpha = 0.82f),
+                                tint = vc.muted,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -962,10 +901,10 @@ fun VeeryaProPaywallScreen(
                     enabled = !isActivatingTrial,
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = CrimsonAccent,
-                        contentColor = Color.White,
-                        disabledContainerColor = CrimsonAccent.copy(alpha = 0.55f),
-                        disabledContentColor = Color.White
+                        containerColor = vc.accent,
+                        contentColor = vc.onAccent,
+                        disabledContainerColor = vc.accent.copy(alpha = 0.55f),
+                        disabledContentColor = vc.onAccent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -976,7 +915,7 @@ fun VeeryaProPaywallScreen(
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.2.dp,
-                            color = Color.White
+                            color = vc.onAccent
                         )
                         Spacer(modifier = Modifier.size(10.dp))
                         Text(
@@ -1003,12 +942,12 @@ fun VeeryaProPaywallScreen(
                         selectedChannel == CheckoutChannel.DIRECT_UPI_RAZORPAY ->
                             "Instant UPI / Razorpay activation synced in real time to your Veerya account."
                         selectedPlan.isSubscription ->
-                            "Billed ${selectedOffer.formattedPrice}${selectedOffer.periodSuffix} via Google Play. Cancel anytime in Play Store Subscriptions."
+                            "Billed ${selectedOffer.formattedPrice} ${selectedOffer.periodSuffix} via Google Play. Cancel anytime in Play Store Subscriptions."
                         else ->
                             "One-time payment of ${selectedOffer.formattedPrice}. Lifetime Pro access synced to your account."
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF9A9AA8),
+                    color = vc.muted,
                     textAlign = TextAlign.Center
                 )
 
@@ -1035,7 +974,7 @@ fun VeeryaProPaywallScreen(
                                 Text(
                                     text = "Have a ₹10 Payment ID?",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFF10B981),
+                                    color = vc.green,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -1054,9 +993,9 @@ fun VeeryaProPaywallScreen(
                                 .testTag("paywall_direct_paid_checkout_button")
                         ) {
                             Text(
-                                text = "Or unlock ${selectedPlan.title} (${selectedOffer.formattedPrice}${selectedOffer.periodSuffix})",
+                                text = "Or unlock ${selectedPlan.title} (${selectedOffer.formattedPrice} ${selectedOffer.periodSuffix})",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.78f),
+                                color = vc.foreground.copy(alpha = 0.85f),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -1086,12 +1025,13 @@ private fun CheckoutChannelPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val vc = VeeryaTheme.colors
     val bg by animateColorAsState(
-        targetValue = if (selected) CrimsonAccent.copy(alpha = 0.24f) else Color.Transparent,
+        targetValue = if (selected) vc.accent.copy(alpha = if (vc.isDark) 0.22f else 0.14f) else Color.Transparent,
         label = "channel_pill_bg"
     )
     val border by animateColorAsState(
-        targetValue = if (selected) CrimsonAccent else Color.Transparent,
+        targetValue = if (selected) vc.accent else Color.Transparent,
         label = "channel_pill_border"
     )
     Row(
@@ -1108,7 +1048,7 @@ private fun CheckoutChannelPill(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) Color.White else Color(0xFF9A9AA6),
+            tint = if (selected) vc.accent else vc.muted,
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.size(6.dp))
@@ -1116,7 +1056,7 @@ private fun CheckoutChannelPill(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else Color(0xFF9A9AA6)
+            color = if (selected) vc.foreground else vc.muted
         )
     }
 }
@@ -1129,16 +1069,21 @@ private fun ProPlanCard(
     hideTrialBadges: Boolean,
     onSelect: () -> Unit
 ) {
+    val vc = VeeryaTheme.colors
     val borderColor by animateColorAsState(
-        targetValue = if (selected) CrimsonAccent else Color.White.copy(alpha = 0.14f),
+        targetValue = if (selected) vc.accent else vc.border,
         label = "plan_card_border"
     )
     val bgColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF220A12).copy(alpha = 0.42f) else Color(0xFF12141E).copy(alpha = 0.28f),
+        targetValue = if (selected) {
+            vc.accent.copy(alpha = if (vc.isDark) 0.18f else 0.10f)
+        } else {
+            vc.surfaceElevated
+        },
         label = "plan_card_bg"
     )
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.015f else 1.0f,
+        targetValue = if (selected) 1.012f else 1.0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "plan_card_scale"
     )
@@ -1146,14 +1091,16 @@ private fun ProPlanCard(
     val displayBadge = when {
         offer.plan == VeeryaProPlanId.ANNUAL && hideTrialBadges -> "BEST VALUE · SAVE 47%"
         offer.plan == VeeryaProPlanId.ANNUAL -> "SAVE 47% · ₹42/MO"
-        offer.plan == VeeryaProPlanId.MONTHLY && hideTrialBadges -> null
+        offer.plan == VeeryaProPlanId.MONTHLY && hideTrialBadges -> "FLEXIBLE"
         offer.plan == VeeryaProPlanId.MONTHLY && !isDirectChannel -> "FLEXIBLE"
+        offer.plan == VeeryaProPlanId.MONTHLY -> "FLEXIBLE"
         else -> offer.plan.badge
     }
 
     val displaySubline = when {
-        offer.plan == VeeryaProPlanId.ANNUAL -> "₹42/mo · Billed annually · Instant activation"
-        offer.plan == VeeryaProPlanId.MONTHLY -> "Flexible monthly plan · Cancel anytime"
+        offer.plan == VeeryaProPlanId.ANNUAL -> "₹42/month · Billed annually · Instant activation"
+        offer.plan == VeeryaProPlanId.MONTHLY -> "Billed monthly · Cancel anytime"
+        offer.plan == VeeryaProPlanId.LIFETIME -> "Single one-time payment · Own Veerya Pro forever"
         else -> offer.subline
     }
 
@@ -1166,15 +1113,17 @@ private fun ProPlanCard(
             }
             .clip(RoundedCornerShape(20.dp))
             .background(bgColor)
-            .border(BorderStroke(if (selected) 1.8.dp else 1.1.dp, borderColor), RoundedCornerShape(20.dp))
+            .border(BorderStroke(if (selected) 1.8.dp else 1.dp, borderColor), RoundedCornerShape(20.dp))
             .clickable(onClick = onSelect)
             .testTag("paywall_plan_${offer.plan.tierKey}")
     ) {
-        GlossyGlassOpticalOverlay(
-            cornerRadius = 20.dp,
-            accentHighlight = selected,
-            modifier = Modifier.matchParentSize()
-        )
+        if (vc.isDark) {
+            GlossyGlassOpticalOverlay(
+                cornerRadius = 20.dp,
+                accentHighlight = selected,
+                modifier = Modifier.matchParentSize()
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1182,80 +1131,81 @@ private fun ProPlanCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(if (selected) CrimsonAccent else Color.Transparent)
-                .border(
-                    BorderStroke(1.6.dp, if (selected) CrimsonAccent else Color.White.copy(alpha = 0.35f)),
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = "Selected",
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) vc.accent else Color.Transparent)
+                    .border(
+                        BorderStroke(1.6.dp, if (selected) vc.accent else vc.muted.copy(alpha = 0.45f)),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = offer.plan.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-                if (!displayBadge.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (offer.plan == VeeryaProPlanId.ANNUAL) CrimsonAccent else Color.White.copy(alpha = 0.14f)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = displayBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = "Selected",
+                        tint = vc.onAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
-            Text(
-                text = displaySubline,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFA1A1AE)
-            )
-        }
 
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = offer.formattedPrice,
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = offer.periodSuffix,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF9A9AA6)
-            )
-        }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = offer.plan.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = vc.foreground,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!displayBadge.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (offer.plan == VeeryaProPlanId.ANNUAL) vc.accent
+                                    else vc.border.copy(alpha = 0.65f)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = displayBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (offer.plan == VeeryaProPlanId.ANNUAL) vc.onAccent else vc.foreground
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = displaySubline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = vc.muted
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = offer.formattedPrice,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = vc.foreground,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = offer.periodSuffix,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = vc.muted
+                )
+            }
         }
     }
 }

@@ -65,6 +65,7 @@ import com.example.R
 import com.example.data.AppCustomization
 import com.example.data.ModuleName
 import com.example.data.PrTrophyItem
+import com.example.data.QuoteScreenContext
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
 import com.example.firebase.UserProfile
@@ -83,6 +84,7 @@ import com.example.ui.components.ProBadgeChip
 import com.example.ui.components.ProLockedFeatureCard
 import com.example.ui.components.ProTrialPillBadge
 import com.example.ui.components.ProfileAvatar
+import com.example.ui.components.ScheduleQuoteWhisper
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.VeeryaCenteredBrandLogo
 import com.example.ui.components.formatCompactBodyChip
@@ -190,8 +192,10 @@ fun ProfileHubScreen(
                 ProfileAvatar(
                     photoPath = uiState.customization.profilePhotoPath,
                     displayName = displayName,
-                    size = 54.dp,
-                    contentDescription = "Your profile picture"
+                    size = 56.dp,
+                    isPro = uiState.isProEffective,
+                    showProCrest = uiState.isProEffective,
+                    contentDescription = if (uiState.isProEffective) "Your Pro Pass profile picture" else "Your profile picture"
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -218,6 +222,13 @@ fun ProfileHubScreen(
                 }
             }
         }
+
+        ScheduleQuoteWhisper(
+            context = QuoteScreenContext.PROFILE,
+            customization = uiState.customization,
+            todayWellness = uiState.wellnessLogs.firstOrNull(),
+            isPro = uiState.isProEffective
+        )
 
         // VEERYA PRO MEMBERSHIP BANNER
         LumaBentoCard(

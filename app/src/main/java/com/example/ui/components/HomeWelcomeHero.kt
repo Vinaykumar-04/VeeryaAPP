@@ -141,6 +141,7 @@ fun HomeUtilityTopBar(
     tapasyaUnlocked: Boolean = false,
     onTapGeometricEmblem: () -> Unit = {},
     customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
+    isPro: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -257,61 +258,63 @@ fun HomeUtilityTopBar(
                             .size(48.dp)
                             .testTag("home_profile_button")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (hasPhoto) vc.background.copy(alpha = 0.42f) else vc.glassTop
-                                )
-                                .border(
-                                    BorderStroke(
-                                        width = 1.dp,
-                                        color = if (hasPhoto) vc.accent.copy(alpha = 0.55f) else vc.border
-                                    ),
-                                    CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
+                        ProGoldRingFrame(
+                            isPro = isPro,
+                            size = 40.dp,
+                            ringWidth = 2.25.dp,
+                            innerGap = 1.5.dp,
+                            defaultBorderColor = if (hasPhoto) vc.accent.copy(alpha = 0.55f) else vc.border,
+                            modifier = if (isPro) Modifier.testTag("home_profile_pro_gold_ring") else Modifier
                         ) {
-                            if (cachedBitmap != null) {
-                                // Subtle icon hint while full 16:9 hero photo is expanded (scroll = 0)
-                                Icon(
-                                    imageVector = Icons.Filled.Person,
-                                    contentDescription = null,
-                                    tint = vc.foreground.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .graphicsLayer {
-                                            val p = collapseProgressProvider().coerceIn(0f, 1f)
-                                            val morph = ((p - 0.12f) / 0.65f).coerceIn(0f, 1f)
-                                            alpha = (1f - morph * 1.45f).coerceIn(0f, 1f)
-                                        }
-                                )
-                                // Morphed 40dp circular Profile Avatar driven purely in GPU render phase
-                                Image(
-                                    bitmap = cachedBitmap,
-                                    contentDescription = "Profile & Settings for $displayName",
-                                    contentScale = ContentScale.Crop,
-                                    alignment = BiasAlignment(0f, -0.2f),
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape)
-                                        .graphicsLayer {
-                                            val p = collapseProgressProvider().coerceIn(0f, 1f)
-                                            val morph = ((p - 0.12f) / 0.65f).coerceIn(0f, 1f)
-                                            alpha = morph
-                                            val morphScale = 0.72f + (0.28f * morph)
-                                            scaleX = morphScale
-                                            scaleY = morphScale
-                                        }
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.Person,
-                                    contentDescription = "Profile & Settings",
-                                    tint = vc.foreground,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (hasPhoto) vc.background.copy(alpha = 0.42f) else vc.glassTop
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (cachedBitmap != null) {
+                                    // Subtle icon hint while full 16:9 hero photo is expanded (scroll = 0)
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = vc.foreground.copy(alpha = 0.85f),
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .graphicsLayer {
+                                                val p = collapseProgressProvider().coerceIn(0f, 1f)
+                                                val morph = ((p - 0.12f) / 0.65f).coerceIn(0f, 1f)
+                                                alpha = (1f - morph * 1.45f).coerceIn(0f, 1f)
+                                            }
+                                    )
+                                    // Morphed 40dp circular Profile Avatar driven purely in GPU render phase
+                                    Image(
+                                        bitmap = cachedBitmap,
+                                        contentDescription = "Profile & Settings for $displayName",
+                                        contentScale = ContentScale.Crop,
+                                        alignment = BiasAlignment(0f, -0.2f),
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape)
+                                            .graphicsLayer {
+                                                val p = collapseProgressProvider().coerceIn(0f, 1f)
+                                                val morph = ((p - 0.12f) / 0.65f).coerceIn(0f, 1f)
+                                                alpha = morph
+                                                val morphScale = 0.72f + (0.28f * morph)
+                                                scaleX = morphScale
+                                                scaleY = morphScale
+                                            }
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = "Profile & Settings",
+                                        tint = if (isPro) ProGoldRingTokens.RoyalGold else vc.foreground,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -526,10 +529,11 @@ fun CollapsingWelcomeHero(
                         text = subtitleMotto,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 13.sp,
+                            lineHeight = 17.sp,
                             fontWeight = FontWeight.Normal
                         ),
                         color = mottoColor,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("home_workspace_motto")
                     )

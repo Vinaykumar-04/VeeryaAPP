@@ -308,8 +308,7 @@ private fun SummaryMetricBox(
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (highlight) vc.accent.copy(alpha = 0.16f)
-                else if (vc.isDark) Color(0xFF18181F).copy(alpha = 0.85f)
-                else Color(0xFFF3F3F8).copy(alpha = 0.90f)
+                else vc.surfaceField.copy(alpha = 0.90f)
             )
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -341,7 +340,7 @@ private fun PillarStatusChip(
             .clip(RoundedCornerShape(10.dp))
             .background(
                 if (completed) vc.accent.copy(alpha = 0.18f)
-                else if (vc.isDark) Color(0xFF191920) else Color(0xFFECECF2)
+                else vc.surfaceField
             )
             .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center

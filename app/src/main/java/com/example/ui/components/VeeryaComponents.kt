@@ -1766,6 +1766,8 @@ fun ProfileAvatar(
     displayName: String,
     size: Dp = 44.dp,
     borderColor: Color? = null,
+    isPro: Boolean = false,
+    showProCrest: Boolean = false,
     contentDescription: String = "Profile photo",
     modifier: Modifier = Modifier
 ) {
@@ -1789,35 +1791,47 @@ fun ProfileAvatar(
     }
     val initialChar = displayName.trim().firstOrNull()?.uppercaseChar()?.toString()
 
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(vc.accent.copy(alpha = 0.16f))
-            .border(BorderStroke(1.5.dp, ringColor), CircleShape),
-        contentAlignment = Alignment.Center
+    ProGoldRingFrame(
+        isPro = isPro,
+        size = size,
+        defaultBorderColor = ringColor,
+        showCornerCrest = showProCrest,
+        modifier = modifier.then(
+            if (isPro) Modifier.testTag("profile_avatar_pro_gold_ring") else Modifier
+        )
     ) {
-        if (imageBitmap != null) {
-            androidx.compose.foundation.Image(
-                bitmap = imageBitmap,
-                contentDescription = contentDescription,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (initialChar != null) {
-            Text(
-                text = initialChar,
-                style = if (size >= 50.dp) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-                color = vc.accent,
-                fontWeight = FontWeight.Bold
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Filled.Person,
-                contentDescription = contentDescription,
-                tint = vc.foreground,
-                modifier = Modifier.size(size * 0.5f)
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(
+                    if (isPro) ProGoldRingTokens.RoyalGold.copy(alpha = 0.16f)
+                    else vc.accent.copy(alpha = 0.16f)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (imageBitmap != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = imageBitmap,
+                    contentDescription = contentDescription,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (initialChar != null) {
+                Text(
+                    text = initialChar,
+                    style = if (size >= 50.dp) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                    color = if (isPro) ProGoldRingTokens.RoyalGold else vc.accent,
+                    fontWeight = FontWeight.Bold
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = contentDescription,
+                    tint = vc.foreground,
+                    modifier = Modifier.size(size * 0.5f)
+                )
+            }
         }
     }
 }
