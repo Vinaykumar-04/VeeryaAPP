@@ -25,7 +25,7 @@ export default function RefundPolicyPage() {
           </h2>
           <p>
             This policy applies to digital <strong>Veerya Pro</strong>{" "}
-            subscriptions (Monthly &#8377;79, Annual &#8377;499), Lifetime
+            subscriptions (Monthly &#8377;79, Annual &#8377;999), Lifetime
             unlocks (&#8377;1,199), and the 7-Day Pro Trial (&#8377;10)
             purchased inside the Veerya Charya Android app via{" "}
             <strong>Razorpay</strong>.

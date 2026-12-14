@@ -58,7 +58,7 @@ export function SiteFooter() {
               download
               className="flex items-center justify-between py-3.5 text-sm font-medium text-white/85 transition-colors hover:text-crimson-bright"
             >
-              <span>Direct Signed APK (VeeryaCharya-v1.0.0.apk)</span>
+              <span>Direct Signed APK (VeeryaAPP.apk &middot; v1.0.0)</span>
               <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
                 Download <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -88,15 +88,15 @@ export function SiteFooter() {
           <div className="flex flex-col items-start justify-between gap-4 md:items-center md:text-center">
             <div className="flex flex-wrap gap-5 font-semibold text-white/85">
               <Link href="/#download" className="hover:text-crimson-bright">
-                Indus Appstore
+                Indus Appstore (In Review)
               </Link>
               <a
-                href={LINKS.githubRepo}
+                href={LINKS.githubReleases}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-crimson-bright"
               >
-                GitHub
+                GitHub Releases
               </a>
             </div>
             <button

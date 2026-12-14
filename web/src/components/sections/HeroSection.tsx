@@ -92,7 +92,7 @@ export function HeroSection() {
         />
 
         <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-crimson-bright sm:mb-4 sm:text-[11px] sm:tracking-[0.22em]">
-          AVAILABLE EXCLUSIVELY ON INDUS APPSTORE &amp; GITHUB
+          DIRECT ANDROID APK (v1.0.0) &middot; INDUS APPSTORE IN REVIEW
         </p>
 
         <h1 className="font-display text-[clamp(2.5rem,9vw,4.75rem)] uppercase leading-[0.94] tracking-tight text-white">
@@ -133,18 +133,19 @@ export function HeroSection() {
         {/* Minimal Symmetric CTAs */}
         <div className="mt-8 grid w-full max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
           <a
-            href={LINKS.indusStore}
-            className="inline-flex h-11 items-center justify-center rounded-full border border-white/25 bg-black px-5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:border-crimson-bright hover:text-crimson-bright"
+            href={LINKS.directApk}
+            download
+            className="inline-flex h-11 items-center justify-center rounded-full border border-crimson-bright bg-crimson px-5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-crimson-bright"
           >
-            Indus Appstore
+            Download APK (v1.0.0)
           </a>
           <a
-            href={LINKS.githubRepo}
+            href={LINKS.githubReleases}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-11 items-center justify-center rounded-full border border-crimson-bright/60 bg-black px-5 text-xs font-semibold uppercase tracking-wider text-crimson-bright transition-colors hover:bg-crimson-bright hover:text-black"
+            className="inline-flex h-11 items-center justify-center rounded-full border border-white/25 bg-black px-5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:border-crimson-bright hover:text-crimson-bright"
           >
-            GitHub
+            GitHub Releases
           </a>
         </div>
       </div>

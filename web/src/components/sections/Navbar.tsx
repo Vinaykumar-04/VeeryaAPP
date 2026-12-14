@@ -116,24 +116,25 @@ export function Navbar() {
                   Official Releases
                 </p>
                 <div className="divide-y divide-white/15 border-y border-white/15">
-                  <Link
-                    href="/#download"
+                  <a
+                    href={LINKS.directApk}
+                    download
                     onClick={() => setOpen(false)}
                     className="flex items-center justify-between py-3 text-sm font-medium text-white/85 hover:text-crimson-bright"
                   >
-                    <span>Indus Appstore (Dec 15 · 11:48 AM IST)</span>
+                    <span>Direct Android APK (v1.0.0)</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
                       Download <ArrowUpRight className="h-4 w-4" />
                     </span>
-                  </Link>
+                  </a>
                   <a
-                    href={LINKS.githubRepo}
+                    href={LINKS.githubReleases}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setOpen(false)}
                     className="flex items-center justify-between py-3 text-sm font-medium text-white/85 hover:text-crimson-bright"
                   >
-                    <span>GitHub Repository &amp; APK</span>
+                    <span>GitHub Releases (v1.0.0) · Indus In Review</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
                       Open <ArrowUpRight className="h-4 w-4" />
                     </span>

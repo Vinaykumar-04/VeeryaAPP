@@ -29,7 +29,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Veerya Charya — Habit, Streak, Train, Fuel & Wellness for Android",
   description:
-    "An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Available on Indus Appstore & GitHub.",
+    "An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Download v1.0.0 APK on GitHub (Indus Appstore in review).",
 };
 
 export const viewport: Viewport = {

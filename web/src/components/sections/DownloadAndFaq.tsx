@@ -10,12 +10,12 @@ const FAQS = [
   {
     question: "Where can I download Veerya Charya right now?",
     answer:
-      "Veerya Charya v1.0.0 is launching exclusively on Indus Appstore (December 15, 2026 at 11:48 AM IST) and via GitHub Releases (direct signed APK). Google Play and Apple App Store are not available yet.",
+      "Veerya Charya v1.0.0 is available right now via direct signed Android APK download (VeeryaAPP.apk) on GitHub Releases. Indus Appstore is currently in review and coming soon. Google Play and Apple App Store are not available yet.",
   },
   {
     question: "Will Veerya Charya expand to other app stores later?",
     answer:
-      "Yes. Following our initial Indus Appstore and GitHub release, we plan to evaluate additional store distributions based on community feedback.",
+      "Yes. Indus Appstore is currently in review and coming soon. After the v1.0.0 launch, we plan to evaluate additional store distributions based on community feedback.",
   },
   {
     question: "Is Veerya Charya free to use?",
@@ -42,36 +42,36 @@ export function DownloadAndFaq() {
     >
       <div className="mx-auto mb-14 max-w-2xl text-center">
         <h2 className="font-display text-4xl uppercase tracking-tight text-white sm:text-5xl">
-          TWO OFFICIAL RELEASES
+          GET VEERYA CHARYA v1.0.0
         </h2>
         <p className="mt-3 text-sm text-white/65">
-          Available exclusively on Indus Appstore and GitHub.
+          Direct Android APK live now. Indus Appstore currently in review.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {/* Indus Appstore */}
+        {/* Direct Android APK */}
         <div className="flex flex-col justify-between rounded-2xl border border-crimson/50 bg-surface p-8">
           <div>
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold uppercase tracking-wider text-crimson-bright">
-                Recommended
+                Available Now
               </span>
-              <span className="font-mono text-white/50">Dec 15 · 11:48 IST</span>
+              <span className="font-mono text-white/50">v1.0.0 &middot; VeeryaAPP.apk</span>
             </div>
 
             <h3 className="mt-4 font-display text-3xl uppercase text-white">
-              Indus Appstore
+              Direct Android APK
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              Official Indian Android store distribution with one-tap install
-              and automatic updates.
+              Download the official signed v1.0.0 release APK directly from
+              GitHub Releases for immediate installation.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
               {[
-                "One-tap install & automatic updates",
-                "Verified production App Bundle",
+                "Signed v1.0.0 release APK (VeeryaAPP.apk)",
+                "Train, Fuel, Charya & interactive share card",
                 "Supports Android 8.0+ devices",
               ].map((line) => (
                 <li key={line} className="flex items-center gap-2.5">
@@ -82,7 +82,7 @@ export function DownloadAndFaq() {
             </ul>
           </div>
 
-          <div className="mt-8">
+          <div className="mt-8 space-y-3">
             <a
               href={LINKS.directApk}
               download
@@ -93,32 +93,40 @@ export function DownloadAndFaq() {
             >
               Download APK (v1.0.0)
             </a>
+            <a
+              href={LINKS.githubReleases}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block text-center text-xs font-medium uppercase tracking-wider text-white/65 transition-colors hover:text-crimson-bright"
+            >
+              View v1.0.0 Release Notes on GitHub &rarr;
+            </a>
           </div>
         </div>
 
-        {/* GitHub Releases */}
+        {/* Indus Appstore (In Review) */}
         <div className="flex flex-col justify-between rounded-2xl border border-white/15 bg-surface p-8">
           <div>
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold uppercase tracking-wider text-white/70">
-                Open Source
+              <span className="rounded-full border border-white/20 bg-black/60 px-2.5 py-0.5 font-semibold uppercase tracking-wider text-white/75">
+                In Review
               </span>
-              <span className="font-mono text-white/50">Source &amp; APK</span>
+              <span className="font-mono text-white/50">Coming Soon</span>
             </div>
 
             <h3 className="mt-4 font-display text-3xl uppercase text-white">
-              GitHub Releases
+              Indus Appstore
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              Inspect the Kotlin &amp; Jetpack Compose source code, read
-              changelogs, and download signed APKs directly.
+              Submitted for Indian store review. Coming soon on Indus Appstore
+              with one-tap install and automatic store updates.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
               {[
-                "Full source visibility & release notes",
-                "Direct signed APK download",
-                "Star the repo & follow milestones",
+                "Status: In Review for official store listing",
+                "One-tap install & automatic updates once live",
+                "Source & v1.0.0 changelog open on GitHub",
               ].map((line) => (
                 <li key={line} className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-white/60" aria-hidden="true" />
@@ -128,17 +136,23 @@ export function DownloadAndFaq() {
             </ul>
           </div>
 
-          <div className="mt-8">
-            <a
-              href={LINKS.githubRepo}
-              target="_blank"
-              rel="noopener noreferrer"
+          <div className="mt-8 space-y-3">
+            <span
+              aria-disabled="true"
               className={cn(
                 buttonVariants({ variant: "glass", size: "lg" }),
-                "w-full font-semibold uppercase tracking-wider"
+                "w-full cursor-default font-semibold uppercase tracking-wider opacity-75 hover:border-white/15 hover:bg-surface-elevated/80"
               )}
             >
-              View on GitHub
+              Coming Soon on Indus Appstore
+            </span>
+            <a
+              href={LINKS.githubReleases}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block text-center text-xs font-medium uppercase tracking-wider text-white/65 transition-colors hover:text-crimson-bright"
+            >
+              GitHub Release v1.0.0 &amp; Source &rarr;
             </a>
           </div>
         </div>

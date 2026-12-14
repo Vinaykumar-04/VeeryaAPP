@@ -7,13 +7,13 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Pricing — Veerya Charya",
   description:
-    "Transparent pricing for Veerya Charya Free and Veerya Pro (₹10 7-Day Trial, ₹79/month, ₹499/year, ₹1,199 Lifetime).",
+    "Transparent pricing for Veerya Charya Free and Veerya Pro (₹10 7-Day Trial, ₹79/month, ₹999/annual, ₹1,199 Lifetime).",
 };
 
 const PRO_PLANS = [
   { name: "7-Day Pro Trial", price: "₹10", note: "One-time pass" },
   { name: "Monthly", price: "₹79", note: "per month" },
-  { name: "Annual", price: "₹499", note: "per year (₹42/mo · Save 47%)" },
+  { name: "Annual", price: "₹999", note: "per year" },
   { name: "Lifetime", price: "₹1,199", note: "One-time unlock" },
 ];
 

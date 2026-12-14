@@ -265,7 +265,7 @@ export function BentoFeatures() {
           {/* Right Quadrant (third on mobile, right on desktop) */}
           <div className="order-3 flex flex-col justify-between gap-6 md:gap-10 lg:col-span-4 lg:items-end lg:text-right">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-crimson-bright">
-              INDUS APPSTORE &amp; GITHUB
+              DIRECT APK &middot; GITHUB &middot; INDUS IN REVIEW
             </p>
 
             <div className="flex flex-col items-start lg:items-end">

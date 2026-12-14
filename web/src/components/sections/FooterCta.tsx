@@ -11,24 +11,26 @@ export function FooterCta() {
             Begin your Charya on December 15.
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-base text-white/65">
-            Download Veerya Charya v1.0.0 on Indus Appstore or explore the
-            repository on GitHub.
+            Download the signed Veerya Charya v1.0.0 Android APK directly or
+            read the release notes on GitHub. Indus Appstore is currently in
+            review.
           </p>
 
           <div className="mx-auto mt-8 grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
             <a
-              href={LINKS.indusStore}
+              href={LINKS.directApk}
+              download
               className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full font-medium")}
             >
-              Indus Appstore
+              Download APK (v1.0.0)
             </a>
             <a
-              href={LINKS.githubRepo}
+              href={LINKS.githubReleases}
               target="_blank"
               rel="noopener noreferrer"
               className={cn(buttonVariants({ variant: "glass", size: "lg" }), "w-full font-medium")}
             >
-              GitHub
+              Release v1.0.0
             </a>
           </div>
         </div>

@@ -43,18 +43,16 @@ export default function AboutPage() {
             Where We Are Available
           </h2>
           <p>
-            Veerya Charya v1.0.0 is launching exclusively on{" "}
-            <strong>Indus Appstore</strong> (December 15, 2026 at 11:48 AM IST)
-            and{" "}
+            Veerya Charya v1.0.0 is available via direct Android APK download on{" "}
             <a
-              href={LINKS.githubRepo}
+              href={LINKS.githubReleases}
               target="_blank"
               rel="noopener noreferrer"
               className="text-white underline underline-offset-2"
             >
-              GitHub
+              GitHub Releases
             </a>
-            .
+            {" "}(Indus Appstore currently in review &middot; coming soon).
           </p>
         </section>
 

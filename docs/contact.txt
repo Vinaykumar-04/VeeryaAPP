@@ -1,22 +1,30 @@
 1:"$Sreact.fragment"
-2:I[374,["619","static/chunks/619-ba102abea3e3d0e4.js","349","static/chunks/349-cd20ab12292e21de.js","177","static/chunks/app/layout-aa171d1ae1358f99.js"],"Navbar"]
-3:I[9766,[],""]
-4:I[8924,[],""]
-5:I[3348,["619","static/chunks/619-ba102abea3e3d0e4.js","349","static/chunks/349-cd20ab12292e21de.js","177","static/chunks/app/layout-aa171d1ae1358f99.js"],"SiteFooter"]
-6:I[2659,["619","static/chunks/619-ba102abea3e3d0e4.js","349","static/chunks/349-cd20ab12292e21de.js","177","static/chunks/app/layout-aa171d1ae1358f99.js"],"CookieBanner"]
-7:I[1959,[],"ClientPageRoot"]
-8:I[1871,["619","static/chunks/619-ba102abea3e3d0e4.js","349","static/chunks/349-cd20ab12292e21de.js","977","static/chunks/app/contact/page-64b7ea00bad05a7e.js"],"default"]
-b:I[4431,[],"OutletBoundary"]
-d:I[5278,[],"AsyncMetadataOutlet"]
-f:I[4431,[],"ViewportBoundary"]
-11:I[4431,[],"MetadataBoundary"]
-12:"$Sreact.suspense"
-14:I[7150,[],""]
-:HL["/VeeryaAPP/_next/static/css/6b177474217b335e.css","style"]
-0:{"P":null,"b":"WOJeidJJKoXWrwdj-S_ii","p":"/VeeryaAPP","c":["","contact"],"i":false,"f":[[["",{"children":["contact",{"children":["__PAGE__",{}]}]},"$undefined","$undefined",true],["",["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/VeeryaAPP/_next/static/css/6b177474217b335e.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","className":"__variable_ddb707 __variable_e8272c __variable_9e6020 dark","children":["$","body",null,{"className":"flex min-h-screen flex-col bg-black font-sans text-white antialiased","children":[["$","$L2",null,{}],["$","div",null,{"className":"flex-1","children":["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}],["$","$L5",null,{}],["$","$L6",null,{}]]}]}]]}],{"children":["contact",["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],{"children":["__PAGE__",["$","$1","c",{"children":[["$","$L7",null,{"Component":"$8","searchParams":{},"params":{},"promises":["$@9","$@a"]}],null,["$","$Lb",null,{"children":["$Lc",["$","$Ld",null,{"promise":"$@e"}]]}]]}],{},null,false]},null,false]},null,false],["$","$1","h",{"children":[null,[["$","$Lf",null,{"children":"$L10"}],null],["$","$L11",null,{"children":["$","div",null,{"hidden":true,"children":["$","$12",null,{"fallback":null,"children":"$L13"}]}]}]]}],false]],"m":"$undefined","G":["$14",[]],"s":false,"S":true}
-9:{}
-a:"$0:f:0:1:2:children:2:children:1:props:children:0:props:params"
-10:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#000000"}]]
-c:null
-e:{"metadata":[["$","title","0",{"children":"Veerya Charya — Habit, Streak, Train, Fuel & Wellness for Android"}],["$","meta","1",{"name":"description","content":"An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Available on Indus Appstore & GitHub."}]],"error":null,"digest":"$undefined"}
-13:"$e:metadata"
+2:"static/chunks/500-4af1453abe7ff604.js"
+3:"static/chunks/23-9e6afdea0421b934.js"
+4:"static/chunks/app/layout-1b649386aa5b5842.js"
+5:I[384,["500","$2","23","$3","177","$4"],"Navbar"]
+6:I[7121,[],""]
+7:I[4581,[],""]
+8:I[7873,["500","$2","23","$3","177","$4"],"SiteFooter"]
+9:I[2950,["500","$2","23","$3","177","$4"],"CookieBanner"]
+d:I[1304,[],"ClientPageRoot"]
+e:"static/chunks/app/contact/page-3f1a270b9565e222.js"
+f:I[7281,["500","$2","23","$3","977","$e"],"default"]
+12:I[484,[],"OutletBoundary"]
+13:"$Sreact.suspense"
+15:"ViewportBoundary"
+16:I[484,[],"$15"]
+18:"MetadataBoundary"
+19:I[484,[],"$18"]
+1b:I[7123,[],"default",1]
+:HL["/VeeryaAPP/_next/static/css/fda8530b245a3c55.css","style"]
+b:X
+c:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","$Ld",null,{"Component":"$f","serverProvidedParams":{"searchParams":{},"params":{},"promises":["$@10","$@11"]}}],null,["$","$L12",null,{"children":["$","$13",null,{"name":"Next.MetadataOutlet","children":"$@14"}]}]]}],"p":false,"v":null}}]]
+a:[["children",{"s":"contact","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L6",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L7",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$b"},"c":"$Qc"}]]
+0:{"P":null,"c":["","contact"],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/VeeryaAPP/_next/static/css/fda8530b245a3c55.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","className":"__variable_ddb707 __variable_e8272c __variable_9e6020 dark","children":["$","body",null,{"className":"flex min-h-screen flex-col bg-black font-sans text-white antialiased","children":[["$","$L5",null,{}],["$","div",null,{"className":"flex-1","children":["$","$L6",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L7",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}],["$","$L8",null,{}],["$","$L9",null,{}]]}]}]]}],"p":false,"v":null},"c":"$Qa"},"h":{"r":["$","$1","h",{"children":[null,["$","$L16",null,{"children":"$L17"}],["$","$L19",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$13",null,{"name":"Next.Metadata","children":"$L1a"}]}],null]}],null]}],"p":false,"v":null}},"m":"$undefined","G":["$1b",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"bqaSFWhGjiohEH43Ow47Z"}
+b:C
+10:{}
+11:"$c:0:1:d:r:props:children:0:props:serverProvidedParams:params"
+17:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#000000"}]]
+14:null
+1a:[["$","title","0",{"children":"Veerya Charya — Habit, Streak, Train, Fuel & Wellness for Android"}],["$","meta","1",{"name":"description","content":"An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Download v1.0.0 APK on GitHub (Indus Appstore in review)."}]]

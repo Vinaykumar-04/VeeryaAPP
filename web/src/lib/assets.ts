@@ -6,9 +6,9 @@ export function withBasePath(path: string): string {
 }
 
 export const LINKS = {
-  githubRepo: "https://github.com/Vinaykumar-04/VeeryaAPP",
-  githubReleases: "https://github.com/Vinaykumar-04/VeeryaAPP/releases",
-  directApk: withBasePath("/downloads/VeeryaCharya-v1.0.0.apk"),
+  githubRepo: "https://github.com/vinaykumar-04/VeeryaAPP",
+  githubReleases: "https://github.com/vinaykumar-04/VeeryaAPP/releases/tag/v1.0.0",
+  directApk: "https://github.com/vinaykumar-04/VeeryaAPP/releases/download/v1.0.0/VeeryaAPP.apk",
   privacy: withBasePath("/privacy.html"),
   indusStore: "#download",
   supportEmail: "mailto:vinayvadla2580@gmail.com",
