@@ -545,8 +545,8 @@ fun HomeScreen(
     val listState = rememberLazyListState()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Compact fixed-height hero header (~25% of viewport) so Today-first Date Pills and Daily Rings sit immediately above the fold.
-        val heroHeightDp = (maxHeight * 0.25f).coerceIn(176.dp, 214.dp)
+        // Default widescreen 16:9 hero canvas transitioning smoothly into circular profile avatar on scroll-up.
+        val heroHeightDp = (maxWidth * (9f / 16f)).coerceIn(200.dp, 280.dp)
         val heroHeightPx = remember(heroHeightDp, density) {
             with(density) { heroHeightDp.toPx() }.coerceAtLeast(1f)
         }

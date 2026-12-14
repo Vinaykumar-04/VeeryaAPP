@@ -140,12 +140,15 @@ object ProfilePhotoStorage {
             val drawW = srcW * totalScale
             val drawH = srcH * totalScale
             val maxPanX = ((drawW - outSize) / 2f).coerceAtLeast(0f)
-            val maxPanY = ((drawH - outSize) / 2f).coerceAtLeast(0f)
+            val extraH = (drawH - outSize).coerceAtLeast(0f)
+            // Upper-center focal bias (-0.2f -> 40% from top) preserves faces, hair, and shoulders
+            val minPanY = -(extraH * 0.60f)
+            val maxPanY = extraH * 0.40f
             val tx = (panXNormalized * outSize).coerceIn(-maxPanX, maxPanX)
-            val ty = (panYNormalized * outSize).coerceIn(-maxPanY, maxPanY)
+            val ty = (panYNormalized * outSize).coerceIn(minPanY, maxPanY)
 
             val left = (outSize - drawW) / 2f + tx
-            val top = (outSize - drawH) / 2f + ty
+            val top = -(extraH * 0.40f) + ty
 
             val matrix = android.graphics.Matrix().apply {
                 postScale(totalScale, totalScale)

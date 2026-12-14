@@ -127,44 +127,50 @@ fun VeeryaSlidingMenuBar(
     var lastHapticTabIndex by remember { mutableIntStateOf(pagerState.currentPage) }
 
     val dockShape = RoundedCornerShape(999.dp)
+    val specularLight = if (vc.isDark) vc.foreground else vc.onAccent
+    val deepGlossBase = if (vc.isDark) vc.background else vc.surfaceElevated
 
-    // Dock container dynamically adapts to the active user theme color (both Dark & Light modes)
-    val dockSurfaceBrush = if (vc.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                lerp(vc.surfaceElevated, animatedAccent, 0.24f).copy(alpha = 0.94f),
-                lerp(vc.background, animatedAccent, 0.14f).copy(alpha = 0.97f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                lerp(Color.White, animatedAccent, 0.10f).copy(alpha = 0.97f),
-                lerp(vc.tabBarBackground, animatedAccent, 0.16f).copy(alpha = 0.98f)
-            )
-        )
-    }
-
-    val dockBorderBrush = Brush.verticalGradient(
+    // High-gloss rich theme surface base (no frosted blur, zero hardcoded colors)
+    val dockSurfaceBrush = Brush.verticalGradient(
         colors = listOf(
-            animatedAccent.copy(alpha = if (isScrubbing) 0.92f else if (vc.isDark) 0.62f else 0.44f),
-            animatedAccent.copy(alpha = if (isScrubbing) 0.68f else if (vc.isDark) 0.30f else 0.22f)
+            lerp(vc.surfaceElevated, animatedAccent, if (vc.isDark) 0.16f else 0.08f),
+            lerp(deepGlossBase, animatedAccent, if (vc.isDark) 0.10f else 0.14f)
         )
     )
 
-    // Vivid theme-colored sliding pill
+    // Crisp 1.dp top specular reflection border (horizontal glossy highlight)
+    val dockSpecularBorderBrush = Brush.horizontalGradient(
+        colors = listOf(
+            animatedAccent.copy(alpha = if (isScrubbing) 0.55f else 0.28f),
+            specularLight.copy(alpha = if (vc.isDark) 0.52f else 0.78f),
+            animatedAccent.copy(alpha = if (isScrubbing) 0.85f else 0.50f),
+            specularLight.copy(alpha = if (vc.isDark) 0.52f else 0.78f),
+            animatedAccent.copy(alpha = if (isScrubbing) 0.55f else 0.28f)
+        )
+    )
+
+    // Subtle top-to-bottom glossy sheen overlay across the top half of the pill
+    val dockGlossSheenBrush = Brush.verticalGradient(
+        0.0f to specularLight.copy(alpha = if (vc.isDark) 0.14f else 0.36f),
+        0.46f to specularLight.copy(alpha = if (vc.isDark) 0.04f else 0.10f),
+        0.50f to vc.background.copy(alpha = 0f),
+        1.0f to vc.background.copy(alpha = if (vc.isDark) 0.12f else 0.04f)
+    )
+
+    // High-gloss active tab capsule in accentFill
     val activeCapsuleBrush = Brush.verticalGradient(
         colors = listOf(
-            lerp(animatedAccent, Color.White, if (isScrubbing) 0.22f else 0.12f),
+            lerp(animatedAccent, specularLight, if (isScrubbing) 0.26f else 0.16f),
             animatedAccent,
-            lerp(animatedAccent, Color.Black, 0.10f)
+            lerp(animatedAccent, deepGlossBase, 0.18f)
         )
     )
 
-    val activeCapsuleRim = Brush.verticalGradient(
+    val activeCapsuleRim = Brush.horizontalGradient(
         colors = listOf(
-            Color.White.copy(alpha = if (isScrubbing) 0.70f else 0.36f),
-            animatedAccent.copy(alpha = 0.95f)
+            animatedAccent.copy(alpha = 0.80f),
+            specularLight.copy(alpha = if (isScrubbing) 0.72f else 0.45f),
+            animatedAccent.copy(alpha = 0.80f)
         )
     )
 
@@ -207,9 +213,26 @@ fun VeeryaSlidingMenuBar(
                 )
                 .clip(dockShape)
                 .background(dockSurfaceBrush)
-                .border(BorderStroke(if (isScrubbing) 1.5.dp else 1.dp, dockBorderBrush), dockShape)
+                .background(dockGlossSheenBrush)
+                .border(BorderStroke(1.dp, dockSpecularBorderBrush), dockShape)
                 .testTag("liquid_glass_bottom_nav")
         ) {
+            // Crisp 1.dp top specular reflection hairline inside the high-gloss capsule
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(0.84f)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                vc.background.copy(alpha = 0f),
+                                specularLight.copy(alpha = if (vc.isDark) 0.42f else 0.72f),
+                                vc.background.copy(alpha = 0f)
+                            )
+                        )
+                    )
+            )
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -336,8 +359,11 @@ fun VeeryaSlidingMenuBar(
                                             syncPagerTo(currentPos)
                                         }
                                     }
-                                } catch (_: Exception) {
-                                    // Swallow stray gesture/cancellation errors so long-press never exits app
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    // Cleanly unwind coroutine scope cancellation without exiting app
+                                    throw e
+                                } catch (_: Throwable) {
+                                    // Swallow stray gesture, tooltip, or long-press exceptions so app never exits
                                 } finally {
                                     holdJob.cancel()
                                     isScrubbing = false

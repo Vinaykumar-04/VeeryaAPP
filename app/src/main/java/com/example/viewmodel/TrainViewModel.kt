@@ -371,17 +371,14 @@ class TrainViewModel(
 
     fun startSessionFromCustomSplit(split: CustomWorkoutSplit) {
         val state = _uiState.value
-        val unit = state.weightUnit
         val now = System.currentTimeMillis()
         val exerciseDrafts = split.exercises.mapIndexed { idx, ex ->
             val catalog = TrainCatalog36.byId(ex.exerciseId) ?: TrainCatalog36.findByName(ex.name)
             val displayName = ex.name
-            val target = if (catalog != null) {
-                ProgressionEngine.computeDoubleProgressionTarget(catalog, displayName, state.workouts, unit)
-            } else null
+            val lastPerf = resolveLastSessionPerformance(displayName, state.workouts)
             val safeSets = ProgressionEngine.clampSetCount(ex.sets)
-            val setWeightKg = target?.suggestedWeightKg ?: catalog?.defaultWeightKg ?: 20.0
-            val setReps = target?.suggestedReps ?: ex.minReps
+            val setWeightKg = lastPerf?.first ?: 0.0
+            val setReps = lastPerf?.second ?: 0
             ActiveSessionExerciseDraft(
                 slotId = "slot_${now}_$idx",
                 baseExerciseId = catalog?.id ?: ex.exerciseId,
@@ -496,19 +493,34 @@ class TrainViewModel(
         _uiState.update { it.copy(selectedSetIndex = clamped) }
     }
 
+    /**
+     * Updates Weight (stored normalized in kg) and Reps for the specified set.
+     * For non-warm-up sets, automatically carries forward the entered values to all
+     * subsequent UNCOMPLETED sets in the same exercise so Set 2+ inherit Set 1,
+     * while leaving already-completed sets untouched and allowing manual overrides on any set.
+     */
     fun updateSetValues(slotId: String, setNumber: Int, weightKg: Double, reps: Int) {
         val safeWeight = weightKg.coerceIn(0.0, 1000.0)
-        val safeReps = reps.coerceIn(1, 200)
+        val safeReps = reps.coerceIn(0, 200)
         mutateActiveSession { draft ->
             draft.copy(
                 exercises = draft.exercises.map { ex ->
-                    if (ex.slotId != slotId) ex
-                    else ex.copy(
-                        sets = ex.sets.map { s ->
-                            if (s.setNumber == setNumber) s.copy(weightKg = safeWeight, reps = safeReps)
-                            else s
-                        }
-                    )
+                    if (ex.slotId != slotId) {
+                        ex
+                    } else {
+                        val editedSet = ex.sets.firstOrNull { it.setNumber == setNumber }
+                        val shouldCarryForward = editedSet != null && !editedSet.isWarmUp
+                        ex.copy(
+                            sets = ex.sets.map { s ->
+                                when {
+                                    s.setNumber == setNumber -> s.copy(weightKg = safeWeight, reps = safeReps)
+                                    shouldCarryForward && s.setNumber > setNumber && !s.completed ->
+                                        s.copy(weightKg = safeWeight, reps = safeReps)
+                                    else -> s
+                                }
+                            }
+                        )
+                    }
                 }
             )
         }
@@ -545,6 +557,11 @@ class TrainViewModel(
         val exercise = draft.exercises.firstOrNull { it.slotId == slotId } ?: return false
         val targetSet = exercise.sets.firstOrNull { it.setNumber == setNumber } ?: return false
 
+        if (targetSet.reps <= 0) {
+            _uiState.update { it.copy(feedbackMessage = "Enter reps before logging Set $setNumber") }
+            return false
+        }
+
         val priorSessionBest1Rm = exercise.sets
             .filter { it.completed && !it.isWarmUp && it.setNumber != setNumber }
             .maxOfOrNull { ProgressionEngine.estimatedOneRepMaxKg(it.weightKg, it.reps) }
@@ -569,18 +586,24 @@ class TrainViewModel(
                 restDurationSec = restSec,
                 restEndEpochMs = now + restSec * 1000L,
                 exercises = current.exercises.map { ex ->
-                    if (ex.slotId != slotId) ex
-                    else ex.copy(
-                        sets = ex.sets.map { s ->
-                            if (s.setNumber == setNumber) {
-                                s.copy(
-                                    completed = true,
-                                    isPr = isPr,
-                                    estimated1RmKg = est1Rm
-                                )
-                            } else s
-                        }
-                    )
+                    if (ex.slotId != slotId) {
+                        ex
+                    } else {
+                        ex.copy(
+                            sets = ex.sets.map { s ->
+                                when {
+                                    s.setNumber == setNumber -> s.copy(
+                                        completed = true,
+                                        isPr = isPr,
+                                        estimated1RmKg = est1Rm
+                                    )
+                                    !targetSet.isWarmUp && s.setNumber > setNumber && !s.completed && s.reps == 0 && s.weightKg == 0.0 ->
+                                        s.copy(weightKg = targetSet.weightKg, reps = targetSet.reps)
+                                    else -> s
+                                }
+                            }
+                        )
+                    }
                 }
             )
         }
@@ -623,8 +646,8 @@ class TrainViewModel(
         val nextNum = (last?.setNumber ?: 0) + 1
         val newSet = ActiveSetLogDraft(
             setNumber = nextNum,
-            weightKg = last?.weightKg ?: 20.0,
-            reps = last?.reps ?: exercise.minReps,
+            weightKg = last?.weightKg ?: 0.0,
+            reps = last?.reps ?: 0,
             completed = false,
             isWarmUp = false
         )
@@ -667,19 +690,34 @@ class TrainViewModel(
     /**
      * Swaps an exercise's variation for TODAY'S SESSION ONLY.
      * Strictly isolated: never mutates `activeProgram`, `savedPrograms`, or `customSplits`.
+     * Prefills uncompleted sets with the swapped variation's last-logged Weight & Reps if available.
      */
     fun swapActiveExerciseVariation(slotId: String, newVariationName: String) {
         val cleanName = newVariationName.trim()
         if (cleanName.isBlank()) return
         val matchedCatalog = TrainCatalog36.findByName(cleanName)
+        val lastPerf = resolveLastSessionPerformance(cleanName, _uiState.value.workouts)
         mutateActiveSession { draft ->
             draft.copy(
                 exercises = draft.exercises.map { ex ->
-                    if (ex.slotId != slotId) ex
-                    else ex.copy(
-                        displayName = cleanName,
-                        baseExerciseId = matchedCatalog?.id ?: ex.baseExerciseId
-                    )
+                    if (ex.slotId != slotId) {
+                        ex
+                    } else {
+                        val updatedSets = if (lastPerf != null) {
+                            ex.sets.map { s ->
+                                if (!s.completed && !s.isWarmUp) {
+                                    s.copy(weightKg = lastPerf.first, reps = lastPerf.second)
+                                } else s
+                            }
+                        } else {
+                            ex.sets
+                        }
+                        ex.copy(
+                            displayName = cleanName,
+                            baseExerciseId = matchedCatalog?.id ?: ex.baseExerciseId,
+                            sets = updatedSets
+                        )
+                    }
                 }
             )
         }
@@ -920,20 +958,35 @@ class TrainViewModel(
         }
     }
 
+    /**
+     * Resolves the exact (weightKg, reps) logged in the most recent completed session for [exerciseName].
+     * Returns null when the user has never logged this exercise before so they can enter values manually.
+     */
+    private fun resolveLastSessionPerformance(
+        exerciseName: String,
+        history: List<WorkoutLog>
+    ): Pair<Double, Int>? {
+        val matches = history.filter { it.exercise.equals(exerciseName, ignoreCase = true) }
+        if (matches.isEmpty()) return null
+        // Preserve list order (newest prepended first) on same-date ties, while preferring newest date string
+        val latest = matches.withIndex()
+            .sortedWith(compareByDescending<IndexedValue<WorkoutLog>> { it.value.date }.thenBy { it.index })
+            .first()
+            .value
+        return latest.weight.coerceAtLeast(0.0) to latest.reps.coerceAtLeast(0)
+    }
+
     private fun buildSessionDraftFromBlueprint(
         blueprint: ProgramBlueprint,
         history: List<WorkoutLog>,
-        weightUnit: String
+        @Suppress("UNUSED_PARAMETER") weightUnit: String
     ): ActiveSessionDraft {
         val now = System.currentTimeMillis()
         val exercises = blueprint.exercises.mapIndexed { idx, spec ->
-            val catalog = TrainCatalog36.byId(spec.baseExerciseId) ?: TrainCatalog36.findByName(spec.displayName)
-            val target = if (catalog != null) {
-                ProgressionEngine.computeDoubleProgressionTarget(catalog, spec.displayName, history, weightUnit)
-            } else null
+            val lastPerf = resolveLastSessionPerformance(spec.displayName, history)
             val safeSets = ProgressionEngine.clampSetCount(spec.setCount)
-            val baseWeight = target?.suggestedWeightKg ?: catalog?.defaultWeightKg ?: 20.0
-            val baseReps = target?.suggestedReps ?: spec.minReps
+            val baseWeight = lastPerf?.first ?: 0.0
+            val baseReps = lastPerf?.second ?: 0
             ActiveSessionExerciseDraft(
                 slotId = "slot_${now}_$idx",
                 baseExerciseId = spec.baseExerciseId,
@@ -978,14 +1031,16 @@ class TrainViewModel(
         splitType: String,
         exercises: List<CuratedExercise>,
         history: List<WorkoutLog>,
-        weightUnit: String,
+        @Suppress("UNUSED_PARAMETER") weightUnit: String,
         goalKey: String,
         activityLevelKey: String
     ): ActiveSessionDraft {
         val now = System.currentTimeMillis()
         val items = exercises.mapIndexed { idx, ex ->
-            val target = ProgressionEngine.computeDoubleProgressionTarget(ex, ex.name, history, weightUnit)
+            val lastPerf = resolveLastSessionPerformance(ex.name, history)
             val safeSets = ProgressionEngine.clampSetCount(ex.defaultSets)
+            val baseWeight = lastPerf?.first ?: 0.0
+            val baseReps = lastPerf?.second ?: 0
             ActiveSessionExerciseDraft(
                 slotId = "slot_${now}_$idx",
                 baseExerciseId = ex.id,
@@ -1000,8 +1055,8 @@ class TrainViewModel(
                 sets = (1..safeSets).map { setNum ->
                     ActiveSetLogDraft(
                         setNumber = setNum,
-                        weightKg = target.suggestedWeightKg,
-                        reps = target.suggestedReps,
+                        weightKg = baseWeight,
+                        reps = baseReps,
                         completed = false,
                         isWarmUp = false
                     )

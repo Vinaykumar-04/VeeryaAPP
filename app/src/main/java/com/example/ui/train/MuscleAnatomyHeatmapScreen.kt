@@ -481,12 +481,13 @@ private data class MuscleHitZone(
 )
 
 @Composable
-private fun AnatomyFigureCanvas(
+internal fun AnatomyFigureCanvas(
     isBackView: Boolean,
     muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot>,
     selectedMuscle: AnatomicalMuscle,
     onSelectMuscle: (AnatomicalMuscle) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true
 ) {
     val vc = VeeryaTheme.colors
     val hitZones = remember(isBackView) {
@@ -494,8 +495,8 @@ private fun AnatomyFigureCanvas(
     }
 
     BoxWithConstraints(modifier = modifier) {
-        Canvas(
-            modifier = Modifier
+        val canvasModifier = if (interactive) {
+            Modifier
                 .fillMaxSize()
                 .pointerInput(isBackView) {
                     detectTapGestures { tap ->
@@ -515,7 +516,10 @@ private fun AnatomyFigureCanvas(
                         }
                     }
                 }
-        ) {
+        } else {
+            Modifier.fillMaxSize()
+        }
+        Canvas(modifier = canvasModifier) {
             // Virtual anatomical coordinate space: 240 x 500 (head y=20 to feet y=486)
             val vw = 240f
             val vh = 500f

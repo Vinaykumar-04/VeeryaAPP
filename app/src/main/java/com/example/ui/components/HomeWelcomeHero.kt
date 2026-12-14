@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -261,23 +262,23 @@ fun HomeUtilityTopBar(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (hasPhoto) Color.Black.copy(alpha = 0.38f) else vc.glassTop
+                                    if (hasPhoto) vc.background.copy(alpha = 0.42f) else vc.glassTop
                                 )
                                 .border(
                                     BorderStroke(
                                         width = 1.dp,
-                                        color = if (hasPhoto) vc.accent.copy(alpha = 0.45f) else vc.border
+                                        color = if (hasPhoto) vc.accent.copy(alpha = 0.55f) else vc.border
                                     ),
                                     CircleShape
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (cachedBitmap != null) {
-                                // Subtle icon hint while full-bleed hero photo is expanded (scroll = 0)
+                                // Subtle icon hint while full 16:9 hero photo is expanded (scroll = 0)
                                 Icon(
                                     imageVector = Icons.Filled.Person,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.85f),
+                                    tint = vc.foreground.copy(alpha = 0.85f),
                                     modifier = Modifier
                                         .size(18.dp)
                                         .graphicsLayer {
@@ -291,6 +292,7 @@ fun HomeUtilityTopBar(
                                     bitmap = cachedBitmap,
                                     contentDescription = "Profile & Settings for $displayName",
                                     contentScale = ContentScale.Crop,
+                                    alignment = BiasAlignment(0f, -0.2f),
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .clip(CircleShape)
@@ -367,9 +369,9 @@ fun CollapsingWelcomeHero(
         }
     }
 
-    val primaryHeroColor = if (hasHeroPhoto) Color.White else vc.foreground
-    val greetingColor = if (hasHeroPhoto) Color.White.copy(alpha = 0.78f) else vc.foreground.copy(alpha = 0.58f)
-    val mottoColor = if (hasHeroPhoto) Color.White.copy(alpha = 0.82f) else vc.foreground.copy(alpha = 0.65f)
+    val primaryHeroColor = vc.foreground
+    val greetingColor = vc.foreground.copy(alpha = if (hasHeroPhoto) 0.86f else 0.60f)
+    val mottoColor = vc.foreground.copy(alpha = if (hasHeroPhoto) 0.88f else 0.68f)
 
     Box(
         modifier = modifier
@@ -379,11 +381,12 @@ fun CollapsingWelcomeHero(
             .testTag("home_welcome_hero_canvas")
     ) {
         if (heroBitmap != null) {
-            // Full-bleed Profile Photo Hero background with GPU-accelerated upward parallax
+            // Full 16:9 Profile Photo Hero canvas with upper-center focal bias & GPU parallax
             Image(
                 bitmap = heroBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                alignment = BiasAlignment(0f, -0.2f),
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -398,7 +401,7 @@ fun CollapsingWelcomeHero(
                     .testTag("home_hero_photo_background")
             )
 
-            // Smooth bottom-up obsidian gradient scrim keeping greeting typography razor-sharp
+            // Smooth theme-bound bottom gradient scrim keeping greeting typography razor-sharp
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -408,10 +411,10 @@ fun CollapsingWelcomeHero(
                     }
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color.Black.copy(alpha = 0.25f),
-                            0.48f to Color.Black.copy(alpha = 0.56f),
-                            0.84f to Color.Black.copy(alpha = 0.90f),
-                            1.0f to Color.Black
+                            0.0f to vc.background.copy(alpha = 0.22f),
+                            0.46f to vc.background.copy(alpha = 0.56f),
+                            0.84f to vc.background.copy(alpha = 0.90f),
+                            1.0f to vc.background
                         )
                     )
             )

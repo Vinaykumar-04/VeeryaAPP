@@ -289,4 +289,91 @@ class TrainModuleUnitTest {
         assertNotNull(todayCell)
         assertTrue("Train pillar must be active in 3-in-1 heatmap", todayCell!!.trainDone)
     }
+
+    // ═══════════════════════ 4. MANUAL ENTRY, CARRY-FORWARD & CROSS-SESSION MEMORY ═══════════════════════
+
+    @Test
+    fun manualEntry_set1ValuesCarryForwardToSet2WhileAllowingOverride() {
+        val vm = TrainViewModel(roomRepository = null)
+        val bench = TrainCatalog36.byId("chest_barbell_bench")!!
+        vm.startSingleExerciseQuickSession(bench)
+
+        val initialEx = vm.uiState.value.activeSession!!.exercises.first()
+        // Brand-new exercise with zero history starts at 0.0 kg / 0 reps for manual user input
+        assertEquals(0.0, initialEx.sets[0].weightKg, 0.001)
+        assertEquals(0, initialEx.sets[0].reps)
+        assertEquals(0.0, initialEx.sets[1].weightKg, 0.001)
+        assertEquals(0, initialEx.sets[1].reps)
+
+        // Entering values in Set 1 carries forward automatically to uncompleted Set 2 and Set 3
+        vm.updateSetValues(initialEx.slotId, 1, 60.0, 12)
+        val afterSet1Edit = vm.uiState.value.activeSession!!.exercises.first()
+        assertEquals(60.0, afterSet1Edit.sets[0].weightKg, 0.001)
+        assertEquals(12, afterSet1Edit.sets[0].reps)
+        assertEquals(60.0, afterSet1Edit.sets[1].weightKg, 0.001)
+        assertEquals(12, afterSet1Edit.sets[1].reps)
+        assertEquals(60.0, afterSet1Edit.sets[2].weightKg, 0.001)
+        assertEquals(12, afterSet1Edit.sets[2].reps)
+
+        // Complete Set 1, then override Set 2 to 65 kg × 10 reps: Set 1 stays 60×12, Set 2 & Set 3 become 65×10
+        vm.completeSet(initialEx.slotId, 1)
+        vm.updateSetValues(initialEx.slotId, 2, 65.0, 10)
+        val afterSet2Override = vm.uiState.value.activeSession!!.exercises.first()
+        assertTrue(afterSet2Override.sets[0].completed)
+        assertEquals(60.0, afterSet2Override.sets[0].weightKg, 0.001)
+        assertEquals(12, afterSet2Override.sets[0].reps)
+        assertEquals(65.0, afterSet2Override.sets[1].weightKg, 0.001)
+        assertEquals(10, afterSet2Override.sets[1].reps)
+        assertEquals(65.0, afterSet2Override.sets[2].weightKg, 0.001)
+        assertEquals(10, afterSet2Override.sets[2].reps)
+    }
+
+    @Test
+    fun crossSessionMemory_repeatsLastSessionWeightRepsAndCarriesIncreaseForward() {
+        val vm = TrainViewModel(roomRepository = null)
+        val bench = TrainCatalog36.byId("chest_barbell_bench")!!
+
+        // Prior session logged 60 kg × 12 reps
+        val priorHistory = listOf(
+            WorkoutLog(
+                id = "sess_prior",
+                date = "2026-12-10",
+                exercise = bench.name,
+                sets = 3,
+                reps = 12,
+                weight = 60.0
+            )
+        )
+        vm.bindExternalContext(
+            workouts = priorHistory,
+            customSplits = emptyList(),
+            weightUnit = "kg",
+            bodyWeightKg = 75.0
+        )
+
+        // Today's session must pre-fill exact 60 kg × 12 reps (no unsolicited weight bump)
+        vm.startSingleExerciseQuickSession(bench)
+        val todayEx = vm.uiState.value.activeSession!!.exercises.first()
+        assertEquals(60.0, todayEx.sets[0].weightKg, 0.001)
+        assertEquals(12, todayEx.sets[0].reps)
+        assertEquals(60.0, todayEx.sets[1].weightKg, 0.001)
+        assertEquals(12, todayEx.sets[1].reps)
+
+        // User increases weight & reps today to 65 kg × 14 reps and finishes the session
+        vm.updateSetValues(todayEx.slotId, 1, 65.0, 14)
+        vm.completeSet(todayEx.slotId, 1)
+        vm.completeSet(todayEx.slotId, 2)
+        vm.completeSet(todayEx.slotId, 3)
+        vm.finishActiveSession()
+        vm.dismissSessionComplete()
+
+        // Starting the NEXT session automatically carries forward 65 kg × 14 reps!
+        vm.startSingleExerciseQuickSession(bench)
+        val nextSessionEx = vm.uiState.value.activeSession!!.exercises.first()
+        assertEquals(65.0, nextSessionEx.sets[0].weightKg, 0.001)
+        assertEquals(14, nextSessionEx.sets[0].reps)
+        assertEquals(65.0, nextSessionEx.sets[1].weightKg, 0.001)
+        assertEquals(14, nextSessionEx.sets[1].reps)
+    }
 }
+

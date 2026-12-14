@@ -49,11 +49,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -72,8 +76,9 @@ import com.example.data.ProfilePhotoStorage
 import com.example.ui.theme.VeeryaTheme
 
 /**
- * Interactive circular profile photo cropper supporting pinch-to-zoom, drag-to-pan,
- * precision zoom slider, and one-tap reset. Strictly bound to VeeryaTheme.colors.
+ * Interactive square (1:1) profile photo cropper (12dp rounded frame) supporting pinch-to-zoom,
+ * drag-to-pan, upper-center portrait focal alignment (BiasAlignment(0f, -0.2f)), precision zoom
+ * slider, and one-tap reset. Strictly bound to VeeryaTheme.colors.
  */
 @Composable
 fun ProfileImageCropperOverlay(
@@ -104,6 +109,7 @@ fun ProfileImageCropperOverlay(
         }
     }
 
+    // Clamp offsets accounting for upper-center vertical focal anchor (-0.2f bias = 40% from top)
     fun clampOffsets(rawX: Float, rawY: Float, currentScale: Float, bmp: Bitmap?, viewportPx: Float): Pair<Float, Float> {
         if (bmp == null || viewportPx <= 1f) return 0f to 0f
         val srcW = bmp.width.toFloat().coerceAtLeast(1f)
@@ -112,8 +118,11 @@ fun ProfileImageCropperOverlay(
         val drawW = srcW * baseCover * currentScale
         val drawH = srcH * baseCover * currentScale
         val maxX = ((drawW - viewportPx) / 2f).coerceAtLeast(0f)
-        val maxY = ((drawH - viewportPx) / 2f).coerceAtLeast(0f)
-        return rawX.coerceIn(-maxX, maxX) to rawY.coerceIn(-maxY, maxY)
+        val extraH = (drawH - viewportPx).coerceAtLeast(0f)
+        // Base upper-center anchor places top at -extraH * 0.40f, leaving 0.40*extraH down and 0.60*extraH up
+        val minY = -(extraH * 0.60f)
+        val maxY = extraH * 0.40f
+        return rawX.coerceIn(-maxX, maxX) to rawY.coerceIn(minY, maxY)
     }
 
     Column(
@@ -211,7 +220,7 @@ fun ProfileImageCropperOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(vc.surfaceField)
                             .clipToBounds()
                             .pointerInput(bmp) {
@@ -236,8 +245,9 @@ fun ProfileImageCropperOverlay(
 
                         Image(
                             bitmap = imageBitmap,
-                            contentDescription = "Profile photo crop preview",
+                            contentDescription = "Square 1:1 profile photo crop preview",
                             contentScale = ContentScale.Crop,
+                            alignment = BiasAlignment(0f, -0.2f),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
@@ -248,48 +258,59 @@ fun ProfileImageCropperOverlay(
                                 }
                         )
 
-                        // Circular Vignette Mask + Theme Accent Crop Ring
+                        // Square 1:1 Crop Frame (12dp corners) + Rule-of-Thirds Alignment Guides
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            val diameter = minOf(size.width, size.height)
-                            val radius = diameter / 2f
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            val circlePath = Path().apply {
-                                addOval(
-                                    Rect(
-                                        left = center.x - radius,
-                                        top = center.y - radius,
-                                        right = center.x + radius,
-                                        bottom = center.y + radius
+                            val pad = 4.dp.toPx()
+                            val cornerPx = 12.dp.toPx()
+                            val frameRect = Rect(
+                                left = pad,
+                                top = pad,
+                                right = size.width - pad,
+                                bottom = size.height - pad
+                            )
+                            val squarePath = Path().apply {
+                                addRoundRect(
+                                    RoundRect(
+                                        rect = frameRect,
+                                        cornerRadius = CornerRadius(cornerPx, cornerPx)
                                     )
                                 )
                             }
 
-                            clipPath(path = circlePath, clipOp = ClipOp.Difference) {
-                                drawRect(color = vc.background.copy(alpha = 0.72f))
+                            clipPath(path = squarePath, clipOp = ClipOp.Difference) {
+                                drawRect(color = vc.background.copy(alpha = 0.65f))
                             }
 
-                            // Crisp circular crop ring in active theme accent
-                            drawCircle(
+                            // Crisp 1:1 rounded-square border in active theme accent
+                            drawRoundRect(
                                 color = vc.accent,
-                                radius = radius - 1.5.dp.toPx(),
-                                center = center,
+                                topLeft = Offset(frameRect.left, frameRect.top),
+                                size = Size(frameRect.width, frameRect.height),
+                                cornerRadius = CornerRadius(cornerPx, cornerPx),
                                 style = Stroke(width = 2.5.dp.toPx())
                             )
 
-                            // Subtle guide crosshairs inside the crop circle
-                            val guideColor = vc.foreground.copy(alpha = 0.22f)
-                            drawLine(
-                                color = guideColor,
-                                start = Offset(center.x - radius * 0.65f, center.y),
-                                end = Offset(center.x + radius * 0.65f, center.y),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                            drawLine(
-                                color = guideColor,
-                                start = Offset(center.x, center.y - radius * 0.65f),
-                                end = Offset(center.x, center.y + radius * 0.65f),
-                                strokeWidth = 1.dp.toPx()
-                            )
+                            // Subtle rule-of-thirds alignment grid inside the 1:1 square
+                            val guideColor = vc.foreground.copy(alpha = 0.24f)
+                            val strokeW = 1.dp.toPx()
+                            val thirdW = frameRect.width / 3f
+                            val thirdH = frameRect.height / 3f
+                            for (i in 1..2) {
+                                val gx = frameRect.left + thirdW * i
+                                drawLine(
+                                    color = guideColor,
+                                    start = Offset(gx, frameRect.top),
+                                    end = Offset(gx, frameRect.bottom),
+                                    strokeWidth = strokeW
+                                )
+                                val gy = frameRect.top + thirdH * i
+                                drawLine(
+                                    color = guideColor,
+                                    start = Offset(frameRect.left, gy),
+                                    end = Offset(frameRect.right, gy),
+                                    strokeWidth = strokeW
+                                )
+                            }
                         }
                     }
                 }
