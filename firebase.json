@@ -1,4 +1,14 @@
 {
+  "auth": {
+    "providers": {
+      "anonymous": true,
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Veerya Charya",
+        "supportEmail": "vinayvadla2580@gmail.com"
+      }
+    }
+  },
   "firestore": [
     {
       "database": "ai-studio-android-veeracha-be7daf87-8bae-40ef-bcbc-e2d3bad533db",
@@ -21,6 +31,15 @@
       ]
     }
   ],
+  "hosting": {
+    "public": "web/out",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "cleanUrls": true
+  },
   "emulators": {
     "firestore": {
       "host": "127.0.0.1",

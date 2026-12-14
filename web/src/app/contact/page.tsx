@@ -17,8 +17,17 @@ export default function ContactPage() {
     e.preventDefault();
     setError("");
 
-    if (!name.trim() || !email.trim() || !message.trim()) {
+    const cleanName = name.replace(/[\r\n\x00-\x1F\x7F]/g, " ").trim().slice(0, 100);
+    const cleanEmail = email.replace(/[\r\n\x00-\x1F\x7F]/g, "").trim().slice(0, 160);
+    const cleanMessage = message.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").trim().slice(0, 2000);
+
+    if (!cleanName || !cleanEmail || !cleanMessage) {
       setError("Please fill in your name, email, and message.");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
       return;
     }
 
@@ -29,9 +38,9 @@ export default function ContactPage() {
       return;
     }
 
-    const subject = encodeURIComponent(`Veerya Charya Support — ${name.trim()}`);
+    const subject = encodeURIComponent(`Veerya Charya Support — ${cleanName}`);
     const body = encodeURIComponent(
-      `Name: ${name.trim()}\nEmail: ${email.trim()}\n\n${message.trim()}`
+      `Name: ${cleanName}\nEmail: ${cleanEmail}\n\n${cleanMessage}`
     );
     window.location.href = `mailto:vinayvadla2580@gmail.com?subject=${subject}&body=${body}`;
     setSubmitted(true);
@@ -98,6 +107,7 @@ export default function ContactPage() {
               id="contact-name"
               type="text"
               required
+              maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Your name"
@@ -116,6 +126,7 @@ export default function ContactPage() {
               id="contact-email"
               type="email"
               required
+              maxLength={160}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -134,6 +145,7 @@ export default function ContactPage() {
               id="contact-message"
               rows={4}
               required
+              maxLength={2000}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="How can we help?"

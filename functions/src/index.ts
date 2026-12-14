@@ -10,6 +10,7 @@ const DEFAULT_DATABASE_ID =
   "ai-studio-android-veeracha-be7daf87-8bae-40ef-bcbc-e2d3bad533db";
 
 const FIREBASE_UID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const RAZORPAY_PAYMENT_ID_REGEX = /^pay_[A-Za-z0-9]{10,40}$/;
 
 type SupportedPlan = "monthly" | "annual" | "lifetime";
 
@@ -98,6 +99,12 @@ export const razorpayWebhook = onRequest(
       return;
     }
 
+    const contentType = (req.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      res.status(415).json({ error: "Unsupported Media Type" });
+      return;
+    }
+
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
     if (!webhookSecret) {
       logger.error("RAZORPAY_WEBHOOK_SECRET is not configured.");
@@ -127,6 +134,18 @@ export const razorpayWebhook = onRequest(
     }
 
     const paymentEntity = body?.payload?.payment?.entity;
+    const paymentId =
+      typeof paymentEntity?.id === "string" ? paymentEntity.id.trim() : "";
+    const paymentStatus =
+      typeof paymentEntity?.status === "string"
+        ? paymentEntity.status.trim().toLowerCase()
+        : "";
+    if (!RAZORPAY_PAYMENT_ID_REGEX.test(paymentId) || paymentStatus !== "captured") {
+      logger.warn("payment.captured missing valid payment id or captured status.");
+      res.status(400).json({ error: "Invalid payment entity" });
+      return;
+    }
+
     const notes = paymentEntity?.notes;
 
     const firebaseUid = readNoteString(
@@ -161,12 +180,23 @@ export const razorpayWebhook = onRequest(
     const databaseId =
       process.env.FIRESTORE_DATABASE_ID?.trim() || DEFAULT_DATABASE_ID;
     const db = getFirestore(adminApp, databaseId);
+    const eventRef = db.collection("razorpay_webhook_events").doc(paymentId);
+    const userRef = db.collection("users").doc(firebaseUid);
 
     try {
-      await db
-        .collection("users")
-        .doc(firebaseUid)
-        .set(
+      const alreadyProcessed = await db.runTransaction(async (tx) => {
+        const eventSnap = await tx.get(eventRef);
+        if (eventSnap.exists) {
+          return true;
+        }
+        tx.set(eventRef, {
+          paymentId,
+          firebaseUid,
+          plan,
+          processedAt: FieldValue.serverTimestamp(),
+        });
+        tx.set(
+          userRef,
           {
             proActive: true,
             proTier: plan,
@@ -178,10 +208,19 @@ export const razorpayWebhook = onRequest(
           },
           { merge: true }
         );
+        return false;
+      });
+
+      if (alreadyProcessed) {
+        logger.info("Duplicate Razorpay webhook ignored.", { paymentId, firebaseUid });
+        res.status(200).json({ ok: true, duplicate: true, paymentId });
+        return;
+      }
 
       logger.info("Granted Veerya Pro entitlement via Razorpay webhook.", {
         firebaseUid,
         plan,
+        paymentId,
       });
 
       res.status(200).json({
@@ -205,6 +244,8 @@ export const activateFreeTrial = onCall(
   {
     region: "us-central1",
     maxInstances: 10,
+    enforceAppCheck: true,
+    cors: false,
   },
   async (request) => {
     const uid = request.auth?.uid;
