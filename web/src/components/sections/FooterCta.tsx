@@ -19,7 +19,7 @@ export function FooterCta() {
           <div className="mx-auto mt-8 grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
             <a
               href={LINKS.directApk}
-              download
+              download="VeeryaAPP.apk"
               className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full font-medium")}
             >
               Download APK (v1.0.0)

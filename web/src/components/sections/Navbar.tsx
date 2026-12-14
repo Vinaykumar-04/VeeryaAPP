@@ -118,7 +118,7 @@ export function Navbar() {
                 <div className="divide-y divide-white/15 border-y border-white/15">
                   <a
                     href={LINKS.directApk}
-                    download
+                    download="VeeryaAPP.apk"
                     onClick={() => setOpen(false)}
                     className="flex items-center justify-between py-3 text-sm font-medium text-white/85 hover:text-crimson-bright"
                   >

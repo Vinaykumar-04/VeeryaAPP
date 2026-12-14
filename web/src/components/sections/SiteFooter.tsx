@@ -55,7 +55,7 @@ export function SiteFooter() {
             ))}
             <a
               href={LINKS.directApk}
-              download
+              download="VeeryaAPP.apk"
               className="flex items-center justify-between py-3.5 text-sm font-medium text-white/85 transition-colors hover:text-crimson-bright"
             >
               <span>Direct Signed APK (VeeryaAPP.apk &middot; v1.0.0)</span>

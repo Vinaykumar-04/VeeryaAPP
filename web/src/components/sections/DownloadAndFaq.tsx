@@ -85,7 +85,7 @@ export function DownloadAndFaq() {
           <div className="mt-8 space-y-3">
             <a
               href={LINKS.directApk}
-              download
+              download="VeeryaAPP.apk"
               className={cn(
                 buttonVariants({ variant: "primary", size: "lg" }),
                 "w-full font-semibold uppercase tracking-wider"
