@@ -15,10 +15,15 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -296,7 +301,21 @@ class VeeryaAiService {
         )
     }
 
-    private fun isTransientAiFailure(e: Exception): Boolean {
+private val TOKEN_FAILURE_PHRASES = listOf(
+    "firebase token",
+    "token invalid",
+    "invalid token",
+    "token expired",
+    "expired token",
+    "unauthenticated",
+    "unauthorized",
+    "app check",
+    "appcheck",
+    "401",
+    "403"
+)
+
+private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
             return true
         }
@@ -311,13 +330,87 @@ class VeeryaAiService {
         return false
     }
 
+    private fun isInvalidOrExpiredTokenFailure(e: Exception): Boolean {
+        if (e is FirebaseAuthException) return true
+        val fullMessage = generateSequence<Throwable>(e) { it.cause }
+            .mapNotNull { it.message?.lowercase() }
+            .joinToString(" ")
+        return TOKEN_FAILURE_PHRASES.any { phrase -> phrase in fullMessage }
+    }
+
+    /**
+     * Ensures a valid Firebase Auth user exists (signing in anonymously if needed),
+     * force-refreshes the Firebase ID token via [com.google.firebase.auth.FirebaseUser.getIdToken],
+     * and refreshes App Check if a provider is installed.
+     */
+    private suspend fun ensureFreshFirebaseTokens(
+        forceRefresh: Boolean = true,
+        reauthenticateIfInvalid: Boolean = false
+    ) {
+        try {
+            val auth = FirebaseAuth.getInstance()
+            var user = auth.currentUser
+            if (user == null) {
+                user = auth.signInAnonymously().await().user
+            }
+            if (user != null) {
+                try {
+                    user.getIdToken(forceRefresh).await()
+                } catch (tokenErr: Exception) {
+                    if (tokenErr is CancellationException) throw tokenErr
+                    if (reauthenticateIfInvalid || tokenErr is FirebaseAuthInvalidUserException) {
+                        if (user.isAnonymous) {
+                            runCatching { auth.signOut() }
+                            auth.signInAnonymously().await().user?.getIdToken(true)?.await()
+                        } else {
+                            user.getIdToken(true).await()
+                        }
+                    } else {
+                        Log.w(TAG, "ID token refresh warning", tokenErr)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to refresh Firebase Auth session before AI call", e)
+        }
+
+        // Safely refresh App Check token when an App Check provider is installed
+        runCatching {
+            FirebaseAppCheck.getInstance().getAppCheckToken(forceRefresh).await()
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+        }
+    }
+
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
         block: suspend (GenerativeModel) -> T
     ): T {
+        ensureFreshFirebaseTokens(forceRefresh = true)
+        var retriedAfterTokenRefresh = false
+
+        suspend fun executePrimary(): T {
+            return try {
+                withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!retriedAfterTokenRefresh && isInvalidOrExpiredTokenFailure(e)) {
+                    retriedAfterTokenRefresh = true
+                    Log.w(TAG, "Token/auth rejection detected; force-refreshing Firebase token and retrying once", e)
+                    ensureFreshFirebaseTokens(forceRefresh = true, reauthenticateIfInvalid = true)
+                    withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+                } else {
+                    throw e
+                }
+            }
+        }
+
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+            return executePrimary()
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)

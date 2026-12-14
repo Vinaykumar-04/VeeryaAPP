@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -418,36 +419,65 @@ fun TrainShareCardOverlay(
             .background(stageObsidian)
             .testTag("train_share_card_overlay")
     ) {
-        // ═══ FULL-BLEED 9:16 CAPTURED STORY CANVAS ═══
-        Box(
+        // ═══ FULL-BLEED 9:16 CAPTURED STORY CANVAS (Bounded to viewport width & height) ═══
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .align(Alignment.Center),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
+            val targetAspect = 9f / 16f
+            val containerAspect = if (maxHeight > 0.dp) maxWidth / maxHeight else targetAspect
+            val isWidthLimited = containerAspect <= targetAspect
+            val cardSizeModifier = if (isWidthLimited) {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(targetAspect, matchHeightConstraintsFirst = false)
+            } else {
+                Modifier
                     .fillMaxHeight()
-                    .aspectRatio(9f / 16f, matchHeightConstraintsFirst = true)
-                    .drawWithContent {
-                        cardGraphicsLayer.record {
-                            this@drawWithContent.drawContent()
-                        }
-                        drawLayer(cardGraphicsLayer)
-                    }
-                    .testTag("train_share_card_canvas")
+                    .aspectRatio(targetAspect, matchHeightConstraintsFirst = true)
+            }
+            val topInsetDp = if (isWidthLimited) 22 else 64
+            val bottomInsetDp = when {
+                isWidthLimited && showCustomizeDrawer -> 168
+                isWidthLimited -> 72
+                showCustomizeDrawer -> 248
+                else -> 168
+            }
+
+            Box(
+                modifier = cardSizeModifier
+                    .then(
+                        if (isWidthLimited) Modifier.clip(RoundedCornerShape(20.dp))
+                        else Modifier
+                    )
             ) {
-                EditorialStoryCardCanvas(
-                    data = effectiveData,
-                    customPhotoBitmap = customPhotoBitmap,
-                    showCalories = showCalories,
-                    showTime = showTime,
-                    showSteps = showSteps,
-                    showFuelPill = showFuelPill,
-                    showStreak = showStreak,
-                    visualOption = visualOption,
-                    bottomSafePaddingDp = if (showCustomizeDrawer) 248 else 168
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            cardGraphicsLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(cardGraphicsLayer)
+                        }
+                        .testTag("train_share_card_canvas")
+                ) {
+                    EditorialStoryCardCanvas(
+                        data = effectiveData,
+                        customPhotoBitmap = customPhotoBitmap,
+                        showCalories = showCalories,
+                        showTime = showTime,
+                        showSteps = showSteps,
+                        showFuelPill = showFuelPill,
+                        showStreak = showStreak,
+                        visualOption = visualOption,
+                        applyStatusBarTopInset = !isWidthLimited,
+                        topSafePaddingDp = topInsetDp,
+                        bottomSafePaddingDp = bottomInsetDp
+                    )
+                }
             }
         }
 
@@ -911,6 +941,8 @@ private fun EditorialStoryCardCanvas(
     showFuelPill: Boolean,
     showStreak: Boolean,
     visualOption: ShareCardVisualOption,
+    applyStatusBarTopInset: Boolean = true,
+    topSafePaddingDp: Int = 64,
     bottomSafePaddingDp: Int
 ) {
     val vc = VeeryaTheme.colors
@@ -1002,8 +1034,8 @@ private fun EditorialStoryCardCanvas(
         Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 64.dp, end = 24.dp),
+                .then(if (applyStatusBarTopInset) Modifier.statusBarsPadding() else Modifier)
+                .padding(top = topSafePaddingDp.dp, end = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -1340,6 +1372,8 @@ private fun StoryHeatmapCapsule(
                 val cellW = (size.width - gap * (cols - 1)) / cols
                 val cellH = (size.height - gap * (rows - 1)) / rows
                 val cellSize = minOf(cellW, cellH)
+                val totalGridWidth = cols * cellSize + (cols - 1) * gap
+                val startX = ((size.width - totalGridWidth) / 2f).coerceAtLeast(0f)
                 val radius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
 
                 for (col in 0 until cols) {
@@ -1352,7 +1386,7 @@ private fun StoryHeatmapCapsule(
                             level > 0.12f -> accent.copy(alpha = 0.34f)
                             else -> accent.copy(alpha = 0.15f)
                         }
-                        val x = col * (cellSize + gap)
+                        val x = startX + col * (cellSize + gap)
                         val y = row * (cellSize + gap)
                         drawRoundRect(
                             color = tileColor,

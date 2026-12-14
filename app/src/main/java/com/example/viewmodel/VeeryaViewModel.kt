@@ -10,6 +10,7 @@ import com.example.BuildConfig
 import com.example.ai.AiFoodEstimate
 import com.example.ai.GeneratedExercise
 import com.example.ai.GeneratedWorkoutPlan
+import com.example.ai.LocalNutritionEstimator
 import com.example.ai.VeeryaAiService
 import com.example.data.ActiveSessionDraft
 import com.example.data.ActiveSessionExerciseDraft
@@ -3933,24 +3934,23 @@ class VeeryaViewModel(
                     persistCurrent()
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Food macro estimation timed out after fallback attempt", e)
+                Log.w(TAG, "Food macro estimation timed out; using offline macro fallback", e)
+                val fallback = LocalNutritionEstimator.estimate(clean, mealType)
                 _uiState.update {
                     it.copy(
-                        aiFoodState = AiFoodState.Error(
-                            "Macro estimation timed out. Check your connection and try again."
-                        )
+                        aiFoodState = AiFoodState.Success(fallback),
+                        statusBanner = "Estimated via offline macro catalog (AI timed out)"
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Cloud AI food estimate failed", e)
+                Log.w(TAG, "Cloud AI food estimate failed; using offline macro fallback", e)
+                val fallback = LocalNutritionEstimator.estimate(clean, mealType)
                 _uiState.update {
                     it.copy(
-                        aiFoodState = AiFoodState.Error(
-                            e.localizedMessage?.takeIf { msg -> msg.isNotBlank() }
-                                ?: "Unable to reach nutrition AI right now. Please try again."
-                        )
+                        aiFoodState = AiFoodState.Success(fallback),
+                        statusBanner = "Estimated via offline macro catalog"
                     )
                 }
             }

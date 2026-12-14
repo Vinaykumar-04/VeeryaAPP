@@ -22,6 +22,7 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep @kotlinx.serialization.Serializable class * { *; }
 -keep,includedescriptorclasses class com.example.data.**$$serializer { *; }
 -keep,includedescriptorclasses class com.example.ai.**$$serializer { *; }
 -keepclassmembers class com.example.data.** {
@@ -37,20 +38,18 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Preserve Firestore POJOs, Room entities & serialization / Gson models without stripping reflection fields
--keep class com.example.firebase.UserProfile { *; }
--keep class com.example.firebase.DailyStepRecord { *; }
--keep class com.example.data.** { *; }
--keep class com.example.domain.** { *; }
--keep class com.example.ai.** { *; }
-
-# Room Database generated implementations & entities
+# Preserve Room entities, DAOs, and RoomDatabase implementations
+-keep class com.example.data.train.** { *; }
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
--dontwarn androidx.room.paging.**
 
-# Firebase Auth, Firestore, Remote Config, App Check & Firebase AI Logic
+# Preserve Firestore POJOs & serialization / Gson models without stripping reflection fields
+-keep class com.example.firebase.** { *; }
+-keep class com.example.data.** { *; }
+-keep class com.example.ai.** { *; }
+
+# Firebase Auth, Firestore, Functions, Remote Config, App Check & Firebase AI Logic
 -keepclassmembers class * {
     @com.google.firebase.firestore.PropertyName <fields>;
     @com.google.firebase.firestore.PropertyName <methods>;
@@ -59,10 +58,12 @@
 }
 -keep class com.google.firebase.firestore.** { *; }
 -keep class com.google.firebase.auth.** { *; }
+-keep class com.google.firebase.functions.** { *; }
 -keep class com.google.firebase.remoteconfig.** { *; }
 -keep class com.google.firebase.appcheck.** { *; }
 -keep class com.google.firebase.ai.** { *; }
 -dontwarn com.google.firebase.**
+-dontwarn com.google.firebase.functions.**
 -dontwarn com.google.android.gms.internal.recaptchabase.**
 
 # AndroidX Health Connect & Jetpack Credentials
