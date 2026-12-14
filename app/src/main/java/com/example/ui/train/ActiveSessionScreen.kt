@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
@@ -97,6 +98,7 @@ import com.example.data.AnatomicalMuscle
 import com.example.data.TrainCatalog36
 import com.example.data.WorkoutLog
 import com.example.domain.ProgressionEngine
+import com.example.domain.SetMilestoneCelebration
 import com.example.ui.components.LumaBentoCard
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
@@ -127,7 +129,9 @@ fun ActiveSessionScreen(
     weightUnit: String,
     workoutHistory: List<WorkoutLog>,
     feedbackMessage: String?,
+    milestoneCelebration: SetMilestoneCelebration? = null,
     onClearFeedback: () -> Unit,
+    onClearMilestoneCelebration: () -> Unit = {},
     onSelectExerciseIndex: (Int) -> Unit,
     onSelectSetIndex: (Int) -> Unit,
     onUpdateSetValues: (slotId: String, setNumber: Int, weightKg: Double, reps: Int) -> Unit,
@@ -201,6 +205,13 @@ fun ActiveSessionScreen(
         if (feedbackMessage != null) {
             delay(2600L)
             onClearFeedback()
+        }
+    }
+
+    LaunchedEffect(milestoneCelebration) {
+        if (milestoneCelebration != null) {
+            delay(3200L)
+            onClearMilestoneCelebration()
         }
     }
 
@@ -530,6 +541,56 @@ fun ActiveSessionScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
+                }
+            }
+        }
+
+        // Clean, non-blocking theme-accented milestone / PR celebration pill
+        AnimatedVisibility(
+            visible = milestoneCelebration != null && feedbackMessage == null,
+            enter = fadeIn(tween(180)) + scaleIn(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                initialScale = 0.90f
+            ),
+            exit = fadeOut(tween(160)) + scaleOut(tween(150), targetScale = 0.92f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 68.dp)
+        ) {
+            if (milestoneCelebration != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = vc.accentSoft,
+                    border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onClearMilestoneCelebration() }
+                        .testTag("active_session_milestone_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = "Milestone or personal record",
+                            tint = vc.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = milestoneCelebration.badgeLabel,
+                            color = vc.accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -1192,13 +1253,18 @@ fun ActiveSessionScreen(
                                             }
                                         }
 
+                                        val burstText = when {
+                                            milestoneCelebration?.milestoneKg != null && completionBurstWasPr ->
+                                                "${milestoneCelebration.milestoneKg} KG · NEW PR!"
+                                            completionBurstWasPr -> "NEW PR · $completionBurstLabel!"
+                                            milestoneCelebration?.milestoneKg != null ->
+                                                "${milestoneCelebration.milestoneKg} KG MILESTONE!"
+                                            else -> "$completionBurstLabel Logged"
+                                        }
+                                        val isCelebrationBurst = completionBurstWasPr || milestoneCelebration?.milestoneKg != null
                                         Text(
-                                            text = if (completionBurstWasPr) {
-                                                "NEW PR · $completionBurstLabel!"
-                                            } else {
-                                                "$completionBurstLabel Logged"
-                                            },
-                                            color = if (completionBurstWasPr) vc.accent else vc.foreground,
+                                            text = burstText,
+                                            color = if (isCelebrationBurst) vc.accent else vc.foreground,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             letterSpacing = 0.4.sp

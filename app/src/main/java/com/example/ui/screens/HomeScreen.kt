@@ -536,8 +536,15 @@ fun HomeScreen(
     val workspaceTitle = remember(customization.customHomeTitle, fullDisplayName) {
         customization.customHomeTitle.ifBlank { fullDisplayName }
     }
-    val userScheduleContext = remember(customization, todayWellness, fullDisplayName) {
-        UserScheduleContext.from(customization, todayWellness, fullDisplayName)
+    val quoteSignals = com.example.ui.components.LocalVeeryaQuoteSignals.current
+    val userScheduleContext = remember(customization, todayWellness, fullDisplayName, quoteSignals) {
+        UserScheduleContext.from(
+            customization = customization,
+            todayWellness = todayWellness,
+            displayName = fullDisplayName,
+            activeStreakDays = quoteSignals.activeStreakDays,
+            trainedToday = quoteSignals.trainedToday
+        )
     }
     val workspaceMotto = remember(customization.customHomeMotto, customization.quotesEnabled, currentHour, currentMinute, todayKey, userScheduleContext) {
         customization.customHomeMotto.ifBlank {

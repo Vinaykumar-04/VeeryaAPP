@@ -23,6 +23,7 @@ import com.example.domain.ProgramBlueprint
 import com.example.domain.ProgressionEngine
 import com.example.domain.SessionProgramBuilder
 import com.example.domain.SessionWizardAnswers
+import com.example.domain.SetMilestoneCelebration
 import com.example.domain.WizardSplit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +65,9 @@ data class SessionCompleteReport(
     val aiCalorieIntensity: String = "",
     val aiCalorieBreakdown: String = "",
     val aiCalorieLoading: Boolean = false,
-    val aiCalorieError: String? = null
+    val aiCalorieError: String? = null,
+    val milestoneWeightsKg: List<Int> = emptyList(),
+    val congratulatoryLine: String = ""
 )
 
 data class SessionSyncPayload(
@@ -89,6 +92,7 @@ data class TrainUiState(
     val bodyWeightKg: Double = 70.0,
     val muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot> = emptyMap(),
     val feedbackMessage: String? = null,
+    val latestMilestoneCelebration: SetMilestoneCelebration? = null,
     val isEstimatingTodayAiCalories: Boolean = false,
     val todayCaloriesAiEstimated: Boolean = false,
     val todayAiCalorieError: String? = null
@@ -575,7 +579,8 @@ class TrainViewModel(
                                 val nextWarmUp = !s.isWarmUp
                                 s.copy(
                                     isWarmUp = nextWarmUp,
-                                    isPr = if (nextWarmUp) false else s.isPr
+                                    isPr = if (nextWarmUp) false else s.isPr,
+                                    milestoneKg = if (nextWarmUp) null else s.milestoneKg
                                 )
                             } else s
                         }
@@ -583,6 +588,10 @@ class TrainViewModel(
                 }
             )
         }
+    }
+
+    fun clearMilestoneCelebration() {
+        _uiState.update { it.copy(latestMilestoneCelebration = null) }
     }
 
     fun completeSet(slotId: String, setNumber: Int): Boolean {
@@ -596,19 +605,25 @@ class TrainViewModel(
             return false
         }
 
-        val priorSessionBest1Rm = exercise.sets
-            .filter { it.completed && !it.isWarmUp && it.setNumber != setNumber }
+        val priorWorkingSets = exercise.sets.filter { it.completed && !it.isWarmUp && it.setNumber != setNumber }
+        val priorSessionBest1Rm = priorWorkingSets
             .maxOfOrNull { ProgressionEngine.estimatedOneRepMaxKg(it.weightKg, it.reps) }
             ?: 0.0
+        val priorSessionBestWeight = priorWorkingSets
+            .maxOfOrNull { it.weightKg }
+            ?: 0.0
 
-        val isPr = ProgressionEngine.isNewPersonalRecord(
+        val celebration = ProgressionEngine.detectSetMilestoneCelebration(
             exerciseName = exercise.displayName,
             weightKg = targetSet.weightKg,
             reps = targetSet.reps,
             history = state.workouts,
             sessionPriorBest1RmKg = priorSessionBest1Rm,
-            isWarmUp = targetSet.isWarmUp
+            sessionPriorBestWeightKg = priorSessionBestWeight,
+            isWarmUp = targetSet.isWarmUp,
+            weightUnit = state.weightUnit
         )
+        val isPr = celebration?.isPr == true
         val est1Rm = if (targetSet.isWarmUp) 0.0
         else ProgressionEngine.estimatedOneRepMaxKg(targetSet.weightKg, targetSet.reps)
 
@@ -629,7 +644,8 @@ class TrainViewModel(
                                     s.setNumber == setNumber -> s.copy(
                                         completed = true,
                                         isPr = isPr,
-                                        estimated1RmKg = est1Rm
+                                        estimated1RmKg = est1Rm,
+                                        milestoneKg = celebration?.milestoneKg
                                     )
                                     !targetSet.isWarmUp && s.setNumber > setNumber && !s.completed && s.reps == 0 && s.weightKg == 0.0 ->
                                         s.copy(weightKg = targetSet.weightKg, reps = targetSet.reps)
@@ -645,8 +661,11 @@ class TrainViewModel(
         // Auto-select next incomplete set in the active exercise
         val updatedEx = _uiState.value.activeSession?.exercises?.firstOrNull { it.slotId == slotId }
         val nextSetIdx = updatedEx?.sets?.indexOfFirst { !it.completed }
-        if (nextSetIdx != null && nextSetIdx >= 0) {
-            _uiState.update { it.copy(selectedSetIndex = nextSetIdx) }
+        _uiState.update { cur ->
+            cur.copy(
+                selectedSetIndex = if (nextSetIdx != null && nextSetIdx >= 0) nextSetIdx else cur.selectedSetIndex,
+                latestMilestoneCelebration = celebration
+            )
         }
         return isPr
     }
@@ -659,13 +678,14 @@ class TrainViewModel(
                     else ex.copy(
                         sets = ex.sets.map { s ->
                             if (s.setNumber == setNumber) {
-                                s.copy(completed = false, isPr = false, estimated1RmKg = 0.0)
+                                s.copy(completed = false, isPr = false, estimated1RmKg = 0.0, milestoneKg = null)
                             } else s
                         }
                     )
                 }
             )
         }
+        _uiState.update { it.copy(latestMilestoneCelebration = null) }
     }
 
     /** Adds a working set up to the strict MAX_WORKING_SETS (6) cap. */
@@ -834,6 +854,7 @@ class TrainViewModel(
         var totalVolumeKg = 0.0
         var prCount = 0
         val prNames = mutableListOf<String>()
+        val milestoneWeightsKg = linkedSetOf<Int>()
         val workedMuscles = linkedSetOf<AnatomicalMuscle>()
         val newLogs = mutableListOf<WorkoutLog>()
         val weightedMets = mutableListOf<Double>()
@@ -857,6 +878,15 @@ class TrainViewModel(
             if (exercisePrs > 0) {
                 prCount += exercisePrs
                 prNames.add(ex.displayName)
+            }
+            working.forEach { set ->
+                val detected = set.milestoneKg ?: ProgressionEngine.detectWeightMilestoneKg(
+                    weightKg = set.weightKg,
+                    isWarmUp = false
+                )
+                if (detected != null) {
+                    milestoneWeightsKg.add(detected)
+                }
             }
 
             weightedMets.add(ex.metValue)
@@ -897,6 +927,15 @@ class TrainViewModel(
         lastCompletedActivityKey = draft.activityLevelKey
         lastCompletedIsHiit = draft.isHiitMode
 
+        val sortedMilestones = milestoneWeightsKg.sortedDescending()
+        val (_, earnedCongratulatoryLine) = ProgressionEngine.buildSessionCongratulatorySummary(
+            prCount = prCount,
+            prExerciseNames = prNames.distinct(),
+            milestoneWeightsKg = sortedMilestones,
+            totalWorkingSets = totalWorkingSets,
+            totalVolumeKg = totalVolumeKg
+        )
+
         val report = SessionCompleteReport(
             sessionId = draft.sessionId,
             title = draft.title,
@@ -911,7 +950,9 @@ class TrainViewModel(
             workedMuscles = workedMuscles.toList(),
             syncedToFuel = true,
             syncedToUnifiedHeatmap = true,
-            aiCalorieLoading = true
+            aiCalorieLoading = true,
+            milestoneWeightsKg = sortedMilestones,
+            congratulatoryLine = earnedCongratulatoryLine
         )
 
         val payload = SessionSyncPayload(newWorkoutLogs = newLogs, report = report)
@@ -922,6 +963,7 @@ class TrainViewModel(
                 activeSession = null,
                 activeExerciseIndex = 0,
                 selectedSetIndex = 0,
+                latestMilestoneCelebration = null,
                 workouts = updatedWorkouts,
                 completedReport = report,
                 destination = TrainDestination.SESSION_COMPLETE,

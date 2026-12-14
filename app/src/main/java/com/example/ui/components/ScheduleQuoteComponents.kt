@@ -233,9 +233,17 @@ fun rememberLiveClockSnapshot(): LiveClockSnapshot {
 
 val LocalVeeryaUserName = compositionLocalOf { "" }
 
+data class QuoteRuntimeSignals(
+    val activeStreakDays: Int = 0,
+    val trainedToday: Boolean = false
+)
+
+val LocalVeeryaQuoteSignals = compositionLocalOf { QuoteRuntimeSignals() }
+
 /**
  * Minimal, customizable time-schedule quote strip used across screens.
  * Honors Settings -> Quotes & Persona Studio (enabled toggle, voice persona, humor level, occasional roasts).
+ * Adapts to active streaks, early-morning vs. late-night sessions, post-workout recovery, and quiet hours.
  * Tapping gently cycles to another line for the current time window.
  */
 @Composable
@@ -245,6 +253,8 @@ fun ScheduleQuoteWhisper(
     todayWellness: WellnessLog? = null,
     isPro: Boolean = false,
     displayName: String = LocalVeeryaUserName.current,
+    activeStreakDays: Int = LocalVeeryaQuoteSignals.current.activeStreakDays,
+    trainedToday: Boolean = LocalVeeryaQuoteSignals.current.trainedToday,
     modifier: Modifier = Modifier
 ) {
     if (!customization.quotesEnabled) return
@@ -258,11 +268,22 @@ fun ScheduleQuoteWhisper(
         clock.dateKey,
         customization.quoteTone,
         customization.humorLevel,
-        customization.quoteRoastEnabled
+        customization.quoteRoastEnabled,
+        activeStreakDays,
+        trainedToday
     ) { mutableIntStateOf(0) }
 
-    val schedule = remember(customization, todayWellness, displayName) {
-        UserScheduleContext.from(customization, todayWellness, displayName)
+    val schedule = remember(customization, todayWellness, displayName, activeStreakDays, trainedToday) {
+        UserScheduleContext.from(
+            customization = customization,
+            todayWellness = todayWellness,
+            displayName = displayName,
+            activeStreakDays = activeStreakDays,
+            trainedToday = trainedToday
+        )
+    }
+    val inQuietHours = remember(schedule, clock.hourOfDay) {
+        schedule.isInQuietHours(clock.hourOfDay)
     }
     val quote = remember(context, clock, schedule, cycleOffset) {
         ScheduleWittyQuotes.quoteFor(
@@ -285,7 +306,13 @@ fun ScheduleQuoteWhisper(
         isPro -> if (vc.isDark) ProGoldRingTokens.SunlitGold else ProGoldRingTokens.DeepGoldText
         else -> vc.accent
     }
-    val containerColor = vc.surfaceElevated.copy(alpha = if (vc.isDark) 0.72f else 0.90f)
+    val containerColor = vc.surfaceElevated.copy(
+        alpha = when {
+            inQuietHours && !quote.isRoast -> if (vc.isDark) 0.58f else 0.84f
+            vc.isDark -> 0.72f
+            else -> 0.90f
+        }
+    )
     val borderColor = when {
         quote.isRoast -> vc.amber.copy(alpha = if (vc.isDark) 0.36f else 0.45f)
         isPro -> ProGoldRingTokens.RoyalGold.copy(alpha = if (vc.isDark) 0.34f else 0.42f)

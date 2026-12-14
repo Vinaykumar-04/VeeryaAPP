@@ -62,6 +62,7 @@ import com.example.data.WorkoutLog
 import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgramBlueprint
 import com.example.domain.ProgressionEngine
+import com.example.ui.components.LocalVeeryaQuoteSignals
 import com.example.ui.components.LocalVeeryaUserName
 import com.example.ui.components.LumaBentoCard
 import com.example.ui.components.rememberLiveClockSnapshot
@@ -105,16 +106,31 @@ fun TrainHomeScreen(
     val haptics = LocalVeeryaHaptics.current
     val clock = rememberLiveClockSnapshot()
     val userName = LocalVeeryaUserName.current
-    var quoteCycle by remember(clock.hourOfDay, clock.dateKey) { mutableIntStateOf(0) }
+    val quoteSignals = LocalVeeryaQuoteSignals.current
+    var quoteCycle by remember(
+        clock.hourOfDay,
+        clock.dateKey,
+        customization.quoteTone,
+        customization.humorLevel,
+        customization.quoteRoastEnabled,
+        quoteSignals.trainedToday,
+        quoteSignals.activeStreakDays
+    ) { mutableIntStateOf(0) }
 
     val todayKey = clock.dateKey
     val todayCompletedWorkouts = remember(workouts, todayKey) {
         workouts.filter { it.date == todayKey }
     }
     val isDoneForToday = activeSession == null && todayCompletedWorkouts.isNotEmpty()
+    val hasTrainedToday = quoteSignals.trainedToday || todayCompletedWorkouts.isNotEmpty()
 
-    val scheduleContext = remember(customization, userName) {
-        UserScheduleContext.from(customization, displayName = userName)
+    val scheduleContext = remember(customization, userName, quoteSignals.activeStreakDays, hasTrainedToday) {
+        UserScheduleContext.from(
+            customization = customization,
+            displayName = userName,
+            activeStreakDays = quoteSignals.activeStreakDays,
+            trainedToday = hasTrainedToday
+        )
     }
     val dailyQuote = remember(clock, workouts.size, scheduleContext, quoteCycle) {
         ScheduleWittyQuotes.quoteFor(

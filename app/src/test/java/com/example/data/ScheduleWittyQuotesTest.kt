@@ -205,4 +205,101 @@ class ScheduleWittyQuotesTest {
         assertTrue("Occasional roast toggle should mix in at least one roast across 10 samples", samples.any { it.isRoast })
         assertTrue("Personal tone should use user first name", samples.any { it.text.contains("Vinay") })
     }
+
+    @Test
+    fun `streak recovery early vs late session quiet hours and off switch are respected`() {
+        val tones = listOf(
+            AppCustomization.QUOTE_TONE_GURU,
+            AppCustomization.QUOTE_TONE_PROFESSIONAL,
+            AppCustomization.QUOTE_TONE_POLITE,
+            AppCustomization.QUOTE_TONE_FRIENDLY,
+            AppCustomization.QUOTE_TONE_WITTY,
+            AppCustomization.QUOTE_TONE_PERSONAL,
+            AppCustomization.QUOTE_TONE_ROAST
+        )
+
+        // 1. Active streak + post-workout recovery resolve placeholders cleanly across all 7 tones and cycle properly
+        for (tone in tones) {
+            val activeStreakCtx = defaultSchedule.copy(
+                displayName = "Vinay",
+                quoteTone = tone,
+                activeStreakDays = 14,
+                trainedToday = true
+            )
+            val q0 = ScheduleWittyQuotes.quoteFor(
+                context = QuoteScreenContext.HOME,
+                hourOfDay = 18,
+                minuteOfDay = 0,
+                dateKey = "2026-12-14",
+                schedule = activeStreakCtx,
+                cycleOffset = 0
+            )
+            val q1 = ScheduleWittyQuotes.quoteFor(
+                context = QuoteScreenContext.HOME,
+                hourOfDay = 18,
+                minuteOfDay = 0,
+                dateKey = "2026-12-14",
+                schedule = activeStreakCtx,
+                cycleOffset = 1
+            )
+            assertTrue(q0.text.isNotBlank())
+            assertFalse("Unresolved streak placeholder in: ${q0.text}", q0.text.contains("{streak}"))
+            assertFalse("Unresolved name placeholder in: ${q0.text}", q0.text.contains("{name}"))
+            assertNotEquals("Tap-to-cycle must produce distinct quotes for $tone", q0.text, q1.text)
+        }
+
+        // 2. Early-morning vs late-night training sessions differ cleanly
+        val earlyTrain = ScheduleWittyQuotes.quoteFor(
+            context = QuoteScreenContext.TRAIN,
+            hourOfDay = 6,
+            minuteOfDay = 30,
+            dateKey = "2026-12-14",
+            schedule = defaultSchedule.copy(trainedToday = false)
+        )
+        val lateTrain = ScheduleWittyQuotes.quoteFor(
+            context = QuoteScreenContext.TRAIN,
+            hourOfDay = 22,
+            minuteOfDay = 45,
+            dateKey = "2026-12-14",
+            schedule = defaultSchedule.copy(trainedToday = false)
+        )
+        assertNotEquals(earlyTrain.text, lateTrain.text)
+
+        // 3. Quiet hours suppress occasional roast mix-ins on non-roast personas
+        val quietRoastMixSchedule = defaultSchedule.copy(
+            activeStartHour = 8,
+            activeEndHour = 21,
+            quoteTone = AppCustomization.QUOTE_TONE_FRIENDLY,
+            quoteRoastEnabled = true
+        )
+        assertTrue(quietRoastMixSchedule.isInQuietHours(22))
+        assertTrue(quietRoastMixSchedule.isInQuietHours(6))
+        assertFalse(quietRoastMixSchedule.isInQuietHours(12))
+        val quietSamples = (0..9).map { offset ->
+            ScheduleWittyQuotes.quoteFor(
+                context = QuoteScreenContext.HOME,
+                hourOfDay = 22,
+                minuteOfDay = 30,
+                dateKey = "2026-12-14",
+                schedule = quietRoastMixSchedule,
+                cycleOffset = offset
+            )
+        }
+        assertTrue("Quiet hours must suppress occasional roasts", quietSamples.none { it.isRoast })
+
+        // 4. Quotes disabled off-switch suppresses roasts and returns calm fallback
+        val offSchedule = defaultSchedule.copy(
+            quotesEnabled = false,
+            quoteTone = AppCustomization.QUOTE_TONE_ROAST,
+            quoteRoastEnabled = true
+        )
+        val offQuote = ScheduleWittyQuotes.quoteFor(
+            context = QuoteScreenContext.HOME,
+            hourOfDay = 12,
+            schedule = offSchedule
+        )
+        assertFalse(offQuote.isRoast)
+        assertEquals("Steady rhythm, clear mind.", offQuote.text)
+        assertEquals("Steady rhythm, clear mind.", ScheduleWittyQuotes.heroMottoFor(12, 0, "2026-12-14", offSchedule))
+    }
 }

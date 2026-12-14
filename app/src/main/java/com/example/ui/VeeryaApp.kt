@@ -66,7 +66,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.ExploreHubSheet
 import com.example.ui.components.ForceUpdateBlockingDialog
+import com.example.ui.components.LocalVeeryaQuoteSignals
 import com.example.ui.components.LocalVeeryaUserName
+import com.example.ui.components.QuoteRuntimeSignals
 import com.example.ui.components.PostWorkoutSummaryModal
 import com.example.ui.components.SmartLimitRewardSheet
 import com.example.ui.components.TargetCelebrationOverlay
@@ -556,7 +558,11 @@ fun VeeryaApp(
     }
 
     CompositionLocalProvider(
-        LocalVeeryaUserName provides uiState.userProfile?.displayName.orEmpty()
+        LocalVeeryaUserName provides uiState.userProfile?.displayName.orEmpty(),
+        LocalVeeryaQuoteSignals provides QuoteRuntimeSignals(
+            activeStreakDays = activeDisciplineStreak,
+            trainedToday = todayWorkoutsForShare.isNotEmpty()
+        )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBackground()
@@ -1125,7 +1131,9 @@ fun VeeryaApp(
                             weightUnit = uiState.customization.weightUnit,
                             workoutHistory = uiState.workouts,
                             feedbackMessage = trainUiState.feedbackMessage,
+                            milestoneCelebration = trainUiState.latestMilestoneCelebration,
                             onClearFeedback = trainViewModel::clearFeedbackMessage,
+                            onClearMilestoneCelebration = trainViewModel::clearMilestoneCelebration,
                             onSelectExerciseIndex = trainViewModel::selectExerciseIndex,
                             onSelectSetIndex = trainViewModel::selectSetIndex,
                             onUpdateSetValues = trainViewModel::updateSetValues,

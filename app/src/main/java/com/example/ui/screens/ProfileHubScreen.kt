@@ -65,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppCustomization
 import com.example.data.ModuleName
@@ -73,6 +74,7 @@ import com.example.data.QuoteScreenContext
 import com.example.data.TrainingDiscipline
 import com.example.data.TrainingIntelligence
 import com.example.firebase.UserProfile
+import com.example.ui.components.AppTelemetryBuildInfoSheet
 import com.example.ui.components.BodyMetricsQuestionsSheet
 import com.example.ui.components.BrandLogoCustomizerSheet
 import com.example.ui.components.IosBottomSheet
@@ -92,6 +94,7 @@ import com.example.ui.components.ScheduleQuoteWhisper
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.VeeryaCenteredBrandLogo
 import com.example.ui.components.formatCompactBodyChip
+import com.example.ui.components.rememberSevenTapTelemetryTrigger
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.VeeryaTheme
@@ -121,6 +124,8 @@ fun ProfileHubScreen(
     var showPrWallSheet by remember { mutableStateOf(false) }
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     var showLogoCustomizerSheet by remember { mutableStateOf(false) }
+    var showTelemetrySheet by remember { mutableStateOf(false) }
+    val telemetryTrigger = rememberSevenTapTelemetryTrigger { showTelemetrySheet = true }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val profile: UserProfile? = uiState.userProfile
     val displayName = profile?.displayName?.ifBlank { "Veerya Member" } ?: "Veerya Member"
@@ -514,6 +519,39 @@ fun ProfileHubScreen(
                 }
             }
         }
+
+        // Whisper-quiet version monogram label (7 quick taps opens App Telemetry sheet)
+        val versionMonogramText = if (telemetryTrigger.tapsRemainingHint != null) {
+            "VC · v${BuildConfig.VERSION_NAME} · ${telemetryTrigger.tapsRemainingHint}"
+        } else {
+            "VC · v${BuildConfig.VERSION_NAME}"
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = telemetryTrigger.onTap)
+                .padding(vertical = 8.dp)
+                .testTag("profile_version_monogram_label"),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = versionMonogramText,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (telemetryTrigger.tapsRemainingHint != null) {
+                    vc.accent
+                } else {
+                    vc.muted.copy(alpha = 0.62f)
+                }
+            )
+        }
+    }
+
+    if (showTelemetrySheet) {
+        AppTelemetryBuildInfoSheet(
+            customization = uiState.customization,
+            onDismiss = { showTelemetrySheet = false }
+        )
     }
 
     if (showLogoCustomizerSheet) {

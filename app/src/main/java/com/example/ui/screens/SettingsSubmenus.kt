@@ -89,9 +89,11 @@ import com.example.data.UserScheduleContext
 import com.example.data.WarriorRewardRank
 import com.example.data.WellnessLog
 import com.example.ui.components.rememberLiveClockSnapshot
+import com.example.ui.components.rememberSevenTapTelemetryTrigger
 import com.example.firebase.ProfileConstraints
 import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.AppIconSwitcherCard
+import com.example.ui.components.AppTelemetryBuildInfoSheet
 import com.example.ui.components.BrandLogoCustomizerCard
 import com.example.ui.components.CustomPreferencesStudioCard
 import com.example.ui.components.GlassOpticsLabSection
@@ -1594,6 +1596,8 @@ internal fun HealthDataSubmenuContent(
     var showLinkGuestSheet by remember { mutableStateOf(false) }
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     var guestLinkedLocally by remember { mutableStateOf(false) }
+    var showTelemetrySheet by remember { mutableStateOf(false) }
+    val telemetryTrigger = rememberSevenTapTelemetryTrigger { showTelemetrySheet = true }
     val isAnonymousGuest = remember(guestLinkedLocally) {
         val user = FirebaseAuth.getInstance().currentUser
         user == null || user.isAnonymous
@@ -1696,13 +1700,18 @@ internal fun HealthDataSubmenuContent(
                     modifier = Modifier.testTag("settings_download_update_row")
                 )
             } else {
+                val versionTrailing = if (telemetryTrigger.tapsRemainingHint != null) {
+                    "v${BuildConfig.VERSION_NAME} · ${telemetryTrigger.tapsRemainingHint}"
+                } else {
+                    "v${BuildConfig.VERSION_NAME} · Up to date"
+                }
                 CompactSettingsMenuRow(
                     title = "App Version",
                     leadingIcon = Icons.Filled.SystemUpdate,
-                    leadingTint = vc.muted,
-                    trailingValue = "v${BuildConfig.VERSION_NAME} · Up to date",
+                    leadingTint = if (telemetryTrigger.tapsRemainingHint != null) vc.accent else vc.muted,
+                    trailingValue = versionTrailing,
                     showChevron = false,
-                    onClick = {},
+                    onClick = telemetryTrigger.onTap,
                     modifier = Modifier.testTag("settings_app_version_row")
                 )
             }
@@ -1820,6 +1829,13 @@ internal fun HealthDataSubmenuContent(
                 onShowMessage(message)
             },
             onDismiss = { showLinkGuestSheet = false }
+        )
+    }
+
+    if (showTelemetrySheet) {
+        AppTelemetryBuildInfoSheet(
+            customization = customization,
+            onDismiss = { showTelemetrySheet = false }
         )
     }
 

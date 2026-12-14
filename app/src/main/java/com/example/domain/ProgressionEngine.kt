@@ -28,6 +28,15 @@ data class ProgressionTarget(
     val isWeightBump: Boolean
 )
 
+data class SetMilestoneCelebration(
+    val milestoneKg: Int? = null,
+    val isPr: Boolean = false,
+    val isAllTimePr: Boolean = false,
+    val exerciseName: String,
+    val badgeLabel: String,
+    val detailLine: String
+)
+
 data class MuscleReadinessSnapshot(
     val muscle: AnatomicalMuscle,
     val freshnessPercent: Int,
@@ -148,6 +157,8 @@ object ProgressionEngine {
             ?: 0.0
     }
 
+    val NOTABLE_WEIGHT_MILESTONES_KG = listOf(140, 120, 100, 80, 60)
+
     fun isNewPersonalRecord(
         exerciseName: String,
         weightKg: Double,
@@ -162,6 +173,127 @@ object ProgressionEngine {
         val baseline = maxOf(historical, sessionPriorBest1RmKg)
         if (baseline <= 0.0) return false
         return current1Rm > baseline + 0.15
+    }
+
+    /**
+     * Detects when a non-warmup working set hits or clears a notable weight milestone
+     * (60kg, 80kg, 100kg, 120kg, 140kg) with tolerance for kg <-> lbs conversion rounding.
+     */
+    fun detectWeightMilestoneKg(
+        weightKg: Double,
+        isWarmUp: Boolean = false,
+        priorBestWeightKg: Double = 0.0
+    ): Int? {
+        if (isWarmUp || !weightKg.isFinite() || weightKg <= 0.0) return null
+        val exactHit = NOTABLE_WEIGHT_MILESTONES_KG.firstOrNull { milestone ->
+            kotlin.math.abs(weightKg - milestone.toDouble()) <= 0.30
+        }
+        if (exactHit != null) return exactHit
+        return NOTABLE_WEIGHT_MILESTONES_KG.firstOrNull { milestone ->
+            val threshold = milestone.toDouble() - 0.15
+            weightKg >= threshold && priorBestWeightKg < threshold
+        }
+    }
+
+    /**
+     * Evaluates a completed working set for notable weight milestones or session/all-time PRs.
+     * Warm-up sets (isWarmUp = true) always return null.
+     */
+    fun detectSetMilestoneCelebration(
+        exerciseName: String,
+        weightKg: Double,
+        reps: Int,
+        history: List<WorkoutLog>,
+        sessionPriorBest1RmKg: Double = 0.0,
+        sessionPriorBestWeightKg: Double = 0.0,
+        isWarmUp: Boolean = false,
+        weightUnit: String = "kg"
+    ): SetMilestoneCelebration? {
+        if (isWarmUp || reps <= 0) return null
+        val norm = exerciseName.trim().lowercase(Locale.US)
+        val historical1Rm = historicalBestOneRepMaxKg(exerciseName, history)
+        val historicalMaxWeight = history
+            .filter { it.exercise.trim().lowercase(Locale.US) == norm && it.weight > 0.0 }
+            .maxOfOrNull { it.weight }
+            ?: 0.0
+        val current1Rm = estimatedOneRepMaxKg(weightKg, reps)
+        val isPr = isNewPersonalRecord(
+            exerciseName = exerciseName,
+            weightKg = weightKg,
+            reps = reps,
+            history = history,
+            sessionPriorBest1RmKg = sessionPriorBest1RmKg,
+            isWarmUp = false
+        )
+        val isAllTimePr = isPr && historical1Rm > 0.0 && current1Rm > historical1Rm + 0.15
+        val milestoneKg = detectWeightMilestoneKg(
+            weightKg = weightKg,
+            isWarmUp = false,
+            priorBestWeightKg = maxOf(historicalMaxWeight, sessionPriorBestWeightKg)
+        )
+        if (milestoneKg == null && !isPr) return null
+
+        val prLabel = if (isAllTimePr) "ALL-TIME PR" else "SESSION PR"
+        val badgeLabel = when {
+            milestoneKg != null && isPr -> "${milestoneKg} KG · $prLabel"
+            milestoneKg != null -> "${milestoneKg} KG MILESTONE"
+            else -> prLabel
+        }
+        val wtText = if (weightKg > 0.0) formatWeight(weightKg, weightUnit) else "BW"
+        val detailLine = when {
+            milestoneKg != null && isPr -> "$exerciseName · $wtText × $reps"
+            milestoneKg != null -> "$exerciseName · ${milestoneKg} kg club"
+            else -> "$exerciseName · $wtText × $reps"
+        }
+        return SetMilestoneCelebration(
+            milestoneKg = milestoneKg,
+            isPr = isPr,
+            isAllTimePr = isAllTimePr,
+            exerciseName = exerciseName,
+            badgeLabel = badgeLabel,
+            detailLine = detailLine
+        )
+    }
+
+    /**
+     * Produces an optional theme-accented milestone pill label and a sharp, earned
+     * congratulatory line for [SessionCompleteScreen].
+     */
+    fun buildSessionCongratulatorySummary(
+        prCount: Int,
+        prExerciseNames: List<String>,
+        milestoneWeightsKg: List<Int>,
+        totalWorkingSets: Int,
+        totalVolumeKg: Double
+    ): Pair<String?, String> {
+        val peakMilestone = milestoneWeightsKg.maxOrNull()
+        val pillLabel = when {
+            peakMilestone != null && prCount > 0 ->
+                "${peakMilestone} KG MILESTONE · $prCount ${if (prCount == 1) "PR" else "PRs"}"
+            peakMilestone != null -> "${peakMilestone} KG CLUB"
+            prCount > 0 -> "$prCount NEW ${if (prCount == 1) "PR" else "PRs"}"
+            else -> null
+        }
+        val firstPr = prExerciseNames.firstOrNull()?.take(28)
+        val earnedLine = when {
+            peakMilestone != null && peakMilestone >= 140 && prCount > 0 ->
+                "${peakMilestone} kg+ working iron and $prCount ${if (prCount == 1) "PR" else "PRs"}. Serious strength receipts."
+            peakMilestone != null && prCount > 0 ->
+                "${peakMilestone} kg cleared${firstPr?.let { " with a $it PR" } ?: ""}. Earned every gram."
+            peakMilestone != null ->
+                "${peakMilestone} kg working set logged cleanly. Heavy iron, zero shortcuts."
+            prCount >= 2 ->
+                "$prCount new PRs locked in today. Progressive overload is doing its job."
+            prCount == 1 ->
+                "New PR on ${firstPr ?: "today's lift"}. Quiet execution beats loud plans."
+            totalWorkingSets >= 10 && totalVolumeKg > 0.0 ->
+                "$totalWorkingSets working sets banked cleanly. Consistency compounds fastest."
+            totalWorkingSets > 0 ->
+                "Clean stimulus logged — feed recovery and come back sharper."
+            else ->
+                "Session logged. Every rep in the ledger counts."
+        }
+        return pillLabel to earnedLine
     }
 
     /**

@@ -127,13 +127,15 @@ interface TrainDao {
         TrainSessionEntity::class,
         TrainSetEntity::class
     ],
-    version = 1,
+    version = TrainDatabase.SCHEMA_VERSION,
     exportSchema = false
 )
 abstract class TrainDatabase : RoomDatabase() {
     abstract fun trainDao(): TrainDao
 
     companion object {
+        const val SCHEMA_VERSION = 1
+
         @Volatile
         private var INSTANCE: TrainDatabase? = null
 

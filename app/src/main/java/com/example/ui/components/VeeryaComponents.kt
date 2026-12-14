@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -72,8 +73,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2410,6 +2415,129 @@ fun CharyaStreakMilestoneBanner(
                     modifier = Modifier.size(16.dp)
                 )
             }
+        }
+    }
+}
+
+data class SevenTapTelemetryState(
+    val tapCount: Int,
+    val tapsRemainingHint: String?,
+    val onTap: () -> Unit
+)
+
+@Composable
+fun rememberSevenTapTelemetryTrigger(
+    onOpenTelemetry: () -> Unit
+): SevenTapTelemetryState {
+    val haptics = com.example.ui.haptics.LocalVeeryaHaptics.current
+    var tapCount by remember { mutableIntStateOf(0) }
+    var lastTapMs by remember { mutableLongStateOf(0L) }
+
+    val hint = if (tapCount in 4..6) "${7 - tapCount} more" else null
+    val onTap: () -> Unit = {
+        val now = SystemClock.elapsedRealtime()
+        val nextCount = if (now - lastTapMs > 2500L) 1 else tapCount + 1
+        lastTapMs = now
+        if (nextCount >= 7) {
+            tapCount = 0
+            haptics.milestone()
+            onOpenTelemetry()
+        } else {
+            tapCount = nextCount
+            haptics.tap()
+        }
+    }
+    return SevenTapTelemetryState(
+        tapCount = tapCount,
+        tapsRemainingHint = hint,
+        onTap = onTap
+    )
+}
+
+/**
+ * Compact hidden 7-tap "App Telemetry & Build Info" bottom sheet.
+ * Strictly bound to VeeryaTheme.colors tokens with zero hardcoded hex color literals.
+ */
+@Composable
+fun AppTelemetryBuildInfoSheet(
+    customization: com.example.data.AppCustomization,
+    onDismiss: () -> Unit
+) {
+    val vc = VeeryaTheme.colors
+    val themeModeLabel = buildString {
+        append(if (vc.isDark) "Dark" else "Light")
+        if (vc.zenMode) append(" · Zen")
+    }
+    val quoteToneLabel = if (!customization.quotesEnabled) {
+        "Off"
+    } else {
+        com.example.data.ScheduleWittyQuotes.personaDisplayName(customization.quoteTone)
+    }
+    val rows = listOf(
+        "versionName" to com.example.BuildConfig.VERSION_NAME,
+        "versionCode" to com.example.BuildConfig.VERSION_CODE.toString(),
+        "TrainDatabase" to "v${com.example.data.train.TrainDatabase.SCHEMA_VERSION}",
+        "Weight Unit" to customization.weightUnit.uppercase(java.util.Locale.US),
+        "Theme Mode" to themeModeLabel,
+        "Quote Tone" to quoteToneLabel
+    )
+
+    IosBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "App Telemetry",
+        subtitle = "Build & runtime configuration"
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("app_telemetry_sheet"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = vc.surfaceField,
+                border = BorderStroke(1.dp, vc.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    rows.forEachIndexed { idx, (label, value) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = vc.muted
+                            )
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (idx == 0) vc.accent else vc.foreground
+                            )
+                        }
+                        if (idx < rows.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                thickness = 0.75.dp,
+                                color = vc.border
+                            )
+                        }
+                    }
+                }
+            }
+
+            IosSecondaryButton(
+                text = "Done",
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("app_telemetry_done_button")
+            )
         }
     }
 }

@@ -39,13 +39,22 @@ data class UserScheduleContext(
     val quoteTone: String = AppCustomization.QUOTE_TONE_WITTY,
     val humorLevel: String = AppCustomization.HUMOR_LEVEL_BALANCED,
     val quoteRoastEnabled: Boolean = false,
-    val quotesEnabled: Boolean = true
+    val quotesEnabled: Boolean = true,
+    val activeStreakDays: Int = 0,
+    val trainedToday: Boolean = false
 ) {
+    fun isInQuietHours(hourOfDay: Int): Boolean {
+        val h = hourOfDay.coerceIn(0, 23)
+        return h < activeStartHour || h >= activeEndHour
+    }
+
     companion object {
         fun from(
             customization: AppCustomization,
             todayWellness: WellnessLog? = null,
-            displayName: String = ""
+            displayName: String = "",
+            activeStreakDays: Int = 0,
+            trainedToday: Boolean = false
         ): UserScheduleContext = UserScheduleContext(
             activeStartHour = customization.quietHoursStartHour.coerceIn(4, 12),
             activeEndHour = customization.quietHoursEndHour.coerceIn(18, 23),
@@ -60,7 +69,9 @@ data class UserScheduleContext(
             quoteTone = customization.quoteTone,
             humorLevel = customization.humorLevel,
             quoteRoastEnabled = customization.quoteRoastEnabled,
-            quotesEnabled = customization.quotesEnabled
+            quotesEnabled = customization.quotesEnabled,
+            activeStreakDays = activeStreakDays.coerceAtLeast(0),
+            trainedToday = trainedToday
         )
     }
 }
@@ -124,10 +135,12 @@ object ScheduleWittyQuotes {
         val windStr = schedule.bedtimeMinutes?.let {
             formatShortHour(it / 60, it % 60, schedule.use24HourClock)
         } ?: formatShortHour(schedule.activeEndHour, 0, schedule.use24HourClock)
+        val streakLabel = schedule.activeStreakDays.coerceAtLeast(1).toString()
         return template
             .replace("{name}", name)
             .replace("{wake}", wakeStr)
             .replace("{wind}", windStr)
+            .replace("{streak}", streakLabel)
     }
 
     fun resolveSlot(
@@ -198,6 +211,15 @@ object ScheduleWittyQuotes {
         } else {
             AppCustomization.QUOTE_TONE_WITTY
         }
+        if (!schedule.quotesEnabled) {
+            return ScheduleWittyQuote(
+                slot = slot,
+                scheduleBadge = slot.label.uppercase(Locale.US),
+                text = "Steady rhythm, clear mind.",
+                personaLabel = personaDisplayName(tone),
+                isRoast = false
+            )
+        }
         val level = if (schedule.humorLevel in AppCustomization.ALLOWED_HUMOR_LEVELS) {
             schedule.humorLevel
         } else {
@@ -206,15 +228,23 @@ object ScheduleWittyQuotes {
         val hourBlock = hourOfDay / 2
         val baseIndex = abs(dateKey.hashCode() * 31 + context.ordinal * 17 + slot.ordinal * 13 + hourBlock)
         val effectiveStep = baseIndex + abs(cycleOffset)
+        val inQuietHours = schedule.isInQuietHours(hourOfDay)
 
         val shouldInjectRoast = tone == AppCustomization.QUOTE_TONE_ROAST ||
-            (schedule.quoteRoastEnabled && effectiveStep % 3 == 2)
+            (!inQuietHours && schedule.quoteRoastEnabled && effectiveStep % 3 == 2)
 
-        val pool = if (shouldInjectRoast) {
+        val basePool = if (shouldInjectRoast) {
             roastPoolFor(slot, level)
         } else {
             personaPoolFor(tone, level, context, slot)
         }
+        val contextualAdditions = contextualLinesFor(
+            tone = if (shouldInjectRoast) AppCustomization.QUOTE_TONE_ROAST else tone,
+            context = context,
+            slot = slot,
+            schedule = schedule
+        )
+        val pool = (contextualAdditions + basePool).distinct().ifEmpty { basePool }
         val rawLine = pool[effectiveStep % pool.size]
         val fallbackName = when (tone) {
             AppCustomization.QUOTE_TONE_GURU -> "Seeker"
@@ -222,7 +252,7 @@ object ScheduleWittyQuotes {
             else -> "Champion"
         }
         val finalLine = personalize(rawLine, schedule, fallbackName)
-        val baseBadge = buildScheduleBadge(slot, context, hourOfDay, minuteOfDay, schedule)
+        val baseBadge = buildScheduleBadge(slot, context, hourOfDay, minuteOfDay, schedule, inQuietHours)
         val personaTag = when {
             shouldInjectRoast -> "ROAST"
             tone == AppCustomization.QUOTE_TONE_WITTY -> ""
@@ -245,13 +275,14 @@ object ScheduleWittyQuotes {
         dateKey: String = DateUtils.localDateKey(),
         schedule: UserScheduleContext = UserScheduleContext()
     ): String {
+        if (!schedule.quotesEnabled) return "Steady rhythm, clear mind."
         val slot = resolveSlot(hourOfDay, minuteOfDay, schedule, QuoteScreenContext.HOME)
         val tone = if (schedule.quoteTone in AppCustomization.ALLOWED_QUOTE_TONES) {
             schedule.quoteTone
         } else {
             AppCustomization.QUOTE_TONE_WITTY
         }
-        val pool = when (tone) {
+        val basePool = when (tone) {
             AppCustomization.QUOTE_TONE_GURU -> guruHeroMottos[slot] ?: defaultHeroMottos
             AppCustomization.QUOTE_TONE_PROFESSIONAL -> professionalHeroMottos[slot] ?: defaultHeroMottos
             AppCustomization.QUOTE_TONE_POLITE -> politeHeroMottos[slot] ?: defaultHeroMottos
@@ -260,6 +291,8 @@ object ScheduleWittyQuotes {
             AppCustomization.QUOTE_TONE_ROAST -> roastHeroMottos[slot] ?: defaultHeroMottos
             else -> heroMottos[slot] ?: defaultHeroMottos
         }
+        val extraMottos = contextualHeroMottos(tone, slot, schedule)
+        val pool = (extraMottos + basePool).distinct().ifEmpty { basePool }
         val idx = abs(dateKey.hashCode() + slot.ordinal * 7) % pool.size
         val fallback = if (tone == AppCustomization.QUOTE_TONE_GURU) "Seeker" else "Champion"
         return personalize(pool[idx], schedule, fallback).take(72)
@@ -270,10 +303,14 @@ object ScheduleWittyQuotes {
         context: QuoteScreenContext,
         hourOfDay: Int,
         minuteOfDay: Int,
-        schedule: UserScheduleContext
+        schedule: UserScheduleContext,
+        inQuietHours: Boolean = schedule.isInQuietHours(hourOfDay)
     ): String {
         val totalMinutes = hourOfDay.coerceIn(0, 23) * 60 + minuteOfDay.coerceIn(0, 59)
         return when {
+            schedule.trainedToday && (context == QuoteScreenContext.TRAIN || context == QuoteScreenContext.WELLNESS || slot == ScheduleSlot.WIND_DOWN) -> {
+                "RECOVERY · ${slot.label.uppercase(Locale.US)}"
+            }
             context == QuoteScreenContext.FUEL && schedule.foodRemindersEnabled &&
                 abs(totalMinutes - schedule.foodReminderHour * 60) <= 60 -> {
                 "MEAL CHECK · ${formatShortHour(schedule.foodReminderHour, 0, schedule.use24HourClock)}"
@@ -281,6 +318,13 @@ object ScheduleWittyQuotes {
             context == QuoteScreenContext.STEPS && schedule.stepAlertsEnabled &&
                 abs(totalMinutes - schedule.stepReminderHour * 60) <= 60 -> {
                 "WALK WINDOW · ${formatShortHour(schedule.stepReminderHour, 0, schedule.use24HourClock)}"
+            }
+            schedule.activeStreakDays >= 3 && (context == QuoteScreenContext.HOME || context == QuoteScreenContext.CHARYA) -> {
+                val quietSuffix = if (inQuietHours) " · QUIET" else ""
+                "${schedule.activeStreakDays}D STREAK$quietSuffix"
+            }
+            inQuietHours && slot != ScheduleSlot.LATE_NIGHT && slot != ScheduleSlot.WIND_DOWN -> {
+                "QUIET · ${slot.label.uppercase(Locale.US)}"
             }
             slot == ScheduleSlot.WIND_DOWN -> {
                 val endMin = schedule.bedtimeMinutes?.takeIf { it in (20 * 60)..(23 * 60 + 59) }
@@ -1476,4 +1520,237 @@ object ScheduleWittyQuotes {
         ScheduleSlot.WIND_DOWN to listOf("Bedtime at {wind} isn't a rumor.", "'One more reel' never works out."),
         ScheduleSlot.LATE_NIGHT to listOf("Even your phone wants sleep now.", "Muscles grow on the pillow, {name}.")
     )
+
+    // ─── CONTEXT-AWARE POOLS: ACTIVE STREAKS, EARLY VS LATE SESSIONS, POST-WORKOUT RECOVERY ───
+    private fun contextualLinesFor(
+        tone: String,
+        context: QuoteScreenContext,
+        slot: ScheduleSlot,
+        schedule: UserScheduleContext
+    ): List<String> {
+        val extras = mutableListOf<String>()
+        val isEarlySlot = slot == ScheduleSlot.EARLY_DAWN || slot == ScheduleSlot.MORNING
+        val isLateSlot = slot == ScheduleSlot.WIND_DOWN || slot == ScheduleSlot.LATE_NIGHT
+
+        // 1. Post-workout recovery context (session already logged today)
+        if (schedule.trainedToday && (
+                context == QuoteScreenContext.TRAIN ||
+                    context == QuoteScreenContext.WELLNESS ||
+                    context == QuoteScreenContext.FUEL ||
+                    context == QuoteScreenContext.HOME ||
+                    context == QuoteScreenContext.PROFILE
+                )
+        ) {
+            extras += postWorkoutRecoveryPool(tone, isLateSlot)
+        }
+
+        // 2. Early-morning vs. late-night training session context
+        if (context == QuoteScreenContext.TRAIN && !schedule.trainedToday) {
+            if (isEarlySlot) {
+                extras += earlySessionPool(tone)
+            } else if (isLateSlot) {
+                extras += lateSessionPool(tone)
+            }
+        }
+
+        // 3. Active discipline streak context (>= 3 days, with deeper tiers at 7+ and 21+)
+        if (schedule.activeStreakDays >= 3 && (
+                context == QuoteScreenContext.HOME ||
+                    context == QuoteScreenContext.CHARYA ||
+                    context == QuoteScreenContext.TRAIN ||
+                    context == QuoteScreenContext.PROFILE
+                )
+        ) {
+            extras += streakPool(tone, schedule.activeStreakDays)
+        }
+
+        return extras
+    }
+
+    private fun contextualHeroMottos(
+        tone: String,
+        slot: ScheduleSlot,
+        schedule: UserScheduleContext
+    ): List<String> {
+        if (schedule.trainedToday) {
+            return when (tone) {
+                AppCustomization.QUOTE_TONE_GURU -> listOf("Training complete — honor recovery now.")
+                AppCustomization.QUOTE_TONE_PROFESSIONAL -> listOf("Session banked. Shift focus to recovery.")
+                AppCustomization.QUOTE_TONE_POLITE -> listOf("Wonderful training today — rest kindly.")
+                AppCustomization.QUOTE_TONE_FRIENDLY -> listOf("Workout done! Fuel up and coast easy.")
+                AppCustomization.QUOTE_TONE_PERSONAL -> listOf("Session logged, {name} — recover well.")
+                AppCustomization.QUOTE_TONE_ROAST -> listOf("Work is done — now actually eat protein.")
+                else -> listOf("Iron moved today — recovery shift is on.")
+            }
+        }
+        if (schedule.activeStreakDays >= 7 && slot != ScheduleSlot.LATE_NIGHT) {
+            return when (tone) {
+                AppCustomization.QUOTE_TONE_GURU -> listOf("{streak} days of steady Charya, {name}.")
+                AppCustomization.QUOTE_TONE_PROFESSIONAL -> listOf("{streak}-day streak active. Hold the line.")
+                AppCustomization.QUOTE_TONE_POLITE -> listOf("{streak} lovely days in a row — well done.")
+                AppCustomization.QUOTE_TONE_FRIENDLY -> listOf("{streak}-day streak rolling — keep shining!")
+                AppCustomization.QUOTE_TONE_PERSONAL -> listOf("{streak} days strong, {name} — steady pace.")
+                AppCustomization.QUOTE_TONE_ROAST -> listOf("{streak} days straight — don't blink now.")
+                else -> listOf("{streak}-day streak active. Quietly unstoppable.")
+            }
+        }
+        return emptyList()
+    }
+
+    private fun postWorkoutRecoveryPool(tone: String, isLateSlot: Boolean): List<String> = when (tone) {
+        AppCustomization.QUOTE_TONE_GURU -> if (isLateSlot) {
+            listOf(
+                "Today's Tapasya is logged. Release the effort and let deep sleep rebuild the vessel.",
+                "The iron is resting, {name}; now let breath and stillness restore your Prana."
+            )
+        } else {
+            listOf(
+                "Training complete — nourish the body cleanly so strength takes root in stillness.",
+                "Well fought today, {name}. Hydration and calm recovery complete the session."
+            )
+        }
+        AppCustomization.QUOTE_TONE_PROFESSIONAL -> listOf(
+            "Session complete. Prioritize protein, electrolytes, and clean recovery bandwidth.",
+            "Training stimulus banked — adaptation now happens through nutrition and sleep."
+        )
+        AppCustomization.QUOTE_TONE_POLITE -> listOf(
+            "Lovely work finishing your workout today — please enjoy a nourishing recovery meal.",
+            "Your body worked kindly for you today; treat it to water and unhurried rest."
+        )
+        AppCustomization.QUOTE_TONE_FRIENDLY -> listOf(
+            "Workout in the books! Go grab real protein and let your muscles soak up the gains.",
+            "Post-session glow unlocked — water, stretch, and chill like you earned it!"
+        )
+        AppCustomization.QUOTE_TONE_PERSONAL -> listOf(
+            "Training checked off today, {name} — feed recovery well before {wind}.",
+            "Nice session, {name}! Hydration and solid sleep do the quiet heavy lifting now."
+        )
+        AppCustomization.QUOTE_TONE_ROAST -> listOf(
+            "Great lift — now please don't celebrate by forgetting protein and sleeping at 2 AM.",
+            "Muscles are clocked into repair mode; skipping water now is just rude to your sets."
+        )
+        else -> if (isLateSlot) {
+            listOf(
+                "Session done and dusted — swap pre-workout energy for pillow-grade recovery.",
+                "Weights are racked for the night. Sleep is where tomorrow's PR quietly compiles."
+            )
+        } else {
+            listOf(
+                "Post-workout check: protein, water, and walking like stairs aren't personal enemies.",
+                "Session banked! Recovery isn't doing nothing — it's cashing in today's sets."
+            )
+        }
+    }
+
+    private fun earlySessionPool(tone: String): List<String> = when (tone) {
+        AppCustomization.QUOTE_TONE_GURU -> listOf(
+            "Dawn training sharpens both sinew and resolve, {name}. Warm the joints before heavy load.",
+            "Early discipline at the rack sets an unshakeable standard for the hours ahead."
+        )
+        AppCustomization.QUOTE_TONE_PROFESSIONAL -> listOf(
+            "Early-morning session: deliberate warm-up first, clean working sets second.",
+            "Training before the calendar opens gives you uninterrupted physical momentum."
+        )
+        AppCustomization.QUOTE_TONE_POLITE -> listOf(
+            "What a graceful hour for a morning session — take an extra minute to warm up gently.",
+            "Wishing you a crisp, energizing early lift to brighten the whole day."
+        )
+        AppCustomization.QUOTE_TONE_FRIENDLY -> listOf(
+            "Morning lift crew! Two extra warm-up reps and you'll feel unstoppable by Set 2.",
+            "Getting your session done before the day gets noisy feels ridiculously good!"
+        )
+        AppCustomization.QUOTE_TONE_PERSONAL -> listOf(
+            "Early training window, {name} — wake the joints cleanly and own the morning.",
+            "Ahead of the crowd today, {name}. Smooth warm-up, crisp working sets."
+        )
+        AppCustomization.QUOTE_TONE_ROAST -> listOf(
+            "Early-morning lifter sighting! Half-asleep warm-up reps still need real range of motion.",
+            "Up before the gym rush — impressive, just don't skip Set 1 warm-up while yawning."
+        )
+        else -> listOf(
+            "Early-morning session: nobody's hogging the bench and your excuses are still asleep.",
+            "Dawn iron feels heavier on Set 1 and twice as satisfying by breakfast."
+        )
+    }
+
+    private fun lateSessionPool(tone: String): List<String> = when (tone) {
+        AppCustomization.QUOTE_TONE_GURU -> listOf(
+            "Night training calls for poised focus, {name} — crisp sets, then swift surrender to rest.",
+            "Honor the late hour: move with precision, leave ego aside, and guard tonight's sleep."
+        )
+        AppCustomization.QUOTE_TONE_PROFESSIONAL -> listOf(
+            "Late-evening session: keep transitions tight so recovery and sleep stay on schedule.",
+            "Controlled intensity tonight — finish cleanly and downshift promptly afterward."
+        )
+        AppCustomization.QUOTE_TONE_POLITE -> listOf(
+            "Training late takes real dedication — keep your breathing calm and cool down gently.",
+            "Thank you for making time tonight; remember to wind down kindly once sets are logged."
+        )
+        AppCustomization.QUOTE_TONE_FRIENDLY -> listOf(
+            "Night-shift lifters unite! Knock out clean sets and head straight toward cozy recovery.",
+            "Late session dedication right here — stretch it out nicely before hitting the pillow."
+        )
+        AppCustomization.QUOTE_TONE_PERSONAL -> listOf(
+            "Late session tonight, {name} — keep rest crisp so you still catch your {wind} wind-down.",
+            "Closing the day under the bar, {name}. Clean reps, then straight into recovery."
+        )
+        AppCustomization.QUOTE_TONE_ROAST -> listOf(
+            "Late-night session? Respect the hustle — just wrap up before the gym turns off the lights.",
+            "Midnight PR energy is fun until tomorrow's alarm arrives right on schedule."
+        )
+        else -> listOf(
+            "Late-night session: empty racks, quiet focus, and zero waiting for plates.",
+            "Training after dark — keep sets sharp so sleep doesn't file a formal complaint."
+        )
+    }
+
+    private fun streakPool(tone: String, streakDays: Int): List<String> {
+        val isDeepMilestone = streakDays >= 21
+        val isWeekPlus = streakDays >= 7
+        return when (tone) {
+            AppCustomization.QUOTE_TONE_GURU -> when {
+                isDeepMilestone -> listOf(
+                    "{streak} unbroken days, {name}. Habit has matured into quiet character.",
+                    "Through {streak} dawns and dusks your vow held firm — guard this flame gently."
+                )
+                isWeekPlus -> listOf(
+                    "{streak} days of steady Charya. Consistency is now carrying what willpower began.",
+                    "A {streak}-day rhythm grows stronger when each day is met without pride or haste."
+                )
+                else -> listOf(
+                    "{streak} consecutive days on the path, {name}. Stay steady and unhurried."
+                )
+            }
+            AppCustomization.QUOTE_TONE_PROFESSIONAL -> listOf(
+                "{streak}-day streak active — repeatable execution is outperforming occasional bursts.",
+                "Momentum at {streak} consecutive days: protect the baseline and keep friction low."
+            )
+            AppCustomization.QUOTE_TONE_POLITE -> listOf(
+                "A lovely {streak}-day streak in motion — your daily care is truly paying off.",
+                "{streak} thoughtful days in a row; please take quiet pride in this steady rhythm."
+            )
+            AppCustomization.QUOTE_TONE_FRIENDLY -> listOf(
+                "{streak} days in a row! That streak graph is looking seriously happy right now.",
+                "Look at that {streak}-day streak rolling — tiny daily check-ins add up fast!"
+            )
+            AppCustomization.QUOTE_TONE_PERSONAL -> listOf(
+                "{name}, {streak} days straight on the board — quiet consistency suits you.",
+                "Day {streak} alive and well, {name}. Keep today's anchor win effortless."
+            )
+            AppCustomization.QUOTE_TONE_ROAST -> listOf(
+                "{streak}-day streak alive — whatever you do, don't lose it to 'I forgot to tap save.'",
+                "{streak} consecutive days? Okay, show-off — keep protecting that streak."
+            )
+            else -> when {
+                isDeepMilestone -> listOf(
+                    "{streak}-day streak! At this point your habits basically run on muscle memory.",
+                    "Day {streak} consecutive — you've officially promoted discipline from hobby to default."
+                )
+                else -> listOf(
+                    "{streak}-day streak rolling — consistency is looking suspiciously effortless on you.",
+                    "Day {streak} on the board. Future-you just gave a crisp nod of approval."
+                )
+            }
+        }
+    }
 }

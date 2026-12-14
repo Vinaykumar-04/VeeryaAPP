@@ -1076,7 +1076,8 @@ data class ActiveSetLogDraft(
     val completed: Boolean = false,
     val isPr: Boolean = false,
     val estimated1RmKg: Double = 0.0,
-    val isWarmUp: Boolean = false
+    val isWarmUp: Boolean = false,
+    val milestoneKg: Int? = null
 )
 
 @Serializable

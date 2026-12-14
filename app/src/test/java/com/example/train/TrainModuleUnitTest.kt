@@ -444,6 +444,80 @@ class TrainModuleUnitTest {
         assertEquals(4, activeExercises.first { it.isPrimaryMuscle }.sets.size)
         assertEquals(2, activeExercises.first { !it.isPrimaryMuscle }.sets.size)
     }
+
+    @Test
+    fun milestoneAndPrCelebration_excludesWarmupsAndDetectsNotableWeightsAndSessionSummary() {
+        assertEquals(1, com.example.data.train.TrainDatabase.SCHEMA_VERSION)
+
+        val exercise = TrainCatalog36.byId("chest_barbell_bench")!!
+        val history = listOf(
+            WorkoutLog(
+                id = "h1",
+                date = "2026-12-01",
+                exercise = exercise.name,
+                sets = 4,
+                reps = 8,
+                weight = 80.0
+            )
+        )
+
+        // Warm-up set at 100kg must NEVER trigger a milestone or PR
+        val warmupHit = ProgressionEngine.detectSetMilestoneCelebration(
+            exerciseName = exercise.name,
+            weightKg = 100.0,
+            reps = 5,
+            history = history,
+            isWarmUp = true
+        )
+        assertEquals(null, warmupHit)
+
+        // All 5 notable weight milestones detected accurately for non-warmup sets
+        listOf(60.0, 80.0, 100.0, 120.0, 140.0).forEach { w ->
+            assertEquals(w.toInt(), ProgressionEngine.detectWeightMilestoneKg(w, isWarmUp = false))
+        }
+        // lbs round-trip for 100kg (220.5 lbs -> 100.02kg) also matches 100kg milestone
+        val lbsRoundTripKg = ProgressionEngine.displayWeightToKg(220.5, "lbs")
+        assertEquals(100, ProgressionEngine.detectWeightMilestoneKg(lbsRoundTripKg, isWarmUp = false))
+
+        // Non-warmup working set at 100kg x 8 triggers both milestone (100) and all-time PR
+        val workingHit = ProgressionEngine.detectSetMilestoneCelebration(
+            exerciseName = exercise.name,
+            weightKg = 100.0,
+            reps = 8,
+            history = history,
+            isWarmUp = false
+        )
+        assertNotNull(workingHit)
+        assertEquals(100, workingHit!!.milestoneKg)
+        assertTrue(workingHit.isPr)
+        assertTrue(workingHit.isAllTimePr)
+        assertTrue(workingHit.badgeLabel.contains("100 KG"))
+        assertTrue(workingHit.badgeLabel.contains("ALL-TIME PR"))
+
+        // ViewModel integration: completeSet surfaces celebration; finishActiveSession populates report summary
+        val vm = TrainViewModel(roomRepository = null)
+        vm.bindExternalContext(
+            workouts = history,
+            customSplits = emptyList(),
+            weightUnit = "kg",
+            bodyWeightKg = 75.0
+        )
+        vm.startTodaySession()
+        val activeEx = vm.uiState.value.activeSession!!.exercises.first()
+        val workingSetNum = activeEx.sets.first { !it.isWarmUp }.setNumber
+        vm.updateSetValues(activeEx.slotId, workingSetNum, 100.0, 8)
+        vm.completeSet(activeEx.slotId, workingSetNum)
+
+        val liveCelebration = vm.uiState.value.latestMilestoneCelebration
+        assertNotNull(liveCelebration)
+        assertEquals(100, liveCelebration!!.milestoneKg)
+
+        val payload = vm.finishActiveSession()
+        assertNotNull(payload)
+        assertTrue(payload!!.report.milestoneWeightsKg.contains(100))
+        assertTrue(payload.report.congratulatoryLine.isNotBlank())
+        assertTrue(payload.report.congratulatoryLine.contains("100 kg"))
+    }
 }
 
 
