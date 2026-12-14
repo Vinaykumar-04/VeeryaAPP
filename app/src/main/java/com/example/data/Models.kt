@@ -199,6 +199,58 @@ data class Habit(
 
     val completedBlueprintDaysCount: Int
         get() = dayPlans.count { it.isCompleted }
+
+    val latestCompletedDayPlan: CharyaDayPlan?
+        get() = dayPlans.filter { it.isCompleted }.maxByOrNull { it.dayNumber }
+
+    fun hasCompletedAnyDayToday(todayKey: String = DateUtils.localDateKey()): Boolean {
+        return dayPlans.any { it.isCompleted && it.completedDateKey == todayKey }
+    }
+
+    /**
+     * Strict 1-day-per-calendar-day timeline:
+     * Completing Day N today keeps the unlocked day capped at N until local midnight passes
+     * (todayKey > completedDateKey), after which Day N+1 automatically unlocks.
+     */
+    fun effectiveUnlockedDay(todayKey: String = DateUtils.localDateKey()): Int {
+        val latestCompleted = latestCompletedDayPlan
+        if (latestCompleted != null) {
+            val completedDate = latestCompleted.completedDateKey
+            val completedOnOrAfterToday = completedDate != null && completedDate >= todayKey
+            val computed = if (completedOnOrAfterToday) {
+                latestCompleted.dayNumber
+            } else {
+                latestCompleted.dayNumber + 1
+            }
+            return computed.coerceIn(1, safeTargetDays)
+        }
+        return safeUnlockedDay.coerceIn(1, safeTargetDays)
+    }
+
+    /**
+     * True when Day N+1 is tomorrow's preview day (Day N was already completed today).
+     * Users may view and plan tasks for this day, but cannot check off or complete it until tomorrow.
+     */
+    fun isDayLockedUntilTomorrow(
+        dayNumber: Int,
+        todayKey: String = DateUtils.localDateKey()
+    ): Boolean {
+        val latest = latestCompletedDayPlan ?: return false
+        val completedTodayOrFuture = latest.completedDateKey != null && latest.completedDateKey >= todayKey
+        return completedTodayOrFuture &&
+            dayNumber == latest.dayNumber + 1 &&
+            dayNumber <= safeTargetDays
+    }
+
+    fun canCompleteDay(
+        dayNumber: Int,
+        todayKey: String = DateUtils.localDateKey()
+    ): Boolean {
+        if (dayNumber !in 1..safeTargetDays) return false
+        if (planForDay(dayNumber).isCompleted) return false
+        if (hasCompletedAnyDayToday(todayKey)) return false
+        return dayNumber <= effectiveUnlockedDay(todayKey)
+    }
 }
 
 object WorkoutConstraints {
@@ -505,7 +557,11 @@ data class AppCustomization(
     val brandLogoTintKey: String = LOGO_TINT_THEME,
     val brandLogoFrameStyle: String = LOGO_FRAME_PURE,
     val brandLogoScale: Float = 1.0f,
-    val brandLogoGlowEnabled: Boolean = true
+    val brandLogoGlowEnabled: Boolean = true,
+    val quotesEnabled: Boolean = true,
+    val quoteTone: String = QUOTE_TONE_WITTY,
+    val humorLevel: String = HUMOR_LEVEL_BALANCED,
+    val quoteRoastEnabled: Boolean = false
 ) {
     fun isHomeCardVisible(cardKey: String): Boolean = cardKey !in hiddenHomeCards
 
@@ -617,7 +673,9 @@ data class AppCustomization(
                 brandLogoScale.coerceIn(0.80f, 1.25f)
             } else {
                 1.0f
-            }
+            },
+            quoteTone = if (quoteTone in ALLOWED_QUOTE_TONES) quoteTone else QUOTE_TONE_WITTY,
+            humorLevel = if (humorLevel in ALLOWED_HUMOR_LEVELS) humorLevel else HUMOR_LEVEL_BALANCED
         )
     }
 
@@ -715,6 +773,34 @@ data class AppCustomization(
         )
         val ALLOWED_WIDGET_SURFACES = listOf(
             WIDGET_SURFACE_GLASS, WIDGET_SURFACE_OBSIDIAN, WIDGET_SURFACE_CRIMSON, WIDGET_SURFACE_MINIMAL
+        )
+
+        const val QUOTE_TONE_GURU = "guru"
+        const val QUOTE_TONE_PROFESSIONAL = "professional"
+        const val QUOTE_TONE_POLITE = "polite"
+        const val QUOTE_TONE_FRIENDLY = "friendly"
+        const val QUOTE_TONE_WITTY = "witty"
+        const val QUOTE_TONE_PERSONAL = "personal"
+        const val QUOTE_TONE_ROAST = "roast"
+
+        const val HUMOR_LEVEL_BASIC = "basic"
+        const val HUMOR_LEVEL_BALANCED = "balanced"
+        const val HUMOR_LEVEL_ADVANCED = "advanced"
+
+        val ALLOWED_QUOTE_TONES = listOf(
+            QUOTE_TONE_GURU,
+            QUOTE_TONE_PROFESSIONAL,
+            QUOTE_TONE_POLITE,
+            QUOTE_TONE_FRIENDLY,
+            QUOTE_TONE_WITTY,
+            QUOTE_TONE_PERSONAL,
+            QUOTE_TONE_ROAST
+        )
+
+        val ALLOWED_HUMOR_LEVELS = listOf(
+            HUMOR_LEVEL_BASIC,
+            HUMOR_LEVEL_BALANCED,
+            HUMOR_LEVEL_ADVANCED
         )
 
         fun defaultCustomThemeSlots(): List<CustomThemeSlot> = listOf(

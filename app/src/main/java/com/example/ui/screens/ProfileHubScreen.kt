@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -55,6 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -110,6 +114,8 @@ fun ProfileHubScreen(
     onUpdateCustomization: ((AppCustomization) -> AppCustomization) -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val haptics = LocalVeeryaHaptics.current
     var showBodyWeightSheet by remember { mutableStateOf(false) }
     var showPrWallSheet by remember { mutableStateOf(false) }
@@ -376,6 +382,27 @@ fun ProfileHubScreen(
                     onClick = {
                         haptics.tap()
                         onReplayTutorial()
+                    }
+                )
+                IosHairlineDivider(insetStart = 68.dp)
+                IosListRow(
+                    title = "Feedback & Improvements",
+                    subtitle = "Submit feature requests or bug reports",
+                    leadingIcon = Icons.Filled.Feedback,
+                    leadingTint = vc.accent,
+                    showChevron = true,
+                    modifier = Modifier.testTag("profile_feedback_improvements_row"),
+                    onClick = {
+                        haptics.tap()
+                        runCatching {
+                            uriHandler.openUri("https://forms.gle/eA3EPi9m7nYz1gbm8")
+                        }.onFailure {
+                            Toast.makeText(
+                                context,
+                                "Unable to open Feedback form. Please check your browser.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 )
                 IosHairlineDivider(insetStart = 68.dp)

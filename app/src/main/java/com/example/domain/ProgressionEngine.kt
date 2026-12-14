@@ -34,13 +34,31 @@ data class MuscleReadinessSnapshot(
     val fatigue: Float,
     val recoveryHoursRemaining: Int,
     val weeklyWorkingSets: Int,
-    val weeklyTargetSets: Int = 16
+    val weeklyTargetSets: Int = 16,
+    val trainedToday: Boolean = false,
+    val primaryToday: Boolean = false,
+    val involvementPercent: Int = 0
 ) {
+    /**
+     * Normalized 0f..1f anatomical heat intensity:
+     * - 0.00f..0.18f = Fresh / Available tomorrow (Green)
+     * - 0.19f..0.78f = Secondary synergist involvement or recovering stage (Red <-> Green gradient)
+     * - 0.79f..1.00f = Primary muscle trained today / high load (Red)
+     */
+    val heatIntensity: Float
+        get() = when {
+            primaryToday -> (0.86f + (involvementPercent / 100f) * 0.14f).coerceIn(0.86f, 1f)
+            trainedToday -> (involvementPercent / 100f).coerceIn(0.30f, 0.76f)
+            else -> fatigue.coerceIn(0f, 1f)
+        }
+
     val readinessTier: String
         get() = when {
-            freshnessPercent >= 80 -> "Fresh · Ready"
-            freshnessPercent >= 45 -> "Recovering"
-            else -> "Fatigued"
+            primaryToday -> "Trained Today · Primary ($involvementPercent%)"
+            trainedToday -> "Secondary Today · $involvementPercent% Load"
+            freshnessPercent >= 80 -> "Available Tomorrow"
+            freshnessPercent >= 45 -> "Recovering · $freshnessPercent%"
+            else -> "Fatigued · Recovering"
         }
 }
 
@@ -282,6 +300,10 @@ object ProgressionEngine {
         }.timeInMillis
 
         val weeklySets = mutableMapOf<AnatomicalMuscle, Double>()
+        val primaryTodaySet = mutableSetOf<AnatomicalMuscle>()
+        val trainedTodaySet = mutableSetOf<AnatomicalMuscle>()
+        val todayInvolvement = mutableMapOf<AnatomicalMuscle, Float>()
+
         workouts.forEach { log ->
             val logDateMs = runCatching { parser.parse(log.date)?.time }.getOrNull() ?: return@forEach
             val daysAgo = ((todayStart - logDateMs) / 86_400_000L).toInt()
@@ -292,19 +314,43 @@ object ProgressionEngine {
             matched.secondaryMuscles.forEach { sec ->
                 weeklySets[sec] = (weeklySets[sec] ?: 0.0) + (sets * 0.5)
             }
+            if (daysAgo == 0) {
+                primaryTodaySet += matched.primaryMuscle
+                trainedTodaySet += matched.primaryMuscle
+                val primaryInv = (0.78f + (log.sets.coerceAtLeast(1) * 0.055f)).coerceIn(0.80f, 1.0f)
+                todayInvolvement[matched.primaryMuscle] = maxOf(
+                    todayInvolvement[matched.primaryMuscle] ?: 0f,
+                    primaryInv
+                )
+                matched.secondaryMuscles.forEach { sec ->
+                    trainedTodaySet += sec
+                    val secInv = (0.30f + (log.sets.coerceAtLeast(1) * 0.07f)).coerceIn(0.35f, 0.68f)
+                    todayInvolvement[sec] = maxOf(todayInvolvement[sec] ?: 0f, secInv)
+                }
+            }
         }
 
         return AnatomicalMuscle.entries.associateWith { muscle ->
             val f = (fatigueMap[muscle] ?: 0f).coerceIn(0f, 1f)
             val freshness = ((1f - f) * 100f).roundToInt().coerceIn(0, 100)
             val recoveryHours = if (f <= 0.05f) 0 else (f * 60f).roundToInt().coerceIn(6, 72)
+            val isTrainedToday = muscle in trainedTodaySet
+            val isPrimaryToday = muscle in primaryTodaySet
+            val invPct = if (isTrainedToday) {
+                ((todayInvolvement[muscle] ?: f) * 100f).roundToInt().coerceIn(1, 100)
+            } else {
+                (f * 100f).roundToInt().coerceIn(0, 100)
+            }
             MuscleReadinessSnapshot(
                 muscle = muscle,
                 freshnessPercent = freshness,
                 fatigue = f,
                 recoveryHoursRemaining = recoveryHours,
                 weeklyWorkingSets = (weeklySets[muscle] ?: 0.0).roundToInt().coerceAtLeast(0),
-                weeklyTargetSets = WEEKLY_TARGET_SETS
+                weeklyTargetSets = WEEKLY_TARGET_SETS,
+                trainedToday = isTrainedToday,
+                primaryToday = isPrimaryToday,
+                involvementPercent = invPct
             )
         }
     }

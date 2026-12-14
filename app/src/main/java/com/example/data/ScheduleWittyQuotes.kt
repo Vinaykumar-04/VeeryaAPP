@@ -34,12 +34,18 @@ data class UserScheduleContext(
     val stepAlertsEnabled: Boolean = false,
     val wakeTimeMinutes: Int? = null,
     val bedtimeMinutes: Int? = null,
-    val use24HourClock: Boolean = false
+    val use24HourClock: Boolean = false,
+    val displayName: String = "",
+    val quoteTone: String = AppCustomization.QUOTE_TONE_WITTY,
+    val humorLevel: String = AppCustomization.HUMOR_LEVEL_BALANCED,
+    val quoteRoastEnabled: Boolean = false,
+    val quotesEnabled: Boolean = true
 ) {
     companion object {
         fun from(
             customization: AppCustomization,
-            todayWellness: WellnessLog? = null
+            todayWellness: WellnessLog? = null,
+            displayName: String = ""
         ): UserScheduleContext = UserScheduleContext(
             activeStartHour = customization.quietHoursStartHour.coerceIn(4, 12),
             activeEndHour = customization.quietHoursEndHour.coerceIn(18, 23),
@@ -49,7 +55,12 @@ data class UserScheduleContext(
             stepAlertsEnabled = customization.stepAlertsEnabled,
             wakeTimeMinutes = todayWellness?.wakeTimeMinutes,
             bedtimeMinutes = todayWellness?.bedtimeMinutes,
-            use24HourClock = customization.use24HourClock
+            use24HourClock = customization.use24HourClock,
+            displayName = displayName.trim(),
+            quoteTone = customization.quoteTone,
+            humorLevel = customization.humorLevel,
+            quoteRoastEnabled = customization.quoteRoastEnabled,
+            quotesEnabled = customization.quotesEnabled
         )
     }
 }
@@ -57,14 +68,67 @@ data class UserScheduleContext(
 data class ScheduleWittyQuote(
     val slot: ScheduleSlot,
     val scheduleBadge: String,
-    val text: String
+    val text: String,
+    val personaLabel: String = "",
+    val isRoast: Boolean = false
 )
 
 /**
- * Friendly, witty, everyday-normal quotes adapted to the user's current time of day
- * and personal schedule preferences across every major section of Veerya Charya.
+ * Customizable time-schedule quote engine adapted to the user's daily rhythm,
+ * preferred voice persona (Guru Wisdom, Professional, Polite, Friendly, Witty, Personal, Roast Mode),
+ * humor/intensity tier (Basic, Balanced, Advanced), and optional occasional roasts.
  */
 object ScheduleWittyQuotes {
+
+    fun personaDisplayName(tone: String): String = when (tone) {
+        AppCustomization.QUOTE_TONE_GURU -> "Guru Wisdom"
+        AppCustomization.QUOTE_TONE_PROFESSIONAL -> "Professional"
+        AppCustomization.QUOTE_TONE_POLITE -> "Polite"
+        AppCustomization.QUOTE_TONE_FRIENDLY -> "Friendly"
+        AppCustomization.QUOTE_TONE_PERSONAL -> "Personal"
+        AppCustomization.QUOTE_TONE_ROAST -> "Roast Mode"
+        else -> "Witty"
+    }
+
+    fun personaDescription(tone: String): String = when (tone) {
+        AppCustomization.QUOTE_TONE_GURU -> "Ancient guru counsel, Tapasya wisdom & disciplined daily orders."
+        AppCustomization.QUOTE_TONE_PROFESSIONAL -> "Polished, composed executive-grade clarity for structured days."
+        AppCustomization.QUOTE_TONE_POLITE -> "Warm, respectful, unhurried encouragement all day long."
+        AppCustomization.QUOTE_TONE_FRIENDLY -> "Upbeat, approachable companion check-ins tuned to your clock."
+        AppCustomization.QUOTE_TONE_PERSONAL -> "Directly addresses you by name with cues tied to your routine."
+        AppCustomization.QUOTE_TONE_ROAST -> "Playful gym-buddy accountability roasting — witty, never mean."
+        else -> "Clever, lighthearted everyday observations matched to your schedule."
+    }
+
+    fun humorLevelLabel(level: String): String = when (level) {
+        AppCustomization.HUMOR_LEVEL_BASIC -> "Basic"
+        AppCustomization.HUMOR_LEVEL_ADVANCED -> "Advanced"
+        else -> "Balanced"
+    }
+
+    private fun cleanFirstName(displayName: String, fallback: String): String {
+        val raw = displayName.trim().substringBefore(" ").trim()
+        if (raw.isEmpty() || raw.equals("Member", ignoreCase = true) || raw.equals("Guest", ignoreCase = true)) {
+            return fallback
+        }
+        return raw.take(18).replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+        }
+    }
+
+    private fun personalize(template: String, schedule: UserScheduleContext, fallbackName: String): String {
+        val name = cleanFirstName(schedule.displayName, fallbackName)
+        val wakeStr = schedule.wakeTimeMinutes?.let {
+            formatShortHour(it / 60, it % 60, schedule.use24HourClock)
+        } ?: formatShortHour(schedule.activeStartHour, 0, schedule.use24HourClock)
+        val windStr = schedule.bedtimeMinutes?.let {
+            formatShortHour(it / 60, it % 60, schedule.use24HourClock)
+        } ?: formatShortHour(schedule.activeEndHour, 0, schedule.use24HourClock)
+        return template
+            .replace("{name}", name)
+            .replace("{wake}", wakeStr)
+            .replace("{wind}", windStr)
+    }
 
     fun resolveSlot(
         hourOfDay: Int,
@@ -129,15 +193,49 @@ object ScheduleWittyQuotes {
             schedule = schedule,
             context = context
         )
-        val pool = poolFor(context, slot)
+        val tone = if (schedule.quoteTone in AppCustomization.ALLOWED_QUOTE_TONES) {
+            schedule.quoteTone
+        } else {
+            AppCustomization.QUOTE_TONE_WITTY
+        }
+        val level = if (schedule.humorLevel in AppCustomization.ALLOWED_HUMOR_LEVELS) {
+            schedule.humorLevel
+        } else {
+            AppCustomization.HUMOR_LEVEL_BALANCED
+        }
         val hourBlock = hourOfDay / 2
         val baseIndex = abs(dateKey.hashCode() * 31 + context.ordinal * 17 + slot.ordinal * 13 + hourBlock)
-        val index = (baseIndex + abs(cycleOffset)) % pool.size
-        val badge = buildScheduleBadge(slot, context, hourOfDay, minuteOfDay, schedule)
+        val effectiveStep = baseIndex + abs(cycleOffset)
+
+        val shouldInjectRoast = tone == AppCustomization.QUOTE_TONE_ROAST ||
+            (schedule.quoteRoastEnabled && effectiveStep % 3 == 2)
+
+        val pool = if (shouldInjectRoast) {
+            roastPoolFor(slot, level)
+        } else {
+            personaPoolFor(tone, level, context, slot)
+        }
+        val rawLine = pool[effectiveStep % pool.size]
+        val fallbackName = when (tone) {
+            AppCustomization.QUOTE_TONE_GURU -> "Seeker"
+            AppCustomization.QUOTE_TONE_POLITE, AppCustomization.QUOTE_TONE_FRIENDLY -> "Friend"
+            else -> "Champion"
+        }
+        val finalLine = personalize(rawLine, schedule, fallbackName)
+        val baseBadge = buildScheduleBadge(slot, context, hourOfDay, minuteOfDay, schedule)
+        val personaTag = when {
+            shouldInjectRoast -> "ROAST"
+            tone == AppCustomization.QUOTE_TONE_WITTY -> ""
+            else -> personaDisplayName(tone).uppercase(Locale.US)
+        }
+        val fullBadge = if (personaTag.isNotEmpty()) "$personaTag · $baseBadge" else baseBadge
+
         return ScheduleWittyQuote(
             slot = slot,
-            scheduleBadge = badge,
-            text = pool[index]
+            scheduleBadge = fullBadge,
+            text = finalLine,
+            personaLabel = personaDisplayName(if (shouldInjectRoast) AppCustomization.QUOTE_TONE_ROAST else tone),
+            isRoast = shouldInjectRoast
         )
     }
 
@@ -148,9 +246,23 @@ object ScheduleWittyQuotes {
         schedule: UserScheduleContext = UserScheduleContext()
     ): String {
         val slot = resolveSlot(hourOfDay, minuteOfDay, schedule, QuoteScreenContext.HOME)
-        val pool = heroMottos[slot] ?: defaultHeroMottos
+        val tone = if (schedule.quoteTone in AppCustomization.ALLOWED_QUOTE_TONES) {
+            schedule.quoteTone
+        } else {
+            AppCustomization.QUOTE_TONE_WITTY
+        }
+        val pool = when (tone) {
+            AppCustomization.QUOTE_TONE_GURU -> guruHeroMottos[slot] ?: defaultHeroMottos
+            AppCustomization.QUOTE_TONE_PROFESSIONAL -> professionalHeroMottos[slot] ?: defaultHeroMottos
+            AppCustomization.QUOTE_TONE_POLITE -> politeHeroMottos[slot] ?: defaultHeroMottos
+            AppCustomization.QUOTE_TONE_FRIENDLY -> friendlyHeroMottos[slot] ?: defaultHeroMottos
+            AppCustomization.QUOTE_TONE_PERSONAL -> personalHeroMottos[slot] ?: defaultHeroMottos
+            AppCustomization.QUOTE_TONE_ROAST -> roastHeroMottos[slot] ?: defaultHeroMottos
+            else -> heroMottos[slot] ?: defaultHeroMottos
+        }
         val idx = abs(dateKey.hashCode() + slot.ordinal * 7) % pool.size
-        return pool[idx]
+        val fallback = if (tone == AppCustomization.QUOTE_TONE_GURU) "Seeker" else "Champion"
+        return personalize(pool[idx], schedule, fallback).take(72)
     }
 
     private fun buildScheduleBadge(
@@ -570,5 +682,798 @@ object ScheduleWittyQuotes {
             "Late-night profile visit — don't worry, your progress stays saved while you sleep.",
             "All set here. Go grab some well-earned rest."
         )
+    )
+
+    private fun personaPoolFor(
+        tone: String,
+        level: String,
+        context: QuoteScreenContext,
+        slot: ScheduleSlot
+    ): List<String> = when (tone) {
+        AppCustomization.QUOTE_TONE_GURU -> guruPoolFor(slot, level)
+        AppCustomization.QUOTE_TONE_PROFESSIONAL -> professionalPoolFor(slot, level)
+        AppCustomization.QUOTE_TONE_POLITE -> politePoolFor(slot, level)
+        AppCustomization.QUOTE_TONE_FRIENDLY -> friendlyPoolFor(slot, level)
+        AppCustomization.QUOTE_TONE_PERSONAL -> personalPoolFor(slot, level)
+        AppCustomization.QUOTE_TONE_ROAST -> roastPoolFor(slot, level)
+        else -> when (level) {
+            AppCustomization.HUMOR_LEVEL_ADVANCED -> advancedWittyQuotes[slot] ?: poolFor(context, slot)
+            else -> poolFor(context, slot)
+        }
+    }
+
+    private fun guruPoolFor(slot: ScheduleSlot, level: String): List<String> = when (level) {
+        AppCustomization.HUMOR_LEVEL_BASIC -> guruBasicQuotes[slot] ?: guruBalancedQuotes[slot]!!
+        AppCustomization.HUMOR_LEVEL_ADVANCED -> guruOrdersQuotes[slot] ?: guruBalancedQuotes[slot]!!
+        else -> guruBalancedQuotes[slot]!!
+    }
+
+    private fun professionalPoolFor(slot: ScheduleSlot, level: String): List<String> = when (level) {
+        AppCustomization.HUMOR_LEVEL_BASIC -> professionalBasicQuotes[slot]!!
+        AppCustomization.HUMOR_LEVEL_ADVANCED -> professionalAdvancedQuotes[slot]!!
+        else -> professionalBalancedQuotes[slot]!!
+    }
+
+    private fun politePoolFor(slot: ScheduleSlot, level: String): List<String> = when (level) {
+        AppCustomization.HUMOR_LEVEL_BASIC -> politeBasicQuotes[slot]!!
+        AppCustomization.HUMOR_LEVEL_ADVANCED -> politeAdvancedQuotes[slot]!!
+        else -> politeBalancedQuotes[slot]!!
+    }
+
+    private fun friendlyPoolFor(slot: ScheduleSlot, level: String): List<String> = when (level) {
+        AppCustomization.HUMOR_LEVEL_BASIC -> friendlyBasicQuotes[slot]!!
+        AppCustomization.HUMOR_LEVEL_ADVANCED -> friendlyAdvancedQuotes[slot]!!
+        else -> friendlyBalancedQuotes[slot]!!
+    }
+
+    private fun personalPoolFor(slot: ScheduleSlot, level: String): List<String> = when (level) {
+        AppCustomization.HUMOR_LEVEL_BASIC -> personalBasicQuotes[slot]!!
+        AppCustomization.HUMOR_LEVEL_ADVANCED -> personalAdvancedQuotes[slot]!!
+        else -> personalBalancedQuotes[slot]!!
+    }
+
+    private fun roastPoolFor(slot: ScheduleSlot, level: String): List<String> = when (level) {
+        AppCustomization.HUMOR_LEVEL_BASIC -> roastBasicQuotes[slot]!!
+        AppCustomization.HUMOR_LEVEL_ADVANCED -> roastAdvancedQuotes[slot]!!
+        else -> roastBalancedQuotes[slot]!!
+    }
+
+    // ─── GURU WISDOM (Basic = Serene Wisdom, Balanced = Counsel, Advanced = Disciplined Orders) ───
+    private val guruBasicQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Brahma Muhurta rewards the quiet mind. Breathe deeply before the world wakes.",
+            "Still water reflects the dawn clearly; begin your day in calm clarity."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "One steady step taken at sunrise outweighs ten hurried promises at dusk.",
+            "Honor the body with clean water and clear intent this morning."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Where attention rests, energy flows. Protect your finest focus hour.",
+            "True mastery is quiet repetition without seeking applause."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Nourish the vessel wisely at noon so the spirit stays steady till evening.",
+            "Pause, breathe, and let mindful nourishment restore your center."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "When the sun tilts west, discipline carries what enthusiasm began.",
+            "Soften your shoulders, steady your breath, and walk the middle path."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Gather the lessons of the day with gratitude rather than haste.",
+            "Complete one noble promise before sunset and rest in peace."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Release today's burdens at the threshold of evening; stillness heals.",
+            "A peaceful night is the silent foundation of tomorrow's Tapasya."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Silence the mind and welcome sleep; wisdom ripens in deep rest.",
+            "The wise know when to strive and when to surrender to night."
+        )
+    )
+
+    private val guruBalancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Rise with the dawn, {name}. Discipline forged in silence outlasts every storm.",
+            "The early hour belongs to those who govern their habits, not their excuses."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Set your Sankalpa now: clear breath, clean fuel, and unhurried action.",
+            "Do not wait for mood to align; let your morning Charya lead the mind."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Guard this hour like a temple gate — complete your highest craft first.",
+            "Focus is a sharpened blade; do not dull it on trivial distractions."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Eat as a steward of strength, not as a hurried passerby.",
+            "Half the day is written; command the second half with composed presence."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "When fatigue whispers shortcuts, answer with steady breath and straight spine.",
+            "Endurance is built in the quiet afternoon when no one is watching."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Close the circle of today's vows before twilight settles.",
+            "Move the body, clear the mind, and earn the serenity of dusk."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Lower the lamps and calm the senses; recovery is sacred discipline.",
+            "Leave unfinished noise for tomorrow — tonight belongs to restoration."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Step away from the glowing screen, {name}. Guard tomorrow's Prana with sleep.",
+            "Even the strongest bow must be unstrung at night to stay true."
+        )
+    )
+
+    private val guruOrdersQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Order of the Dawn: Drink water, straighten your posture, and begin your Sadhana now.",
+            "No hesitation at sunrise, {name}. Command the first hour and the day obeys."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Guru's Mandate: Complete your foremost duty before checking idle chatter.",
+            "Stand firm in your Charya this morning — consistency is non-negotiable."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Directive: One task, full presence, zero scattered energy until it is finished.",
+            "Silence every distraction for the next thirty minutes and deliver clean work."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday Command: Refuel with purpose, hydrate well, and reset your spine.",
+            "Do not drift through noon — log your nourishment and prepare the second wave."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Order of Tapasya: Reject the afternoon slump. Breathe deeply and hold the standard.",
+            "Move deliberately, {name}. Small compromises now echo tomorrow."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening Decree: Finish your training, complete your steps, and honor your word.",
+            "Close today's ledger cleanly before night falls — leave zero loose threads."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Nightfall Order: Put work aside, prepare tomorrow's plan, and enter stillness.",
+            "Honor your rest window at {wind}. Discipline includes obeying sleep."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Final Command: Close the app and sleep immediately, {name}. Dawn awaits.",
+            "Cease scrolling at once — your strength tomorrow is decided right now."
+        )
+    )
+
+    // ─── PROFESSIONAL (Polished, Composed, Executive Clarity) ───
+    private val professionalBasicQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "An early start gives you a calm margin before the schedule fills.",
+            "Quiet morning preparation sets a composed tone for the entire day."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Good morning. Clarify your top three priorities and execute cleanly.",
+            "A structured morning routine protects your focus all day."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Prime deep-work window — ideal time for your highest-leverage task.",
+            "Steady momentum beats rushed sprints. Keep your cadence deliberate."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday checkpoint: refuel well so afternoon clarity stays sharp.",
+            "A balanced lunch and brief reset pay dividends all afternoon."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Maintain posture, hydrate, and close out one key deliverable next.",
+            "Consistent afternoon pacing keeps your evening free and uncluttered."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Strong opportunity to complete your movement goal and transition cleanly.",
+            "Wrap today's commitments neatly so tomorrow begins without friction."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Begin winding down on schedule to protect tomorrow's cognitive edge.",
+            "Solid execution today. Shift into recovery mode with zero guilt."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "High performance depends on quality sleep. Time to log off for tonight.",
+            "Your records are saved. Rest well for a sharp start tomorrow."
+        )
+    )
+
+    private val professionalBalancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "First-mover advantage at dawn: clear head, zero inbox noise, clean execution.",
+            "Early discipline compounds quietly into unmistakable results."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Morning brief: hydrate, align your Charya, and lock in your anchor habit.",
+            "Lead the morning proactively before reactive demands take over."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Peak executive bandwidth right now — protect it for meaningful progress.",
+            "Quality output comes from single-threaded focus, not frantic multitasking."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Halftime audit: nourish properly, stretch for two minutes, recalibrate.",
+            "Smart fueling at midday keeps decision quality high through 5 PM."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Afternoon cadence: finish what moves the needle and defer the noise.",
+            "Small, disciplined checkpoints keep the afternoon sharp and composed."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Transition from desk to movement — close your daily physical targets cleanly.",
+            "Review today's wins and set one clear cue for tomorrow morning."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Recovery is part of the performance system. Dim screens and decompress.",
+            "Well-paced day. Protect your {wind} wind-down window like a key meeting."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Diminishing returns after midnight — prioritize deep sleep for tomorrow's edge.",
+            "Close the loop and recharge; tomorrow's focus starts tonight."
+        )
+    )
+
+    private val professionalAdvancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Elite rhythm begins before {wake}: calm preparation, decisive first action.",
+            "Quiet hours are high-leverage hours. Invest these minutes intentionally."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Standard set for today: measurable output, clean nutrition, zero drift.",
+            "Win the opening block and the rest of the schedule aligns automatically."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Peak cognitive window active — execute your hardest priority with precision.",
+            "Treat attention as your scarcest asset for the next ninety minutes."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday telemetry check: protein on pace, hydration steady, focus intact.",
+            "Strategic recovery at noon prevents costly afternoon fatigue."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Precision over hurry: close open loops and preserve evening bandwidth.",
+            "Hold your afternoon baseline — consistency separates pros from intentions."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Execute your evening training or walk with full focus, then sign off cleanly.",
+            "Daily audit: log your metrics, lock the streak, and reset for tomorrow."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Shift intentionally into parasympathetic recovery ahead of {wind}.",
+            "Top performers guard sleep with the same rigor as training."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Late-hour alert: stop optimizing tonight and bank full restorative sleep.",
+            "System shutdown recommended — tomorrow's clarity depends on tonight's rest."
+        )
+    )
+
+    // ─── POLITE (Warm, Respectful, Gentle Encouragement) ───
+    private val politeBasicQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Good early morning — wishing you a peaceful, gentle start to your day.",
+            "How lovely to be up with the quiet dawn. Take a calm sip of water."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Good morning! May today unfold smoothly and kindly for you.",
+            "Please take a mindful breath and enjoy a steady start this morning."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Hope your morning is flowing nicely — a quick stretch feels wonderful right now.",
+            "You're doing very well so far today. Keep going at your comfortable pace."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Warm midday reminder to pause kindly and enjoy a nourishing meal.",
+            "Please don't skip lunch today — your energy deserves thoughtful care."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "A gentle afternoon check-in: relax your shoulders and sip some water.",
+            "Wishing you a calm, steady afternoon with plenty of breathing room."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Good evening! Thank you for showing up for yourself today.",
+            "Even a short evening walk or check-in is a wonderful way to close the day."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "You've done plenty today — please allow yourself a peaceful wind-down.",
+            "Warm evening wishes as you settle in for a restful night."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "It's getting quite late — please treat yourself to cozy, restorative sleep.",
+            "Wishing you a deeply restful night and a bright morning ahead."
+        )
+    )
+
+    private val politeBalancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "A very good early morning to you — what a graceful head start.",
+            "The quiet dawn suits you nicely. Take your time easing into the day."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Good morning! Whenever you're ready, one small habit sets a lovely rhythm.",
+            "Here's to a courteous, unhurried morning filled with quiet progress."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Kindly checking in mid-morning — you're building admirable consistency.",
+            "A thoughtful pause for water and posture goes a surprisingly long way."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday check-in: may your lunch be both delicious and genuinely energizing.",
+            "You've earned a proper midday pause — savor a balanced meal."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Gentle nudge for the afternoon: steady kindness to yourself beats rushing.",
+            "If the afternoon feels busy, one calm step at a time is more than enough."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Good evening — lovely work keeping your routine alive today.",
+            "Take pride in every small box you've ticked so far this evening."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Thank you for taking good care of your goals today. Enjoy a serene evening.",
+            "May your wind-down hour be soft, unhurried, and genuinely restorative."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Kindly reminding you that tomorrow can wait — please rest peacefully now.",
+            "Everything here is safely kept for morning. Good night and sleep well."
+        )
+    )
+
+    private val politeAdvancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "My compliments on rising so gracefully before the day begins, {name}.",
+            "May this tranquil dawn bless your morning with poise and clarity."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Wishing you a truly splendid morning — may every small effort feel rewarding.",
+            "With respect for your goals today: start gently, move steadily, shine quietly."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "A gracious mid-morning reminder: your quiet consistency is deeply impressive.",
+            "Please honor your focus this hour — you're crafting a wonderful day."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Do grant yourself a proper, unhurried lunch — your body will thank you warmly.",
+            "Halfway through the day with remarkable grace; refuel kindly and carry on."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Allow yourself a breath of calm this afternoon — poise always outperforms panic.",
+            "You are handling today with admirable steadiness. A glass of water would be lovely."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "What a thoughtful day of effort — enjoy a refreshing evening wrap-up.",
+            "Please take a moment this evening to appreciate how far your habits have come."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "You have honored today's commitments wonderfully — step gently into rest.",
+            "May the quiet of evening wrap around you as you prepare for deep sleep."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "If I may gently suggest, {name}: your pillow deserves your company now.",
+            "Wishing you the kindest, deepest sleep — tomorrow awaits your refreshed spirit."
+        )
+    )
+
+    // ─── FRIENDLY (Upbeat Everyday Companion) ───
+    private val friendlyBasicQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Hey early bird! Quiet mornings are honestly the best vibe.",
+            "Up with the sunrise — grab a warm mug and ease right in!"
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Morning! Ready to knock out a few easy wins together today?",
+            "Fresh day, fresh energy — let's make it a really good one."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning high-five! Hope your day is off to a smooth start.",
+            "Quick water break check-in — your future self is cheering for you!"
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Lunchtime! Go grab something tasty that actually fuels you.",
+            "Halfway through the day already — nice job keeping the vibe steady."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Afternoon check-in: quick stretch, deep breath, you've totally got this.",
+            "Cruising through the afternoon — one small step counts just as much!"
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening already! Great window for a feel-good workout or breezy walk.",
+            "Awesome job getting through today — let's wrap up strong!"
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Cozy wind-down time! Kick back and enjoy a well-earned chill evening.",
+            "Nice work today, friend — time to switch into full relax mode."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Night owl check-in! Wrap up soon and snag some awesome sleep.",
+            "Catch you tomorrow morning — rest up and recharge!"
+        )
+    )
+
+    private val friendlyBalancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Look at you beating the sunrise! Today's already looking bright.",
+            "Early start energy hits different — water first, then smooth sailing."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Good morning! One ticked habit early and the whole day feels lighter.",
+            "Let's roll! No perfection needed today — just good, honest momentum."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning vibe check: hydrated, moving, and crushing the little things.",
+            "You're right in the groove — ride that focus wave while it's rolling!"
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday fuel stop! Feed the engine well so the afternoon stays fun.",
+            "Halfway cheerleader check-in: you're doing way better than you think."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Afternoon pep talk: shake out the shoulders and grab a cool glass of water.",
+            "Home stretch of the workday — finish one solid thing and feel great."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Golden hour! Perfect excuse to move your body and clear your head.",
+            "Look at that daily progress stacking up — high five!"
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Dim the lights, put the feet up — you earned a cozy wind-down tonight.",
+            "Solid day in the books! Let your brain coast into chill mode."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Friendly bedtime nudge: your sleep score is waving at you from the pillow.",
+            "Put the phone down soon, pal — tomorrow's gonna be a fun one!"
+        )
+    )
+
+    private val friendlyAdvancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Dawn patrol squad! Seriously awesome seeing you up and shining early.",
+            "Sunrise club member right here — let's turn this calm morning into magic!"
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Rise and shine, {name}! Today has main-character energy written all over it.",
+            "Coffee or chai in hand, goals on deck — let's make today genuinely fun!"
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning check-in: you're in flow state territory — keep that spark rolling!",
+            "Look at that consistency! Every small check-in is a quiet celebration."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Lunch o'clock! Treat yourself to real food and a proper five-minute breather.",
+            "Midday high-five! Recharge the battery now so evening-you still has juice."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Afternoon boost incoming: posture up, sip water, and cruise past the 3 PM dip!",
+            "You've already conquered half the day — let's finish the rest with a grin."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening victory lap time! A quick session or walk will feel ridiculously good.",
+            "Wrapping up the day like a pro — seriously proud of this rhythm!"
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Cozy vibes only from here on out — you crushed your schedule today!",
+            "Time to trade hustle for comfort — enjoy every minute of tonight's wind-down."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Alright superstar, tuck the phone in and claim those sweet recovery Zzzs!",
+            "Tomorrow's energy bar refills the second your head hits the pillow — night!"
+        )
+    )
+
+    // ─── PERSONAL (Addresses User by Name + Routine Anchors) ───
+    private val personalBasicQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Early rise today, {name} — ahead of your {wake} anchor and already calm.",
+            "Quiet dawn for you, {name}. Start with a glass of water and breathe easy."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Good morning, {name} — your {wake} window is open for a clean start.",
+            "Morning, {name}. One small checked habit sets your whole day in motion."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning check-in, {name} — right in your sharpest focus pocket.",
+            "Steady pace, {name}. Protect this hour for what matters most to you."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday fuel check, {name} — give yourself a real lunch and a breather.",
+            "Halfway through the day, {name}. Refuel well for a smooth afternoon."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Afternoon nudge, {name}: un-hunch the shoulders and take a quick water sip.",
+            "Keep your rhythm light and steady this afternoon, {name}."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening check-in, {name} — great time to wrap your movement and habits.",
+            "Strong day taking shape, {name}. Close out one more win before dusk."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Wind-down time, {name} — right on cue for your {wind} rest target.",
+            "Nice work today, {name}. Slow the pace and enjoy your evening."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Late check-in, {name} — your progress is saved; go grab some deep rest.",
+            "Past your {wind} window, {name}. Tomorrow will feel much brighter after sleep."
+        )
+    )
+
+    private val personalBalancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "{name}, beating your {wake} start time? Quietly elite move right there.",
+            "Just you and the quiet sunrise, {name} — easiest head start of the week."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Morning, {name}! Step one: water. Step two: run your day before it runs you.",
+            "Your {wake} rhythm is live, {name} — let's stack an easy morning win."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Looking sharp mid-morning, {name} — prime window to knock out the big stuff.",
+            "Quick tap on the shoulder, {name}: hydrate now so 3 PM stays smooth."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Halftime report, {name}: real protein now beats mystery snacks at 4 PM.",
+            "Midday checkpoint, {name} — step away for a minute and eat something solid."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "{name}, posture check! Drop the shoulders, sip water, cruise through the stretch.",
+            "Afternoon rhythm check, {name} — steady beats hurried every single day."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening golden hour, {name} — lock in your workout or walk before {wind}.",
+            "Look at that streak holding steady, {name}. Clean finish ahead!"
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Approaching {wind}, {name} — time to shift from doing mode to recovery mode.",
+            "Good shift today, {name}. Dim the lights and let tomorrow handle itself."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "{name}, it's past {wind} — your pillow has been politely waiting for you.",
+            "Clocking out time, {name}. Sleep is literally your easiest performance upgrade."
+        )
+    )
+
+    private val personalAdvancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "{name} up before {wake}? Someone is quietly rewriting their whole standard.",
+            "Dawn mode unlocked, {name} — enjoy the peaceful monopoly on the morning."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Alright {name}, {wake} window is active — let's turn good intentions into checkmarks.",
+            "Morning, {name}. The coffee helps, sure, but that routine of yours does the heavy lifting."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "{name}, this mid-morning focus pocket is pure gold — guard it ruthlessly.",
+            "Checking in on your prime hours, {name}: one clean sprint now frees up your evening."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday memo for {name}: coffee is a beverage, not a lunch. Feed the machine!",
+            "{name}, halfway mark! Nail lunch and water right now and the afternoon is yours."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Hey {name}, quick spine check — evolve back out of laptop-shrimp mode.",
+            "{name}, the 3 PM slump called; tell it you're hydrated and unavailable."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "{name}, pre-{wind} power hour! Finish your Train or Charya win and coast home.",
+            "Look at {name} actually sticking to the evening plan — future-you approves."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "{name}, {wind} is right around the corner — trade blue light for calm recovery.",
+            "Wrap it up cleanly, {name}. Tomorrow's PR starts with tonight's sleep."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "{name}, scrolling past {wind} won't add bonus XP — sleep actually will.",
+            "Gentle curfew alert for {name}: close the screen and let recovery do its magic."
+        )
+    )
+
+    // ─── ADVANCED WITTY (Sharper, Clever Everyday Humor) ───
+    private val advancedWittyQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Awake before the birds finished stretching — suspiciously functional behavior.",
+            "Dawn check-in: either you're ultra-disciplined or your alarm won the argument."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Hydration first, caffeine second, pretending to be a morning person third.",
+            "Morning schedule loaded. No heroic montages needed — just press start."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning plot twist: doing the hard task first actually works every time.",
+            "Focus window active — resist the urge to reorganize three drawers instead."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Midday nutrition reminder: iced coffee is still not a complete food group.",
+            "Lunch check-in: feed yourself like someone whose afternoon energy you care about."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Afternoon posture audit: your neck was not designed to imitate a question mark.",
+            "3 PM negotiation: one glass of water and a 2-minute stretch beats a third espresso."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening workout math: 100% of sessions you almost skipped end up feeling awesome.",
+            "Golden hour check-in — wrap up today's checklist before the couch wins custody."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Wind-down mode: the dignified transition from productivity to horizontal excellence.",
+            "Evening debrief: you survived the calendar and kept the streak breathing."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Late-night scroll audit: nothing in that feed is better than waking up rested.",
+            "Plot twist: going to bed now is the single coolest flex available tonight."
+        )
+    )
+
+    // ─── ROAST MODE (Playful, Lighthearted Accountability — Strictly Clean & Kind) ───
+    private val roastBasicQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Up before {wake}? Careful, {name}, we might have to start taking you seriously.",
+            "Early bird sighting! Don't ruin the flex by immediately crawling back under the blanket."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Snooze button took a small beating today, huh? Drink water and call it a comeback.",
+            "Good morning! Staring at your checklist doesn't technically count as checking it off."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning check-in: still planning the morning, or are we actually starting?",
+            "Hydration check — your water bottle has been sitting there looking lonely."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Lunch reminder: running on vibes and caffeine has a strict expiration time around 2 PM.",
+            "Midday check-in! Real protein beats pretending two biscuits were a balanced meal."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Posture check, {name} — you're folded like a lawn chair right now. Sit up!",
+            "Afternoon check: opening the app counts for style points, now log one actual win."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening alert: the couch is calling, and it definitely doesn't care about your step goal.",
+            "Thinking about skipping today's session? Your future self is already raising an eyebrow."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "Wind-down hour! Time to stop negotiating with your bedtime like it's optional.",
+            "Solid day overall — now please don't sabotage it with a two-hour bedtime scroll."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Still awake past {wind}? Tomorrow-you is going to have several polite questions.",
+            "Bold strategy trading sleep for screen time — let's see how the morning alarm votes."
+        )
+    )
+
+    private val roastBalancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "Whoa, {name} beat the sunrise! Quick, log a habit before the motivation evaporates.",
+            "Up this early? Either peak discipline kicked in or you forgot to turn off an old alarm."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Morning, {name}! Step one is water — not scrolling for forty minutes horizontally.",
+            "Your workout shoes are watching from the corner wondering if today's finally the day."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning audit: how many tabs are open versus how many tasks are actually done?",
+            "Friendly roast: refreshing your stats won't add steps — walking to the kitchen might."
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Half the day is gone, {name}. Did you eat actual food or just inhale coffee fumes?",
+            "Macro check: 'eyeballing it' is a fun hobby until protein is somehow at 12 grams."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "3 PM check-in: un-shrimp your spine before your chiropractor sends a thank-you card.",
+            "Afternoon reality check — 'I'll do it in ten minutes' is currently on its fourth rerun."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening check: your dumbbells miss you, {name}. Go introduce yourself for twenty minutes.",
+            "Step counter is squinting at you right now — a quick ten-minute walk saves the streak!"
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "It's wind-down time! Put the work away — you're not solving world peace at 10 PM.",
+            "Your bedtime at {wind} is a schedule, not a loose rumor. Start powering down!"
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Still up, {name}? Even your phone battery wants to go to bed more than you do.",
+            "Midnight scroll detected: your sleep score just sighed audibly. Go get some rest!"
+        )
+    )
+
+    private val roastAdvancedQuotes: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf(
+            "{name} awake before {wake}? Frame this screenshot — history is being made today.",
+            "Dawn patrol activated! Don't celebrate with a two-hour 'quick rest' on the sofa."
+        ),
+        ScheduleSlot.MORNING to listOf(
+            "Morning, {name}! Your alarm worked overtime for this moment — at least drink some water.",
+            "Bold move planning a legendary day while still negotiating with the blanket."
+        ),
+        ScheduleSlot.LATE_MORNING to listOf(
+            "Mid-morning roast: 'researching the optimal routine' is still procrastination in a blazer.",
+            "You've checked the app twice since {wake} — go earn a checkmark so it's worth the trip!"
+        ),
+        ScheduleSlot.MIDDAY to listOf(
+            "Lunch intervention, {name}: three sips of water and pure optimism is not a meal plan.",
+            "Midday telemetry says your protein goal is still waiting for an invitation to the party."
+        ),
+        ScheduleSlot.AFTERNOON to listOf(
+            "Afternoon alert: your posture currently looks like a parenthesis. Straighten up, {name}!",
+            "Thinking about skipping calves or mobility again? The muscle heatmap sees everything."
+        ),
+        ScheduleSlot.EVENING to listOf(
+            "Evening showdown: couch gravity is strong, {name}, but your streak is watching.",
+            "Ten minutes of movement right now beats twenty minutes of explaining why you skipped."
+        ),
+        ScheduleSlot.WIND_DOWN to listOf(
+            "{wind} wind-down check: 'just one more reel' has a 0% undefeated record in human history.",
+            "Wrap it up, {name} — no PR was ever built by staring at notifications at 11 PM."
+        ),
+        ScheduleSlot.LATE_NIGHT to listOf(
+            "Late-night cameo, {name}! Tomorrow's alarm is already warming up its loudest ringtone.",
+            "Seriously, go sleep — your muscles grow on the pillow, not in the settings menu!"
+        )
+    )
+
+    // ─── PERSONA HERO MOTTOS (Compact <= 72 chars) ───
+    private val guruHeroMottos: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf("Dawn stillness sharpens the warrior's mind.", "Rise in silence; command the day."),
+        ScheduleSlot.MORNING to listOf("Set your Sankalpa and move with clarity.", "Discipline first; mood follows."),
+        ScheduleSlot.LATE_MORNING to listOf("Guard your focus like sacred fire.", "Single-pointed effort conquers all."),
+        ScheduleSlot.MIDDAY to listOf("Nourish the vessel with calm intent.", "Steady breath, steady center."),
+        ScheduleSlot.AFTERNOON to listOf("Hold the standard when energy dips.", "Tapasya thrives in quiet hours."),
+        ScheduleSlot.EVENING to listOf("Complete today's vows before twilight.", "Honor your word before sunset."),
+        ScheduleSlot.WIND_DOWN to listOf("Release the day; restoration is sacred.", "Stillness prepares tomorrow's strength."),
+        ScheduleSlot.LATE_NIGHT to listOf("Unstring the bow and welcome deep rest.", "Sleep guards tomorrow's Prana.")
+    )
+
+    private val professionalHeroMottos: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf("Early margin, clear agenda, calm start.", "Quiet preparation wins the day."),
+        ScheduleSlot.MORNING to listOf("Clear priorities, decisive morning execution.", "Lead the schedule proactively."),
+        ScheduleSlot.LATE_MORNING to listOf("Prime deep-work window — execute cleanly.", "Focused cadence, measurable progress."),
+        ScheduleSlot.MIDDAY to listOf("Midday reset: refuel for afternoon clarity.", "Balanced fuel, sustained output."),
+        ScheduleSlot.AFTERNOON to listOf("Steady pacing through the afternoon stretch.", "Close key loops with composure."),
+        ScheduleSlot.EVENING to listOf("Finish physical goals and sign off cleanly.", "Strong wrap-up, clear evening."),
+        ScheduleSlot.WIND_DOWN to listOf("Shift to recovery for tomorrow's edge.", "Protect your evening wind-down."),
+        ScheduleSlot.LATE_NIGHT to listOf("Rest now for peak clarity tomorrow.", "Quality sleep powers performance.")
+    )
+
+    private val politeHeroMottos: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf("Wishing you a peaceful, gentle dawn.", "A calm start suits you wonderfully."),
+        ScheduleSlot.MORNING to listOf("Good morning — may today unfold kindly.", "One gentle step at a time today."),
+        ScheduleSlot.LATE_MORNING to listOf("Hope your morning is flowing smoothly.", "Kindly keeping a lovely rhythm."),
+        ScheduleSlot.MIDDAY to listOf("Please pause kindly for a good lunch.", "Wishing you a refreshing midday."),
+        ScheduleSlot.AFTERNOON to listOf("A gentle breath for a calm afternoon.", "Steady kindness carries the day."),
+        ScheduleSlot.EVENING to listOf("Lovely work showing up for yourself.", "Wishing you a warm, restful evening."),
+        ScheduleSlot.WIND_DOWN to listOf("You've done plenty — rest peacefully.", "Soft evening vibes well earned."),
+        ScheduleSlot.LATE_NIGHT to listOf("Please enjoy a cozy, restful night.", "Sweet rest awaits — good night.")
+    )
+
+    private val friendlyHeroMottos: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf("Hey early bird — awesome head start!", "Sunrise vibes and smooth sailing."),
+        ScheduleSlot.MORNING to listOf("Morning! Let's stack some fun wins.", "Fresh day, great energy ahead!"),
+        ScheduleSlot.LATE_MORNING to listOf("Mid-morning groove — keep rolling!", "You're crushing the little things."),
+        ScheduleSlot.MIDDAY to listOf("Lunchtime! Go fuel up nicely.", "Halfway there and looking solid!"),
+        ScheduleSlot.AFTERNOON to listOf("Afternoon high-five — you got this!", "Quick stretch and cruise onward."),
+        ScheduleSlot.EVENING to listOf("Golden hour — wrap up feeling great!", "Awesome effort today, friend!"),
+        ScheduleSlot.WIND_DOWN to listOf("Cozy wind-down mode officially on.", "Kick back — you earned tonight!"),
+        ScheduleSlot.LATE_NIGHT to listOf("Catch some awesome Zzzs tonight!", "Rest up — see you tomorrow!")
+    )
+
+    private val personalHeroMottos: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf("Ahead of {wake}, {name} — calm flex.", "Quiet dawn head start, {name}."),
+        ScheduleSlot.MORNING to listOf("Good morning, {name} — own the day.", "Fresh slate ready for you, {name}."),
+        ScheduleSlot.LATE_MORNING to listOf("Prime focus window, {name} — lock in.", "Steady momentum today, {name}."),
+        ScheduleSlot.MIDDAY to listOf("Midday refuel time, {name}.", "Halfway check-in — eat well, {name}."),
+        ScheduleSlot.AFTERNOON to listOf("Posture check, {name} — stay sharp.", "Smooth afternoon stretch, {name}."),
+        ScheduleSlot.EVENING to listOf("Strong evening finish ahead, {name}.", "Lock in your streak before {wind}."),
+        ScheduleSlot.WIND_DOWN to listOf("Wind-down cue at {wind}, {name}.", "Solid day in the books, {name}."),
+        ScheduleSlot.LATE_NIGHT to listOf("Past {wind}, {name} — rest up well.", "Sleep tight, {name}; dawn awaits.")
+    )
+
+    private val roastHeroMottos: Map<ScheduleSlot, List<String>> = mapOf(
+        ScheduleSlot.EARLY_DAWN to listOf("Up before {wake}? Frame this moment.", "Dawn flex — don't nap now!"),
+        ScheduleSlot.MORNING to listOf("Water first, dramatic sigh second.", "Checking the app won't do the reps."),
+        ScheduleSlot.LATE_MORNING to listOf("Less planning, more actual checkmarks.", "Your water bottle feels ignored."),
+        ScheduleSlot.MIDDAY to listOf("Iced coffee is still not lunch.", "Feed yourself something real, {name}."),
+        ScheduleSlot.AFTERNOON to listOf("Un-shrimp that posture right now.", "3 PM slump? Nice try, hydrate."),
+        ScheduleSlot.EVENING to listOf("The couch doesn't protect your streak.", "Go say hi to your step goal."),
+        ScheduleSlot.WIND_DOWN to listOf("Bedtime at {wind} isn't a rumor.", "'One more reel' never works out."),
+        ScheduleSlot.LATE_NIGHT to listOf("Even your phone wants sleep now.", "Muscles grow on the pillow, {name}.")
     )
 }

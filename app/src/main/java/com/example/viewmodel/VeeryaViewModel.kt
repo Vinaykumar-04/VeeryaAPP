@@ -1963,6 +1963,32 @@ class VeeryaViewModel(
         persistCurrent()
     }
 
+    /**
+     * Updates today's logged workouts with an AI-estimated total calorie burn so Fuel and
+     * Train Share Cards immediately reflect the Gemini physiological estimate.
+     */
+    fun updateTodayWorkoutCaloriesBurned(totalKcal: Int) {
+        val safeTotal = totalKcal.coerceAtLeast(0)
+        val todayKey = DateUtils.localDateKey()
+        val currentWorkouts = _uiState.value.workouts
+        val todayIndices = currentWorkouts.indices.filter { currentWorkouts[it].date == todayKey }
+        if (todayIndices.isEmpty()) return
+
+        val count = todayIndices.size
+        val basePerLog = safeTotal / count
+        val remainder = safeTotal % count
+        val updated = currentWorkouts.toMutableList()
+        todayIndices.forEachIndexed { pos, idx ->
+            val share = basePerLog + if (pos == 0) remainder else 0
+            updated[idx] = updated[idx].copy(caloriesBurned = share)
+        }
+
+        _uiState.update { state ->
+            state.copy(workouts = updated)
+        }
+        persistCurrent()
+    }
+
     fun removeProfilePhoto() {
         val previous = _uiState.value.customization.profilePhotoPath
         ProfilePhotoStorage.deleteProfilePhoto(appContext, previous)
@@ -2341,11 +2367,16 @@ class VeeryaViewModel(
     }
 
     fun toggleCharyaChecklistItem(habitId: String, dayNumber: Int, itemId: String) {
+        val today = DateUtils.localDateKey()
+        var blockedFutureDay = false
         _uiState.update { state ->
             state.copy(
                 habits = state.habits.map { habit ->
                     if (habit.id != habitId) habit
-                    else {
+                    else if (dayNumber > habit.effectiveUnlockedDay(today)) {
+                        blockedFutureDay = true
+                        habit
+                    } else {
                         val existing = habit.planForDay(dayNumber)
                         val updatedPlan = existing.copy(
                             items = existing.items.map { item ->
@@ -2359,6 +2390,10 @@ class VeeryaViewModel(
                     }
                 }
             )
+        }
+        if (blockedFutureDay) {
+            showStatus("Day $dayNumber unlocks tomorrow. You can plan tasks ahead, and check them off tomorrow.")
+            return
         }
         persistCurrent()
     }
@@ -2441,22 +2476,27 @@ class VeeryaViewModel(
     fun completeCharyaDay(habitId: String, dayNumber: Int) {
         val today = DateUtils.localDateKey()
         var celebratedTitle: String? = null
-        var unlockedNextDay = dayNumber
+        var hasNextDay = false
+        var blockedReason: String? = null
         _uiState.update { state ->
             state.copy(
                 habits = state.habits.map { habit ->
                     if (habit.id != habitId) habit
-                    else {
+                    else if (!habit.canCompleteDay(dayNumber, today)) {
+                        blockedReason = if (habit.isDayLockedUntilTomorrow(dayNumber, today) || habit.hasCompletedAnyDayToday(today)) {
+                            "Today's Charya is already complete. Day ${(habit.effectiveUnlockedDay(today) + 1).coerceAtMost(habit.safeTargetDays)} unlocks tomorrow."
+                        } else {
+                            "Complete the current day first before advancing to Day $dayNumber."
+                        }
+                        habit
+                    } else {
                         val existing = habit.planForDay(dayNumber)
                         val completedPlan = existing.copy(
                             items = existing.items.map { it.copy(isDone = true) },
                             isCompleted = true,
-                            completedDateKey = existing.completedDateKey ?: today
+                            completedDateKey = today
                         )
-                        val nextUnlocked = (dayNumber + 1)
-                            .coerceAtLeast(habit.safeUnlockedDay)
-                            .coerceAtMost(habit.safeTargetDays)
-                        unlockedNextDay = nextUnlocked
+                        hasNextDay = dayNumber < habit.safeTargetDays
                         val nextCompletions = if (today in habit.completions) {
                             habit.completions
                         } else {
@@ -2466,20 +2506,24 @@ class VeeryaViewModel(
                         celebratedTitle = habit.title
                         habit.copy(
                             completions = nextCompletions,
-                            currentUnlockedDay = nextUnlocked,
+                            currentUnlockedDay = dayNumber.coerceIn(1, habit.safeTargetDays),
                             dayPlans = (otherPlans + completedPlan).sortedBy { it.dayNumber }
                         )
                     }
                 }
             )
         }
+        if (blockedReason != null) {
+            showStatus(blockedReason!!)
+            return
+        }
         VeeryaNotificationManager.syncCharyaReminders(appContext, _uiState.value.habits)
         persistCurrent()
         celebratedTitle?.let { title ->
             triggerCelebration(
                 title = "Day $dayNumber Complete!",
-                subtitle = if (unlockedNextDay > dayNumber) {
-                    "$title · Day $unlockedNextDay checklist unlocked"
+                subtitle = if (hasNextDay) {
+                    "$title · Day ${dayNumber + 1} unlocks tomorrow"
                 } else {
                     "$title · Milestone achieved"
                 },

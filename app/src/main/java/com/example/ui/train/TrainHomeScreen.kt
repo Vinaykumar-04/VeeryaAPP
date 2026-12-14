@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,12 +25,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ActiveSessionDraft
 import com.example.data.AnatomicalMuscle
 import com.example.data.AppCustomization
-import com.example.data.DateUtils
 import com.example.data.QuoteScreenContext
 import com.example.data.ScheduleWittyQuotes
 import com.example.data.UserScheduleContext
@@ -58,6 +62,8 @@ import com.example.data.WorkoutLog
 import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgramBlueprint
 import com.example.domain.ProgressionEngine
+import com.example.ui.components.LocalVeeryaUserName
+import com.example.ui.components.LumaBentoCard
 import com.example.ui.components.rememberLiveClockSnapshot
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
@@ -72,7 +78,7 @@ import kotlin.math.roundToInt
  *   and full-width glossy accent CTA ("Start The Session" / "Resume Active Session").
  * - OTHER MENUS section: clean "Session Builder" row with curved-arrow icon + "Splits & Customizer" & "Workout History".
  * - HEATMAP card: "Muscle Readiness" with live 3D AnatomyFigureCanvas preview opening MuscleAnatomyHeatmapScreen.
- * - Strictly bound to VeeryaTheme.colors (zero hardcoded colors).
+ * - Strictly bound to VeeryaTheme.colors, MaterialTheme.typography, and LumaBentoCard glass optics.
  */
 @Composable
 fun TrainHomeScreen(
@@ -89,11 +95,16 @@ fun TrainHomeScreen(
     onOpenExerciseLibrary: () -> Unit,
     onOpenSplitsCustomizer: () -> Unit,
     onOpenWorkoutHistory: () -> Unit,
-    customization: AppCustomization = AppCustomization()
+    customization: AppCustomization = AppCustomization(),
+    isEstimatingAiCalories: Boolean = false,
+    todayCaloriesAiEstimated: Boolean = false,
+    onOpenShareStudio: () -> Unit = {},
+    onEstimateTodayCaloriesWithAi: (() -> Unit)? = null
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     val clock = rememberLiveClockSnapshot()
+    val userName = LocalVeeryaUserName.current
     var quoteCycle by remember(clock.hourOfDay, clock.dateKey) { mutableIntStateOf(0) }
 
     val todayKey = clock.dateKey
@@ -102,7 +113,9 @@ fun TrainHomeScreen(
     }
     val isDoneForToday = activeSession == null && todayCompletedWorkouts.isNotEmpty()
 
-    val scheduleContext = remember(customization) { UserScheduleContext.from(customization) }
+    val scheduleContext = remember(customization, userName) {
+        UserScheduleContext.from(customization, displayName = userName)
+    }
     val dailyQuote = remember(clock, workouts.size, scheduleContext, quoteCycle) {
         ScheduleWittyQuotes.quoteFor(
             context = QuoteScreenContext.TRAIN,
@@ -186,7 +199,6 @@ fun TrainHomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(vc.background)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -208,98 +220,128 @@ fun TrainHomeScreen(
             ) {
                 Text(
                     text = "Train.",
+                    style = MaterialTheme.typography.displaySmall,
                     color = vc.foreground,
-                    fontSize = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.8).sp,
                     modifier = Modifier.testTag("train_header_title")
                 )
-                Text(
-                    text = dailyQuote,
-                    color = vc.muted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            haptics.tap()
-                            quoteCycle += 1
-                        }
-                        .testTag("train_witty_quote")
-                )
+                if (customization.quotesEnabled) {
+                    Text(
+                        text = dailyQuote,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = vc.muted,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                haptics.tap()
+                                quoteCycle += 1
+                            }
+                            .testTag("train_witty_quote")
+                    )
+                }
                 if (todayCaloriesBurned > 0) {
                     Text(
-                        text = "$todayCaloriesBurned kcal burned today",
+                        text = if (todayCaloriesAiEstimated) {
+                            "$todayCaloriesBurned kcal burned today · AI"
+                        } else {
+                            "$todayCaloriesBurned kcal burned today"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
                         color = vc.accent,
-                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
-                modifier = Modifier
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onOpenExerciseLibrary)
-                    .testTag("train_open_library_pill")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Small Share button directly on the Train screen header
+                Surface(
+                    shape = CircleShape,
+                    color = vc.surfaceGlass,
+                    border = BorderStroke(1.dp, vc.border),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptics.tap()
+                            onOpenShareStudio()
+                        }
+                        .testTag("train_header_share_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = "Open Exercise Library",
-                        tint = vc.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Library",
-                        color = vc.foreground,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share today's training summary",
+                            tint = vc.accent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = vc.surfaceGlass,
+                    border = BorderStroke(1.dp, vc.border),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onOpenExerciseLibrary)
+                        .testTag("train_open_library_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = "Open Exercise Library",
+                            tint = vc.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Library",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = vc.foreground,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
 
         // ═══ IN PROGRESS BANNER (Resume / Discard) ═══
         if (activeSession != null) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = vc.accentSoft,
-                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)),
+            LumaBentoCard(
+                cornerRadius = 18.dp,
+                accentHighlight = true,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("train_in_progress_banner")
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "IN PROGRESS",
+                            style = MaterialTheme.typography.labelMedium,
                             color = vc.accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.sp
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = "${activeSession.title} · ${activeSession.totalCompletedSets} sets logged",
+                            style = MaterialTheme.typography.titleSmall,
                             color = vc.foreground,
-                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -312,7 +354,7 @@ fun TrainHomeScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = vc.surfaceElevated,
+                            color = vc.surfaceGlass,
                             border = BorderStroke(1.dp, vc.border),
                             modifier = Modifier
                                 .height(44.dp)
@@ -333,8 +375,8 @@ fun TrainHomeScreen(
                                 )
                                 Text(
                                     text = "Discard",
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = vc.dangerText,
-                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -355,8 +397,8 @@ fun TrainHomeScreen(
                             ) {
                                 Text(
                                     text = "Resume",
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = vc.onAccent,
-                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -368,18 +410,16 @@ fun TrainHomeScreen(
 
         // ═══ TODAY'S SESSION — MINIMIZED DONE CARD OR PRIMARY FOCAL CARD ═══
         if (isDoneForToday) {
-            Surface(
-                shape = RoundedCornerShape(vc.cardCornerRadius),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.40f)),
+            LumaBentoCard(
+                cornerRadius = vc.cardCornerRadius,
+                accentHighlight = true,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("train_todays_session_done_card")
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -405,171 +445,46 @@ fun TrainHomeScreen(
                     ) {
                         Text(
                             text = "TODAY'S SESSION",
+                            style = MaterialTheme.typography.labelMedium,
                             color = vc.accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Text(
-                            text = "Done for today",
-                            color = vc.foreground,
-                            fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
+                            text = "Done for today",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = vc.foreground,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
                             text = "Ready for tomorrow",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = vc.muted,
-                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
                 }
             }
-        } else {
-        Surface(
-            shape = RoundedCornerShape(vc.cardCornerRadius),
-            color = vc.surfaceElevated,
-            border = BorderStroke(1.dp, vc.border),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("train_todays_session_card")
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+
+            // Customizable Share Story CTA directly below "Done for today" + AI Calorie trigger
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (activeSession != null) "ACTIVE SESSION" else "TODAY'S SESSION",
-                        color = vc.accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.2.sp
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = vc.accentSoft,
-                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.35f))
-                    ) {
-                        Text(
-                            text = if (activeProgram?.isHiitMode == true) {
-                                "${activeProgram.hiitWorkSeconds}s/${activeProgram.hiitRestSeconds}s HIIT"
-                            } else {
-                                "$avgFreshness% Ready · ~${activeProgram?.sessionMinutes ?: autoRec.estimatedMinutes}m"
-                            },
-                            color = vc.accent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("train_readiness_summary")
-                        )
-                    }
-                }
-
-                Text(
-                    text = sessionTitle,
-                    color = vc.foreground,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                // Exactly 3 numbered preview rows with "+N" overflow pill on row 3
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    previewThree.forEachIndexed { idx, (name, muscle) ->
-                        val isThirdWithOverflow = idx == 2 && overflowCount > 0
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(vc.surfaceField)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(vc.accentSoft)
-                                ) {
-                                    Text(
-                                        text = "${idx + 1}",
-                                        color = vc.accent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = name,
-                                        color = vc.foreground,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = muscle,
-                                        color = vc.muted,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            if (isThirdWithOverflow) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = vc.accentSoft,
-                                    border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
-                                    modifier = Modifier.testTag("train_session_overflow_badge")
-                                ) {
-                                    Text(
-                                        text = "+$overflowCount",
-                                        color = vc.accent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Glossy accentFill CTA ("Start The Session" or "Resume Active Session")
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
+                        .weight(1f)
+                        .height(50.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(vc.accent)
                         .background(glossyAccentBrush)
                         .clickable {
-                            if (activeSession != null) onResumeActiveSession() else onStartTodaySession()
+                            haptics.select()
+                            onOpenShareStudio()
                         }
-                        .testTag("train_primary_session_cta"),
+                        .testTag("train_done_share_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Top specular reflection hairline
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -582,50 +497,257 @@ fun TrainHomeScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = if (activeSession != null) "Resume active session" else "Start the session",
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share today's summary story",
                             tint = vc.onAccent,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (activeSession != null) "Resume Active Session" else "Start The Session",
+                            text = "Share Story Card",
+                            style = MaterialTheme.typography.titleSmall,
                             color = vc.onAccent,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
+
+                if (onEstimateTodayCaloriesWithAi != null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = vc.surfaceGlass,
+                        border = BorderStroke(1.dp, vc.border),
+                        modifier = Modifier
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(enabled = !isEstimatingAiCalories) {
+                                haptics.tap()
+                                onEstimateTodayCaloriesWithAi()
+                            }
+                            .testTag("train_done_ai_kcal_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (isEstimatingAiCalories) {
+                                CircularProgressIndicator(
+                                    color = vc.accent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Estimate workout calories with AI",
+                                    tint = vc.accent,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Text(
+                                text = if (isEstimatingAiCalories) "AI..." else "AI Kcal",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = vc.foreground,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
-        }
+        } else {
+            LumaBentoCard(
+                cornerRadius = vc.cardCornerRadius,
+                accentHighlight = activeSession != null,
+                contentPadding = PaddingValues(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("train_todays_session_card")
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (activeSession != null) "ACTIVE SESSION" else "TODAY'S SESSION",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = vc.accent,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = vc.accentSoft,
+                            border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = if (activeProgram?.isHiitMode == true) {
+                                    "${activeProgram.hiitWorkSeconds}s/${activeProgram.hiitRestSeconds}s HIIT"
+                                } else {
+                                    "$avgFreshness% Ready · ~${activeProgram?.sessionMinutes ?: autoRec.estimatedMinutes}m"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = vc.accent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .testTag("train_readiness_summary")
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = sessionTitle,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = vc.foreground,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    // Exactly 3 numbered preview rows with "+N" overflow pill on row 3
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        previewThree.forEachIndexed { idx, (name, muscle) ->
+                            val isThirdWithOverflow = idx == 2 && overflowCount > 0
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(vc.surfaceField.copy(alpha = if (vc.isDark) 0.72f else 0.85f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(vc.accentSoft)
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = vc.accent,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = vc.foreground,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = muscle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = vc.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                if (isThirdWithOverflow) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = vc.accentSoft,
+                                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
+                                        modifier = Modifier.testTag("train_session_overflow_badge")
+                                    ) {
+                                        Text(
+                                            text = "+$overflowCount",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = vc.accent,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    // Glossy accentFill CTA ("Start The Session" or "Resume Active Session")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(vc.accent)
+                            .background(glossyAccentBrush)
+                            .clickable {
+                                if (activeSession != null) onResumeActiveSession() else onStartTodaySession()
+                            }
+                            .testTag("train_primary_session_cta"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Top specular reflection hairline
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(glossyTopRimBrush)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = if (activeSession != null) "Resume active session" else "Start the session",
+                                tint = vc.onAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (activeSession != null) "Resume Active Session" else "Start The Session",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = vc.onAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // ═══ OTHER MENUS SECTION ═══
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "OTHER MENUS",
+                style = MaterialTheme.typography.labelMedium,
                 color = vc.muted,
-                fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.2.sp,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
             // Primary curved-arrow Session Builder row
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
+            LumaBentoCard(
+                cornerRadius = 18.dp,
+                onClick = onOpenSessionBuilder,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onOpenSessionBuilder)
                     .testTag("train_menu_session_builder")
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -648,14 +770,14 @@ fun TrainHomeScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Session Builder",
+                            style = MaterialTheme.typography.titleMedium,
                             color = vc.foreground,
-                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "11-question wizard · Build custom splits & variations",
+                            style = MaterialTheme.typography.bodySmall,
                             color = vc.muted,
-                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -698,27 +820,22 @@ fun TrainHomeScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "HEATMAP",
+                style = MaterialTheme.typography.labelMedium,
                 color = vc.muted,
-                fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.2.sp,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
-            Surface(
-                shape = RoundedCornerShape(vc.cardCornerRadius),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
+            LumaBentoCard(
+                cornerRadius = vc.cardCornerRadius,
+                onClick = onOpenAnatomyHeatmap,
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(vc.cardCornerRadius))
-                    .clickable(onClick = onOpenAnatomyHeatmap)
                     .testTag("train_heatmap_card")
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -735,25 +852,24 @@ fun TrainHomeScreen(
                         ) {
                             Text(
                                 text = "$avgFreshness% RECOVERED",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = vc.accent,
-                                fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
 
                         Text(
                             text = "Muscle Readiness",
+                            style = MaterialTheme.typography.headlineSmall,
                             color = vc.foreground,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Bold
                         )
 
                         Text(
                             text = "Inspect 3D anatomy fatigue & tap any muscle to train.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = vc.muted,
-                            fontSize = 12.sp,
                             lineHeight = 17.sp
                         )
 
@@ -764,13 +880,13 @@ fun TrainHomeScreen(
                             topReadyMuscles.take(2).forEach { snap ->
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = vc.surfaceField,
+                                    color = vc.surfaceField.copy(alpha = if (vc.isDark) 0.72f else 0.85f),
                                     border = BorderStroke(1.dp, vc.border)
                                 ) {
                                     Text(
                                         text = "${snap.muscle.label} ${snap.freshnessPercent}%",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = vc.foreground,
-                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -783,7 +899,7 @@ fun TrainHomeScreen(
                     // Live 3D anatomy preview
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = vc.surfaceField,
+                        color = vc.surfaceField.copy(alpha = if (vc.isDark) 0.65f else 0.82f),
                         border = BorderStroke(1.dp, vc.border),
                         modifier = Modifier
                             .width(92.dp)
@@ -816,19 +932,14 @@ private fun TrainQuickMenuCard(
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = vc.surfaceElevated,
-        border = BorderStroke(1.dp, vc.border),
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTag)
+    LumaBentoCard(
+        cornerRadius = 16.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp),
+        modifier = modifier.testTag(testTag)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
@@ -848,16 +959,16 @@ private fun TrainQuickMenuCard(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
+                    style = MaterialTheme.typography.titleSmall,
                     color = vc.foreground,
-                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
                     color = vc.muted,
-                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

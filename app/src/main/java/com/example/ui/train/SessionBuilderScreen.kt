@@ -44,6 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -77,6 +78,7 @@ import com.example.domain.WizardSplit
 import com.example.domain.WizardTimeBudget
 import com.example.domain.WizardTrainingAge
 import com.example.domain.WizardWarmUpRestStyle
+import com.example.ui.components.LumaBentoCard
 import com.example.ui.theme.VeeryaTheme
 import java.util.Locale
 
@@ -134,7 +136,6 @@ fun SessionBuilderScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(vc.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -163,7 +164,7 @@ fun SessionBuilderScreen(
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = vc.surfaceElevated,
+                color = vc.surfaceGlass,
                 border = BorderStroke(1.dp, vc.border)
             ) {
                 Text(
@@ -172,10 +173,9 @@ fun SessionBuilderScreen(
                     } else {
                         "BLUEPRINT READY"
                     },
+                    style = MaterialTheme.typography.labelMedium,
                     color = vc.accent,
-                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
@@ -439,33 +439,27 @@ private fun WizardVariationsAllocationPage(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "SESSION VARIATIONS & SPLIT",
+                    style = MaterialTheme.typography.labelMedium,
                     color = vc.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "How many variations per session, and how should they split?",
+                    style = MaterialTheme.typography.headlineMedium,
                     color = vc.foreground,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 30.sp
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
 
         // 1. Total Variations Selector (4..8)
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
+            LumaBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -473,14 +467,14 @@ private fun WizardVariationsAllocationPage(
                     ) {
                         Text(
                             text = "Variations Per Session",
+                            style = MaterialTheme.typography.titleMedium,
                             color = vc.foreground,
-                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "$total movements",
+                            style = MaterialTheme.typography.titleSmall,
                             color = vc.accent,
-                            fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -528,20 +522,16 @@ private fun WizardVariationsAllocationPage(
 
         // 2. Main vs. Lighter Muscle Movement Split (Smart Presets + Custom Steppers)
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
+            LumaBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Main vs. Lighter Muscle Allocation",
+                        style = MaterialTheme.typography.titleMedium,
                         color = vc.foreground,
-                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -685,20 +675,16 @@ private fun WizardVariationsAllocationPage(
 
         // 3. Sets Per Muscle Role (Primary 3-6, Secondary 2-6)
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
+            LumaBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Working Sets Per Muscle Role",
+                        style = MaterialTheme.typography.titleMedium,
                         color = vc.foreground,
-                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -945,40 +931,32 @@ private fun WizardQuestionPage(
             ) {
                 Text(
                     text = eyebrow,
+                    style = MaterialTheme.typography.labelMedium,
                     color = vc.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = prompt,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = vc.foreground,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 32.sp
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
 
         items(options, key = { it.key }) { option ->
             val isSelected = option.key == selectedKey
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (isSelected) vc.accentSoft else vc.surfaceElevated,
-                border = BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) vc.accent else vc.border
-                ),
+            LumaBentoCard(
+                cornerRadius = 18.dp,
+                accentHighlight = isSelected,
+                onClick = { onSelectOption(option.key) },
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { onSelectOption(option.key) }
                     .testTag("wizard_option_${option.key}")
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -988,16 +966,15 @@ private fun WizardQuestionPage(
                     ) {
                         Text(
                             text = option.title,
+                            style = MaterialTheme.typography.titleMedium,
                             color = if (isSelected) vc.accent else vc.foreground,
-                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         if (!option.subtitle.isNullOrBlank()) {
                             Text(
                                 text = option.subtitle,
-                                color = vc.muted,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
+                                style = MaterialTheme.typography.bodySmall,
+                                color = vc.muted
                             )
                         }
                     }
@@ -1055,16 +1032,15 @@ private fun BlueprintSummaryPage(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "CUSTOMIZABLE BLUEPRINT",
+                    style = MaterialTheme.typography.labelMedium,
                     color = vc.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Tune Your Program",
+                    style = MaterialTheme.typography.headlineMedium,
                     color = vc.foreground,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Bold
                 )
                 OutlinedTextField(
                     value = blueprint.name,
@@ -1077,8 +1053,8 @@ private fun BlueprintSummaryPage(
                         unfocusedBorderColor = vc.border,
                         focusedTextColor = vc.foreground,
                         unfocusedTextColor = vc.foreground,
-                        focusedContainerColor = vc.surfaceField,
-                        unfocusedContainerColor = vc.surfaceField,
+                        focusedContainerColor = vc.surfaceGlass,
+                        unfocusedContainerColor = vc.surfaceGlass,
                         cursorColor = vc.accent
                     ),
                     modifier = Modifier
@@ -1108,16 +1084,12 @@ private fun BlueprintSummaryPage(
 
         items(blueprint.exercises, key = { it.slotId }) { spec ->
             val minRoleSets = ProgressionEngine.minSetsForRole(spec.isPrimaryMuscle)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = vc.surfaceElevated,
-                border = BorderStroke(1.dp, vc.border),
+            LumaBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

@@ -6,18 +6,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,29 +32,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,21 +68,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AnatomicalMuscle
 import com.example.data.TrainCatalog36
 import com.example.data.WorkoutLog
+import com.example.domain.DailyDisciplineDay
+import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgressionEngine
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.share.SocialStorySharer
@@ -87,12 +106,45 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
- * Immutable data payload rendered onto the 9:16 Instagram / Downloadable Workout Card.
+ * Snapshot of the 4 daily discipline rings (Charya, Train, Fuel, Steps) for the Share Story card.
+ */
+data class ShareDailyRingsSnapshot(
+    val charyaProgress: Float = 0f,
+    val trainProgress: Float = 0f,
+    val fuelProgress: Float = 0f,
+    val stepsProgress: Float = 0f,
+    val charyaLabel: String = "0/0",
+    val trainLabel: String = "0/1",
+    val fuelLabel: String = "0 kcal",
+    val stepsLabel: String = "0"
+) {
+    val averagePercent: Int
+        get() = (((charyaProgress.coerceIn(0f, 1f) +
+            trainProgress.coerceIn(0f, 1f) +
+            fuelProgress.coerceIn(0f, 1f) +
+            stepsProgress.coerceIn(0f, 1f)) / 4f) * 100f).roundToInt().coerceIn(0, 100)
+}
+
+/**
+ * Selectable visual graphic embedded inside the Share to Story glass capsule.
+ * Default is HEATMAP (2-row glowing matrix + streak) and switchable to DAILY_RINGS, MUSCLE_MAP, or NONE.
+ */
+enum class ShareCardVisualOption(val label: String) {
+    HEATMAP("Heatmap"),
+    DAILY_RINGS("Daily Rings"),
+    MUSCLE_MAP("Muscle Map"),
+    NONE("Minimal")
+}
+
+/**
+ * Immutable data payload rendered onto the 9:16 Share to Story Workout Card.
  */
 data class TrainShareCardData(
     val title: String,
@@ -107,13 +159,32 @@ data class TrainShareCardData(
     val prExerciseNames: List<String> = emptyList(),
     val workedMuscles: List<String> = emptyList(),
     val streakDays: Int = 0,
-    val highlightExercises: List<String> = emptyList()
+    val highlightExercises: List<String> = emptyList(),
+    val todaySteps: Int = 0,
+    val stepGoal: Int = 10_000,
+    val proteinGrams: Int = 0,
+    val proteinTargetGrams: Int = 150,
+    val foodCaloriesToday: Int = 0,
+    val dailyRings: ShareDailyRingsSnapshot? = null,
+    val disciplineDays: List<DailyDisciplineDay> = emptyList(),
+    val muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot> = emptyMap(),
+    val isAiCalorieEstimate: Boolean = false,
+    val isManualCalorieOverride: Boolean = false,
+    val aiCalorieNote: String = ""
 ) {
     companion object {
         fun fromSessionReport(
             report: SessionCompleteReport,
             weightUnit: String,
-            streakDays: Int = 0
+            streakDays: Int = 0,
+            todaySteps: Int = 0,
+            stepGoal: Int = 10_000,
+            proteinGrams: Int = 0,
+            proteinTargetGrams: Int = 150,
+            foodCaloriesToday: Int = 0,
+            dailyRings: ShareDailyRingsSnapshot? = null,
+            disciplineDays: List<DailyDisciplineDay> = emptyList(),
+            muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot> = emptyMap()
         ): TrainShareCardData {
             val volDisplay = ProgressionEngine.formatWeight(report.totalVolumeKg, weightUnit)
             val dateFormatted = SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date())
@@ -129,7 +200,18 @@ data class TrainShareCardData(
                 prCount = report.prCount,
                 prExerciseNames = report.prExerciseNames,
                 workedMuscles = report.workedMuscles.map { it.label },
-                streakDays = streakDays
+                streakDays = streakDays,
+                todaySteps = todaySteps,
+                stepGoal = stepGoal.coerceAtLeast(1000),
+                proteinGrams = proteinGrams,
+                proteinTargetGrams = proteinTargetGrams.coerceAtLeast(40),
+                foodCaloriesToday = foodCaloriesToday,
+                dailyRings = dailyRings,
+                disciplineDays = disciplineDays,
+                muscleReadiness = muscleReadiness,
+                isAiCalorieEstimate = report.isAiCalorieEstimate,
+                isManualCalorieOverride = report.isManualCalorieOverride,
+                aiCalorieNote = report.aiCalorieBreakdown
             )
         }
 
@@ -137,50 +219,76 @@ data class TrainShareCardData(
             dateKey: String,
             logs: List<WorkoutLog>,
             weightUnit: String,
-            streakDays: Int = 0
+            streakDays: Int = 0,
+            overrideCaloriesBurned: Int? = null,
+            todaySteps: Int = 0,
+            stepGoal: Int = 10_000,
+            proteinGrams: Int = 0,
+            proteinTargetGrams: Int = 150,
+            foodCaloriesToday: Int = 0,
+            dailyRings: ShareDailyRingsSnapshot? = null,
+            disciplineDays: List<DailyDisciplineDay> = emptyList(),
+            muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot> = emptyMap(),
+            isAiCalorieEstimate: Boolean = false
         ): TrainShareCardData {
             val totalVolKg = logs.sumOf { it.weight * it.sets * it.reps }
             val totalSets = logs.sumOf { it.sets }
-            val estMinutes = (totalSets * 3).coerceIn(15, 120)
-            val estCalories = (estMinutes * 6.0).toInt().coerceAtLeast(60)
+            val loggedMinutes = logs.sumOf { it.durationMinutes.coerceAtLeast(0) }
+            val estMinutes = if (loggedMinutes > 0) loggedMinutes else (totalSets * 3).coerceIn(15, 120)
+            val loggedCalories = logs.sumOf { it.caloriesBurned.coerceAtLeast(0) }
+            val estCalories = when {
+                overrideCaloriesBurned != null && overrideCaloriesBurned > 0 -> overrideCaloriesBurned
+                loggedCalories > 0 -> loggedCalories
+                logs.isEmpty() -> 0
+                else -> (estMinutes * 6.0).toInt().coerceAtLeast(60)
+            }
             val muscles = logs.mapNotNull { log ->
                 TrainCatalog36.findByName(log.exercise)?.primaryMuscle?.label
             }.distinct()
-            val primaryFocus = muscles.take(2).joinToString(" & ").ifBlank { "Strength Session" }
+            val primaryFocus = muscles.take(2).joinToString(" & ").ifBlank { "Daily Discipline" }
             return TrainShareCardData(
-                title = "$primaryFocus Session",
-                splitType = "${logs.size} Movements",
+                title = if (logs.isEmpty()) "Today's Summary" else "$primaryFocus Session",
+                splitType = if (logs.isEmpty()) "Active Recovery" else "${logs.size} Movements",
                 dateLabel = dateKey,
-                durationMinutes = estMinutes,
+                durationMinutes = if (logs.isEmpty()) 0 else estMinutes,
                 totalWorkingSets = totalSets,
                 totalVolumeDisplay = ProgressionEngine.formatWeight(totalVolKg, weightUnit),
                 caloriesBurned = estCalories,
                 workedMuscles = muscles,
                 streakDays = streakDays,
-                highlightExercises = logs.map { it.exercise }.distinct().take(3)
+                highlightExercises = logs.map { it.exercise }.distinct().take(3),
+                todaySteps = todaySteps,
+                stepGoal = stepGoal.coerceAtLeast(1000),
+                proteinGrams = proteinGrams,
+                proteinTargetGrams = proteinTargetGrams.coerceAtLeast(40),
+                foodCaloriesToday = foodCaloriesToday,
+                dailyRings = dailyRings,
+                disciplineDays = disciplineDays,
+                muscleReadiness = muscleReadiness,
+                isAiCalorieEstimate = isAiCalorieEstimate
             )
         }
     }
 }
 
-private enum class ShareCardBackdropStyle(val label: String) {
-    AMBIENT("Glow"),
-    CONTRAST("Bold")
-}
-
 /**
- * Full-screen 9:16 Shareable Workout Card Studio.
- * - Captures ONLY the pure 9:16 card via rememberGraphicsLayer() (zero buttons/chrome in export).
- * - Exports directly to Instagram Stories (ADD_TO_STORY), System Share Sheet, or Local Gallery
- *   Download (Pictures/VeeryaCharya via MediaStore with zero storage permissions).
- * - Optional custom gym photo backdrop via zero-permission Android Photo Picker (PickVisualMedia).
- * - Strictly bound to VeeryaTheme.colors (zero hardcoded hex colors).
+ * Full-screen 9:16 Share to Story Studio for Veerya Charya.
+ * - Matches the editorial atmospheric dark-glow Story design using active VeeryaTheme.colors.accent
+ *   with zero hardcoded hex colors.
+ * - Captures ONLY the pure 9:16 story artwork via rememberGraphicsLayer() so studio chrome,
+ *   Choose Photo / Default / Customize toggles, and Share CTAs never appear in exported PNGs.
+ * - Supports selective metric toggles (Calories Burnt, Workout Time, Steps, Fuel/Protein, Streak)
+ *   and visual imagery switching (Heatmap strip [default], Daily Rings, 3D Muscle Map, Minimal),
+ *   plus AI-first / manual calorie override support.
  */
 @Composable
 fun TrainShareCardOverlay(
     data: TrainShareCardData,
     onDismiss: () -> Unit,
-    onStatusMessage: (String) -> Unit = {}
+    onStatusMessage: (String) -> Unit = {},
+    isEstimatingAiCalories: Boolean = false,
+    onRequestAiCalories: (() -> Unit)? = null,
+    onManualCaloriesOverride: ((Int) -> Unit)? = null
 ) {
     BackHandler { onDismiss() }
     val vc = VeeryaTheme.colors
@@ -189,11 +297,29 @@ fun TrainShareCardOverlay(
     val scope = rememberCoroutineScope()
     val cardGraphicsLayer = rememberGraphicsLayer()
 
-    var styleIndex by remember { mutableIntStateOf(0) }
-    val activeStyle = ShareCardBackdropStyle.entries[styleIndex % ShareCardBackdropStyle.entries.size]
     var customPhotoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var inlineStatus by remember { mutableStateOf<String?>(null) }
+    var showCustomizeDrawer by remember { mutableStateOf(false) }
+    var showManualKcalDialog by remember { mutableStateOf(false) }
+
+    // Selective Input Toggles
+    var showCalories by remember { mutableStateOf(true) }
+    var showTime by remember { mutableStateOf(true) }
+    var showSteps by remember { mutableStateOf(data.todaySteps > 0) }
+    var showFuelPill by remember { mutableStateOf(data.proteinGrams > 0 || data.foodCaloriesToday > 0) }
+    var showStreak by remember { mutableStateOf(true) }
+    var visualOption by remember { mutableStateOf(ShareCardVisualOption.HEATMAP) }
+    var localManualCalories by remember(data.caloriesBurned) { mutableStateOf<Int?>(null) }
+
+    val effectiveCalories = localManualCalories ?: data.caloriesBurned
+    val effectiveData = remember(data, effectiveCalories, localManualCalories) {
+        data.copy(
+            caloriesBurned = effectiveCalories,
+            isManualCalorieOverride = data.isManualCalorieOverride || localManualCalories != null,
+            isAiCalorieEstimate = if (localManualCalories != null) false else data.isAiCalorieEstimate
+        )
+    }
 
     LaunchedEffect(inlineStatus) {
         if (inlineStatus != null) {
@@ -251,7 +377,7 @@ fun TrainShareCardOverlay(
                             SocialStorySharer.exportStoryBitmapToUri(context, capturedBitmap)
                         }
                         if (uri == null) {
-                            inlineStatus = "Failed to render share card"
+                            inlineStatus = "Failed to render story card"
                         } else {
                             haptics.success()
                             val result = SocialStorySharer.shareToSocial(context, uri, target)
@@ -284,93 +410,311 @@ fun TrainShareCardOverlay(
         }
     }
 
+    val stageObsidian = lerp(vc.background, Color.Black, if (vc.isDark) 0.92f else 0.96f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(vc.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .background(stageObsidian)
             .testTag("train_share_card_overlay")
     ) {
-        Column(
+        // ═══ FULL-BLEED 9:16 CAPTURED STORY CANVAS ═══
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .align(Alignment.Center),
+            contentAlignment = Alignment.Center
         ) {
-            // Top Studio Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(9f / 16f, matchHeightConstraintsFirst = true)
+                    .drawWithContent {
+                        cardGraphicsLayer.record {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(cardGraphicsLayer)
+                    }
+                    .testTag("train_share_card_canvas")
             ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("train_share_close_button")
-                ) {
+                EditorialStoryCardCanvas(
+                    data = effectiveData,
+                    customPhotoBitmap = customPhotoBitmap,
+                    showCalories = showCalories,
+                    showTime = showTime,
+                    showSteps = showSteps,
+                    showFuelPill = showFuelPill,
+                    showStreak = showStreak,
+                    visualOption = visualOption,
+                    bottomSafePaddingDp = if (showCustomizeDrawer) 248 else 168
+                )
+            }
+        }
+
+        // ═══ TOP STUDIO CHROME (NOT CAPTURED IN EXPORT) ═══
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDismiss)
+                    .testTag("train_share_back_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close share card studio",
-                        tint = vc.foreground
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
+            }
 
+            Text(
+                text = "SHARE TO STORY",
+                color = Color.White.copy(alpha = 0.88f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.8.sp
+            )
+
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDismiss)
+                    .testTag("train_share_close_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close share studio",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        // Inline toast/status pill
+        AnimatedVisibility(
+            visible = inlineStatus != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = stageObsidian.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, vc.accent)
+            ) {
                 Text(
-                    text = "Share Workout Card",
-                    color = vc.foreground,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+                    text = inlineStatus.orEmpty(),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                 )
+            }
+        }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = vc.surfaceElevated,
-                        border = BorderStroke(1.dp, vc.border),
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable {
-                                haptics.select()
-                                if (customPhotoBitmap != null) {
-                                    customPhotoBitmap = null
-                                } else {
-                                    styleIndex += 1
-                                }
-                            }
-                            .testTag("train_share_style_button")
+        // ═══ BOTTOM FLOATING STUDIO CONTROLS (NOT CAPTURED IN EXPORT) ═══
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Expandable Selective Inputs & Visual Graphic Customizer Drawer
+            AnimatedVisibility(
+                visible = showCustomizeDrawer,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = stageObsidian.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("train_share_customize_drawer")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Imagery Graphic Selector Row (Heatmap default <-> Daily Rings <-> Muscle Map <-> Minimal)
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = "Switch card style",
-                                tint = vc.accent,
-                                modifier = Modifier.size(16.dp)
-                            )
                             Text(
-                                text = if (customPhotoBitmap != null) "Theme" else activeStyle.label,
-                                color = vc.foreground,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                text = "GRAPHIC",
+                                color = Color.White.copy(alpha = 0.56f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(end = 4.dp)
+                            )
+                            ShareCardVisualOption.entries.forEach { option ->
+                                val selected = visualOption == option
+                                ShareCustomizerPill(
+                                    label = option.label,
+                                    selected = selected,
+                                    accent = vc.accent,
+                                    onAccent = vc.onAccent,
+                                    onClick = {
+                                        haptics.select()
+                                        visualOption = option
+                                    },
+                                    modifier = Modifier.testTag("train_share_visual_${option.name.lowercase()}")
+                                )
+                            }
+                        }
+
+                        // Selective Input Toggles Row + AI / Manual Kcal
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "STATS",
+                                color = Color.White.copy(alpha = 0.56f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(end = 4.dp)
+                            )
+                            ShareCustomizerPill(
+                                label = "Calories",
+                                selected = showCalories,
+                                accent = vc.accent,
+                                onAccent = vc.onAccent,
+                                onClick = {
+                                    haptics.select()
+                                    showCalories = !showCalories
+                                },
+                                modifier = Modifier.testTag("train_share_toggle_calories")
+                            )
+                            ShareCustomizerPill(
+                                label = "Time",
+                                selected = showTime,
+                                accent = vc.accent,
+                                onAccent = vc.onAccent,
+                                onClick = {
+                                    haptics.select()
+                                    showTime = !showTime
+                                },
+                                modifier = Modifier.testTag("train_share_toggle_time")
+                            )
+                            ShareCustomizerPill(
+                                label = "Steps",
+                                selected = showSteps,
+                                accent = vc.accent,
+                                onAccent = vc.onAccent,
+                                onClick = {
+                                    haptics.select()
+                                    showSteps = !showSteps
+                                },
+                                modifier = Modifier.testTag("train_share_toggle_steps")
+                            )
+                            ShareCustomizerPill(
+                                label = "Fuel",
+                                selected = showFuelPill,
+                                accent = vc.accent,
+                                onAccent = vc.onAccent,
+                                onClick = {
+                                    haptics.select()
+                                    showFuelPill = !showFuelPill
+                                },
+                                modifier = Modifier.testTag("train_share_toggle_fuel")
+                            )
+                            ShareCustomizerPill(
+                                label = "Streak",
+                                selected = showStreak,
+                                accent = vc.accent,
+                                onAccent = vc.onAccent,
+                                onClick = {
+                                    haptics.select()
+                                    showStreak = !showStreak
+                                },
+                                modifier = Modifier.testTag("train_share_toggle_streak")
+                            )
+                            if (onRequestAiCalories != null) {
+                                ShareCustomizerActionPill(
+                                    label = if (isEstimatingAiCalories) "AI..." else "AI Kcal",
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    accent = vc.accent,
+                                    enabled = !isEstimatingAiCalories,
+                                    onClick = {
+                                        haptics.tap()
+                                        localManualCalories = null
+                                        onRequestAiCalories()
+                                    },
+                                    modifier = Modifier.testTag("train_share_ai_kcal_button")
+                                )
+                            }
+                            ShareCustomizerActionPill(
+                                label = "Edit Kcal",
+                                icon = Icons.Rounded.Edit,
+                                accent = vc.accent,
+                                enabled = true,
+                                onClick = {
+                                    haptics.tap()
+                                    showManualKcalDialog = true
+                                },
+                                modifier = Modifier.testTag("train_share_edit_kcal_button")
                             )
                         }
                     }
+                }
+            }
 
+            // Mockup-matched Floating Pill Segmented Control: [ Choose Photo | Default | Customize ]
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = stageObsidian.copy(alpha = 0.84f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier.testTag("train_share_backdrop_bar")
+            ) {
+                Row(
+                    modifier = Modifier.padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val isPhotoActive = customPhotoBitmap != null
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (customPhotoBitmap != null) vc.accentSoft else vc.surfaceElevated,
-                        border = BorderStroke(1.dp, if (customPhotoBitmap != null) vc.accent else vc.border),
+                        color = if (isPhotoActive) vc.accent else Color.Transparent,
                         modifier = Modifier
-                            .height(40.dp)
+                            .height(38.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable {
+                                haptics.tap()
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
@@ -378,81 +722,87 @@ fun TrainShareCardOverlay(
                             .testTag("train_share_photo_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Image,
+                                contentDescription = "Choose custom photo backdrop",
+                                tint = if (isPhotoActive) vc.onAccent else Color.White.copy(alpha = 0.90f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Choose Photo",
+                                color = if (isPhotoActive) vc.onAccent else Color.White.copy(alpha = 0.92f),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (!isPhotoActive) vc.accent else Color.Transparent,
+                        modifier = Modifier
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                haptics.select()
+                                customPhotoBitmap = null
+                            }
+                            .testTag("train_share_style_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 15.dp)
+                        ) {
+                            Text(
+                                text = "Default",
+                                color = if (!isPhotoActive) vc.onAccent else Color.White.copy(alpha = 0.84f),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (showCustomizeDrawer) Color.White.copy(alpha = 0.18f) else Color.Transparent,
+                        modifier = Modifier
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                haptics.select()
+                                showCustomizeDrawer = !showCustomizeDrawer
+                            }
+                            .testTag("train_share_customize_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = "Add custom gym photo background",
-                                tint = vc.accent,
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Customize story stats and visuals",
+                                tint = Color.White,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Photo",
-                                color = if (customPhotoBitmap != null) vc.accent else vc.foreground,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                text = "Edit",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                 }
             }
 
-            // Inline confirmation pill
-            AnimatedVisibility(
-                visible = inlineStatus != null,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = vc.accentSoft,
-                    border = BorderStroke(1.dp, vc.accent)
-                ) {
-                    Text(
-                        text = inlineStatus.orEmpty(),
-                        color = vc.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
-            // 9:16 Captured Card Preview
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(9f / 16f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .drawWithContent {
-                            cardGraphicsLayer.record {
-                                this@drawWithContent.drawContent()
-                            }
-                            drawLayer(cardGraphicsLayer)
-                        }
-                        .testTag("train_share_card_canvas")
-                ) {
-                    TrainShareCardContent(
-                        data = data,
-                        style = activeStyle,
-                        customPhotoBitmap = customPhotoBitmap
-                    )
-                }
-            }
-
-            // Bottom Export Actions (Instagram Story, Download PNG, System Share)
+            // Bottom Primary CTA Row: Vibrant "Share to Instagram Stories" + Small Share + Download
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -465,8 +815,8 @@ fun TrainShareCardOverlay(
                         contentColor = vc.onAccent
                     ),
                     modifier = Modifier
-                        .weight(1.35f)
-                        .height(52.dp)
+                        .weight(1f)
+                        .height(54.dp)
                         .testTag("train_share_instagram_button")
                 ) {
                     if (isExporting) {
@@ -477,420 +827,651 @@ fun TrainShareCardOverlay(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "Share card to Instagram Story",
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Rounded.IosShare,
+                            contentDescription = "Share to Instagram Stories",
+                            modifier = Modifier.size(19.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Instagram",
-                            fontSize = 14.sp,
+                            text = "Share to Instagram Stories",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = { executeExport("DOWNLOAD") },
-                    enabled = !isExporting,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, vc.accent),
-                    modifier = Modifier
-                        .weight(1.15f)
-                        .height(52.dp)
-                        .testTag("train_share_download_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = "Download workout card to gallery",
-                        tint = vc.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Download",
-                        color = vc.accent,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = vc.surfaceElevated,
-                    border = BorderStroke(1.dp, vc.border),
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(enabled = !isExporting) { executeExport("GENERAL") }
-                        .testTag("train_share_more_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "More share options",
-                            tint = vc.foreground,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TrainShareCardContent(
-    data: TrainShareCardData,
-    style: ShareCardBackdropStyle,
-    customPhotoBitmap: Bitmap?
-) {
-    val vc = VeeryaTheme.colors
-    val accent = vc.accent
-    val baseBg = if (style == ShareCardBackdropStyle.AMBIENT) vc.background else vc.surfaceElevated
-    val subtleGridColor = accent.copy(alpha = 0.08f)
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(baseBg)
-    ) {
-        if (customPhotoBitmap != null) {
-            Image(
-                bitmap = customPhotoBitmap.asImageBitmap(),
-                contentDescription = "Custom workout photo background",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            // Legible theme-bound vertical scrim
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                vc.background.copy(alpha = 0.55f),
-                                vc.background.copy(alpha = 0.35f),
-                                vc.background.copy(alpha = 0.88f),
-                                vc.background.copy(alpha = 0.96f)
-                            )
-                        )
-                    )
-            )
-        } else {
-            // Layered radial theme-accent glow + geometric training grid
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-
-                // Top-right accent aura
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accent.copy(alpha = if (style == ShareCardBackdropStyle.CONTRAST) 0.30f else 0.22f),
-                            accent.copy(alpha = 0f)
-                        ),
-                        center = Offset(w * 0.85f, h * 0.14f),
-                        radius = w * 0.85f
-                    ),
-                    radius = w * 0.85f,
-                    center = Offset(w * 0.85f, h * 0.14f)
-                )
-
-                // Bottom-left secondary aura
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.16f),
-                            accent.copy(alpha = 0f)
-                        ),
-                        center = Offset(w * 0.15f, h * 0.86f),
-                        radius = w * 0.72f
-                    ),
-                    radius = w * 0.72f,
-                    center = Offset(w * 0.15f, h * 0.86f)
-                )
-
-                // Crisp subtle architectural grid lines
-                val step = w / 6f
-                var x = step
-                while (x < w) {
-                    drawLine(
-                        color = subtleGridColor,
-                        start = Offset(x, 0f),
-                        end = Offset(x, h),
-                        strokeWidth = 1f
-                    )
-                    x += step
-                }
-                var y = step
-                while (y < h) {
-                    drawLine(
-                        color = subtleGridColor,
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1f
-                    )
-                    y += step
-                }
-            }
-        }
-
-        // Crisp inner frame border
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = vc.background.copy(alpha = 0f),
-            border = BorderStroke(1.2.dp, accent.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Header: Brand Pill + Date + Streak
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = accent,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FitnessCenter,
-                                        contentDescription = null,
-                                        tint = vc.onAccent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = "VEERYA CHARYA",
-                                    color = vc.foreground,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 1.2.sp
-                                )
-                                Text(
-                                    text = data.dateLabel.uppercase(Locale.US),
-                                    color = vc.muted,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp
-                                )
-                            }
-                        }
-
-                        if (data.streakDays > 0) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = vc.accentSoft,
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.6f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "${data.streakDays}D STREAK",
-                                        color = accent,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.6.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Split Tag + Session Title
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = vc.surfaceGlass.copy(alpha = 0.9f),
-                            border = BorderStroke(1.dp, vc.border)
-                        ) {
-                            Text(
-                                text = data.splitType.uppercase(Locale.US),
-                                color = accent,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        Text(
-                            text = data.title,
-                            color = vc.foreground,
-                            fontSize = 23.sp,
-                            lineHeight = 27.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                // Middle Hero Volume + PR Banner + 3-Tile Stats Strip
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = vc.surfaceElevated.copy(alpha = if (customPhotoBitmap != null) 0.82f else 0.92f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "TOTAL VOLUME MOVED",
-                                color = vc.muted,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.2.sp
-                            )
-                            Text(
-                                text = data.totalVolumeDisplay,
-                                color = accent,
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (data.prCount > 0) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(top = 2.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.EmojiEvents,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "${data.prCount} NEW PR${if (data.prCount > 1) "s" else ""}" +
-                                            if (data.prExerciseNames.isNotEmpty()) {
-                                                " · ${data.prExerciseNames.first()}"
-                                            } else "",
-                                        color = vc.foreground,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 3 Core Metric Tiles
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ShareCardMiniMetric(
-                            label = "SETS",
-                            value = "${data.totalWorkingSets}",
-                            modifier = Modifier.weight(1f),
-                            hasPhoto = customPhotoBitmap != null
+                // Compact Small Share Button (System Share Sheet)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(enabled = !isExporting) { executeExport("GENERAL") }
+                        .testTag("train_share_general_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share story card to other apps",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
                         )
-                        ShareCardMiniMetric(
-                            label = "TIME",
-                            value = "${data.durationMinutes}m",
-                            modifier = Modifier.weight(1f),
-                            hasPhoto = customPhotoBitmap != null
-                        )
-                        ShareCardMiniMetric(
-                            label = "BURN",
-                            value = "${data.caloriesBurned}",
-                            suffix = "kcal",
-                            modifier = Modifier.weight(1f),
-                            hasPhoto = customPhotoBitmap != null
-                        )
-                    }
-
-                    // Worked Muscles / Highlights Chips
-                    val chips = if (data.workedMuscles.isNotEmpty()) {
-                        data.workedMuscles.take(4)
-                    } else {
-                        data.highlightExercises.take(3)
-                    }
-                    if (chips.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            chips.forEach { label ->
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = vc.surfaceField.copy(alpha = if (customPhotoBitmap != null) 0.80f else 0.95f),
-                                    border = BorderStroke(1.dp, vc.border)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = vc.foreground,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 
-                // Footer Signature
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(vc.border)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "TRAIN · FUEL · CHARYA",
-                            color = accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.4.sp
-                        )
-                        Text(
-                            text = "SESSION LOGGED",
-                            color = vc.muted,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
+                // Compact Download Button (Gallery)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(enabled = !isExporting) { executeExport("DOWNLOAD") }
+                        .testTag("train_share_download_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = "Save story card to gallery",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+
+    if (showManualKcalDialog) {
+        ManualCalorieEditDialog(
+            initialCalories = effectiveCalories,
+            onConfirm = { manualVal ->
+                localManualCalories = manualVal
+                onManualCaloriesOverride?.invoke(manualVal)
+                showManualKcalDialog = false
+                inlineStatus = "Updated to $manualVal kcal"
+            },
+            onDismiss = { showManualKcalDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun EditorialStoryCardCanvas(
+    data: TrainShareCardData,
+    customPhotoBitmap: Bitmap?,
+    showCalories: Boolean,
+    showTime: Boolean,
+    showSteps: Boolean,
+    showFuelPill: Boolean,
+    showStreak: Boolean,
+    visualOption: ShareCardVisualOption,
+    bottomSafePaddingDp: Int
+) {
+    val vc = VeeryaTheme.colors
+    val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    val obsidian = Color.Black
+    val cardGlassFill = Color.White.copy(alpha = 0.08f)
+    val cardGlassBorder = Color.White.copy(alpha = 0.15f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(obsidian)
+    ) {
+        // ═══ 1. DYNAMIC ATMOSPHERIC BACKDROP OR CHOSEN PHOTO ═══
+        if (customPhotoBitmap != null) {
+            val img = remember(customPhotoBitmap) { customPhotoBitmap.asImageBitmap() }
+            Image(
+                bitmap = img,
+                contentDescription = "Custom story background photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Legibility gradient scrim so editorial summary pops cleanly over any photo
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to obsidian.copy(alpha = 0.28f),
+                                0.38f to obsidian.copy(alpha = 0.18f),
+                                0.62f to obsidian.copy(alpha = 0.72f),
+                                1.0f to obsidian.copy(alpha = 0.96f)
+                            )
+                        )
+                    )
+            )
+        } else {
+            // Dynamic Active Theme Accent Spotlight Glow matching the reference mockup
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(color = obsidian)
+                // Primary top-left radiant spotlight in active theme accent
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            vc.accent.copy(alpha = 0.92f),
+                            vc.accent.copy(alpha = 0.48f),
+                            vc.accent.copy(alpha = 0.14f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.12f, size.height * 0.08f),
+                        radius = size.width * 1.15f
+                    ),
+                    radius = size.width * 1.15f,
+                    center = Offset(size.width * 0.12f, size.height * 0.08f)
+                )
+                // Mid-left warm atmospheric bloom
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            vc.accent.copy(alpha = 0.42f),
+                            vc.accent.copy(alpha = 0.12f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.08f, size.height * 0.40f),
+                        radius = size.width * 0.82f
+                    ),
+                    radius = size.width * 0.82f,
+                    center = Offset(size.width * 0.08f, size.height * 0.40f)
+                )
+                // Subtle mid-right crimson/accent rim glow
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            vc.accent.copy(alpha = 0.34f),
+                            vc.accent.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.96f, size.height * 0.48f),
+                        radius = size.width * 0.65f
+                    ),
+                    radius = size.width * 0.65f,
+                    center = Offset(size.width * 0.96f, size.height * 0.48f)
+                )
+            }
+        }
+
+        // ═══ 2. TOP-RIGHT STYLIZED 'V' VEERYACHARYA MONOGRAM ═══
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 64.dp, end = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            VeeryaStoryMonogramV(
+                accent = vc.accent,
+                modifier = Modifier.size(width = 58.dp, height = 52.dp)
+            )
+            Text(
+                text = "VEERYACHARYA",
+                color = vc.accent.copy(alpha = 0.80f),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.0.sp
+            )
+        }
+
+        // ═══ 3. LOWER EDITORIAL SUMMARY STACK ═══
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = bottomSafePaddingDp.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Headline
+            Text(
+                text = "TODAY'S SUMMARY",
+                color = Color.White,
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Primary 2-Column Hero Metric Row with vertical accent divider
+            val heroItems = buildList {
+                if (showCalories) {
+                    val calLabel = when {
+                        data.isAiCalorieEstimate -> "CALORIES BURNT · AI"
+                        data.isManualCalorieOverride -> "CALORIES BURNT"
+                        else -> "CALORIES BURNT"
+                    }
+                    add(Triple("${numberFmt.format(data.caloriesBurned)}", "KCAL", calLabel))
+                }
+                if (showTime) {
+                    add(Triple("${data.durationMinutes}", "MIN", "TIME"))
+                }
+                if (showSteps && size < 2) {
+                    add(Triple(numberFmt.format(data.todaySteps), "STEPS", "DAILY STEPS"))
+                }
+            }
+
+            if (heroItems.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    heroItems.forEachIndexed { idx, (value, unit, caption) ->
+                        if (idx > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(44.dp)
+                                    .background(vc.accent.copy(alpha = 0.55f))
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = value,
+                                    color = Color.White,
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.Black,
+                                    lineHeight = 36.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = unit,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                text = caption,
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 1.0.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Glass Pill #1: Fuel / Protein &/or Steps Ring Capsule (matches mockup's ring pill!)
+            val showStepsInPill = showSteps && (showCalories && showTime)
+            if (showFuelPill || showStepsInPill) {
+                val pillProgress = when {
+                    showFuelPill && data.proteinTargetGrams > 0 ->
+                        (data.proteinGrams.toFloat() / data.proteinTargetGrams.toFloat()).coerceIn(0.08f, 1f)
+                    showStepsInPill && data.stepGoal > 0 ->
+                        (data.todaySteps.toFloat() / data.stepGoal.toFloat()).coerceIn(0.08f, 1f)
+                    else -> 0.72f
+                }
+                val pillText = buildList {
+                    if (showFuelPill) {
+                        add("${data.proteinGrams}G PROTEIN · ${numberFmt.format(data.foodCaloriesToday)} KCAL")
+                    }
+                    if (showStepsInPill) {
+                        add("${numberFmt.format(data.todaySteps)} STEPS")
+                    }
+                }.joinToString("  •  ")
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardGlassFill,
+                    border = BorderStroke(1.dp, cardGlassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Canvas(modifier = Modifier.size(22.dp)) {
+                            val stroke = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.16f),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = stroke
+                            )
+                            drawArc(
+                                color = vc.accent,
+                                startAngle = -90f,
+                                sweepAngle = 360f * pillProgress,
+                                useCenter = false,
+                                style = stroke
+                            )
+                        }
+                        Text(
+                            text = pillText,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Glass Pill #2: Switchable Visual Imagery Capsule (Heatmap default / Daily Rings / Muscle Map)
+            when (visualOption) {
+                ShareCardVisualOption.HEATMAP -> {
+                    StoryHeatmapCapsule(
+                        disciplineDays = data.disciplineDays,
+                        streakDays = data.streakDays,
+                        showStreak = showStreak,
+                        accent = vc.accent,
+                        glassFill = cardGlassFill,
+                        glassBorder = cardGlassBorder
+                    )
+                }
+                ShareCardVisualOption.DAILY_RINGS -> {
+                    StoryDailyRingsCapsule(
+                        rings = data.dailyRings ?: ShareDailyRingsSnapshot(
+                            trainProgress = if (data.caloriesBurned > 0) 1f else 0f,
+                            stepsProgress = (data.todaySteps.toFloat() / data.stepGoal.coerceAtLeast(1)).coerceIn(0f, 1f),
+                            fuelProgress = if (data.proteinTargetGrams > 0) {
+                                (data.proteinGrams.toFloat() / data.proteinTargetGrams).coerceIn(0f, 1f)
+                            } else 0f
+                        ),
+                        streakDays = data.streakDays,
+                        showStreak = showStreak,
+                        glassFill = cardGlassFill,
+                        glassBorder = cardGlassBorder
+                    )
+                }
+                ShareCardVisualOption.MUSCLE_MAP -> {
+                    StoryMuscleHeatmapCapsule(
+                        muscleReadiness = data.muscleReadiness,
+                        streakDays = data.streakDays,
+                        showStreak = showStreak,
+                        glassFill = cardGlassFill,
+                        glassBorder = cardGlassBorder
+                    )
+                }
+                ShareCardVisualOption.NONE -> {
+                    if (showStreak && data.streakDays > 0) {
+                        Text(
+                            text = "${data.streakDays} DAY STREAK",
+                            color = vc.accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp
+                        )
+                    }
+                }
+            }
+
+            // Editorial Footer
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "TRAIN  ·  FUEL  ·  CHARYA",
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.8.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "ONE SYSTEM. ZERO EXCUSES.",
+                    color = Color.White.copy(alpha = 0.52f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.6.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Stylized bold geometric 'V' monogram matching the Veerya Charya Story emblem.
+ */
+@Composable
+private fun VeeryaStoryMonogramV(
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val leftStroke = Path().apply {
+            moveTo(w * 0.04f, h * 0.06f)
+            lineTo(w * 0.42f, h * 0.06f)
+            lineTo(w * 0.60f, h * 0.68f)
+            lineTo(w * 0.50f, h * 0.96f)
+            close()
+        }
+        val rightWing = Path().apply {
+            moveTo(w * 0.68f, h * 0.06f)
+            lineTo(w * 0.96f, h * 0.06f)
+            lineTo(w * 0.72f, h * 0.46f)
+            close()
+        }
+        drawPath(
+            path = leftStroke,
+            brush = Brush.verticalGradient(
+                colors = listOf(accent, accent.copy(alpha = 0.78f))
+            )
+        )
+        drawPath(
+            path = rightWing,
+            color = accent.copy(alpha = 0.94f)
+        )
+    }
+}
+
+/**
+ * Exact 2-row horizontal glowing contribution matrix + streak label matching the mockup.
+ */
+@Composable
+private fun StoryHeatmapCapsule(
+    disciplineDays: List<DailyDisciplineDay>,
+    streakDays: Int,
+    showStreak: Boolean,
+    accent: Color,
+    glassFill: Color,
+    glassBorder: Color
+) {
+    val totalCells = 36 // 18 columns x 2 rows
+    val intensities = remember(disciplineDays, streakDays) {
+        if (disciplineDays.isNotEmpty()) {
+            val tail = disciplineDays.takeLast(totalCells)
+            val pad = List((totalCells - tail.size).coerceAtLeast(0)) { 0f }
+            pad + tail.map { it.completionFraction.coerceIn(0f, 1f) }
+        } else {
+            val activeCount = streakDays.coerceIn(1, totalCells)
+            List(totalCells) { idx ->
+                if (idx >= totalCells - activeCount) {
+                    when ((idx * 7) % 3) {
+                        0 -> 1.0f
+                        1 -> 0.65f
+                        else -> 0.42f
+                    }
+                } else {
+                    0.08f
+                }
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = glassFill,
+        border = BorderStroke(1.dp, glassBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+            ) {
+                val cols = 18
+                val rows = 2
+                val gap = 3.5.dp.toPx()
+                val cellW = (size.width - gap * (cols - 1)) / cols
+                val cellH = (size.height - gap * (rows - 1)) / rows
+                val cellSize = minOf(cellW, cellH)
+                val radius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx())
+
+                for (col in 0 until cols) {
+                    for (row in 0 until rows) {
+                        val idx = col * rows + row
+                        val level = intensities.getOrElse(idx) { 0f }
+                        val tileColor = when {
+                            level >= 0.85f -> accent
+                            level >= 0.45f -> accent.copy(alpha = 0.64f)
+                            level > 0.12f -> accent.copy(alpha = 0.34f)
+                            else -> accent.copy(alpha = 0.15f)
+                        }
+                        val x = col * (cellSize + gap)
+                        val y = row * (cellSize + gap)
+                        drawRoundRect(
+                            color = tileColor,
+                            topLeft = Offset(x, y),
+                            size = Size(cellSize, cellSize),
+                            cornerRadius = radius
+                        )
+                    }
+                }
+            }
+
+            if (showStreak) {
+                Text(
+                    text = "${streakDays.coerceAtLeast(1)} DAY STREAK",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.2.sp
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 4-Pillar Concentric Daily Rings capsule (Charya, Train, Fuel, Steps) selectable inside Share Studio.
+ */
+@Composable
+private fun StoryDailyRingsCapsule(
+    rings: ShareDailyRingsSnapshot,
+    streakDays: Int,
+    showStreak: Boolean,
+    glassFill: Color,
+    glassBorder: Color
+) {
+    val vc = VeeryaTheme.colors
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = glassFill,
+        border = BorderStroke(1.dp, glassBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Concentric 4-Ring Canvas
+            Canvas(modifier = Modifier.size(64.dp)) {
+                val strokeW = 4.6.dp.toPx()
+                val ringGap = 2.4.dp.toPx()
+                val specs = listOf(
+                    vc.accent to rings.charyaProgress.coerceIn(0.05f, 1f),
+                    vc.orange to rings.trainProgress.coerceIn(0.05f, 1f),
+                    vc.green to rings.fuelProgress.coerceIn(0.05f, 1f),
+                    vc.cyan to rings.stepsProgress.coerceIn(0.05f, 1f)
+                )
+                specs.forEachIndexed { idx, (color, prog) ->
+                    val inset = idx * (strokeW + ringGap) + strokeW / 2f
+                    val d = (size.minDimension - inset * 2f).coerceAtLeast(6f)
+                    val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
+                    val arcSize = Size(d, d)
+                    val stroke = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    drawArc(
+                        color = color.copy(alpha = 0.18f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = stroke
+                    )
+                    drawArc(
+                        color = color,
+                        startAngle = -90f,
+                        sweepAngle = 360f * prog,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = stroke
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "DAILY RINGS · ${rings.averagePercent}%",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.0.sp
+                    )
+                    if (showStreak && streakDays > 0) {
+                        Text(
+                            text = "${streakDays}D",
+                            color = vc.accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    RingLegendDot("Charya", vc.accent)
+                    RingLegendDot("Train", vc.orange)
+                    RingLegendDot("Fuel", vc.green)
+                    RingLegendDot("Steps", vc.cyan)
                 }
             }
         }
@@ -898,52 +1479,239 @@ private fun TrainShareCardContent(
 }
 
 @Composable
-private fun ShareCardMiniMetric(
-    label: String,
-    value: String,
-    suffix: String = "",
-    hasPhoto: Boolean,
-    modifier: Modifier = Modifier
+private fun RingLegendDot(label: String, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.72f),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+/**
+ * Compact 3D Front & Back Muscle Readiness Heatmap capsule selectable inside Share Studio.
+ */
+@Composable
+private fun StoryMuscleHeatmapCapsule(
+    muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot>,
+    streakDays: Int,
+    showStreak: Boolean,
+    glassFill: Color,
+    glassBorder: Color
 ) {
     val vc = VeeryaTheme.colors
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = vc.surfaceElevated.copy(alpha = if (hasPhoto) 0.80f else 0.90f),
-        border = BorderStroke(1.dp, vc.border),
-        modifier = modifier
+        color = glassFill,
+        border = BorderStroke(1.dp, glassBorder),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = label,
-                color = vc.muted,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.9.sp
-            )
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(84.dp)
+            ) {
+                AnatomyFigureCanvas(
+                    isBackView = false,
+                    muscleReadiness = muscleReadiness,
+                    selectedMuscle = AnatomicalMuscle.MID_CHEST,
+                    onSelectMuscle = {},
+                    interactive = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(84.dp)
+            ) {
+                AnatomyFigureCanvas(
+                    isBackView = true,
+                    muscleReadiness = muscleReadiness,
+                    selectedMuscle = AnatomicalMuscle.LATS,
+                    onSelectMuscle = {},
+                    interactive = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = value,
-                    color = vc.foreground,
-                    fontSize = 16.sp,
+                    text = "MUSCLE HEATMAP",
+                    color = Color.White,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
+                    letterSpacing = 1.0.sp
                 )
-                if (suffix.isNotEmpty()) {
+                Text(
+                    text = "Red: Trained · Green: Ready",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 10.sp
+                )
+                if (showStreak && streakDays > 0) {
                     Text(
-                        text = suffix,
-                        color = vc.muted,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 2.dp)
+                        text = "$streakDays DAY STREAK",
+                        color = vc.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.0.sp
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ShareCustomizerPill(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onAccent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) accent else Color.White.copy(alpha = 0.10f),
+        border = BorderStroke(
+            1.dp,
+            if (selected) accent else Color.White.copy(alpha = 0.16f)
+        ),
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 11.dp)
+        ) {
+            Text(
+                text = label,
+                color = if (selected) onAccent else Color.White.copy(alpha = 0.86f),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareCustomizerActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = accent.copy(alpha = 0.18f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManualCalorieEditDialog(
+    initialCalories: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val vc = VeeryaTheme.colors
+    var draft by remember(initialCalories) { mutableStateOf(initialCalories.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = vc.surfaceElevated,
+        titleContentColor = vc.foreground,
+        textContentColor = vc.muted,
+        title = {
+            Text(
+                text = "Edit Calories Burnt",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "AI estimates calories automatically. Enter a custom value if you prefer a manual override.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = vc.muted
+                )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { input -> draft = input.filter { it.isDigit() }.take(4) },
+                    label = { Text("Calories (kcal)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("manual_calories_input")
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = draft.toIntOrNull()?.coerceIn(10, 5000)
+                    if (parsed != null) onConfirm(parsed) else onDismiss()
+                },
+                modifier = Modifier.testTag("manual_calories_confirm_button")
+            ) {
+                Text("Save", color = vc.accent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = vc.foreground)
+            }
+        }
+    )
 }

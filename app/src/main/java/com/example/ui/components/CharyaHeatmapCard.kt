@@ -311,11 +311,15 @@ fun CharyaContributionHabitCard(
 
         // INTERACTIVE DAY-BY-DAY CHECKLIST & FOCUS TIMER LAUNCHER STRIP
         if (onOpenWorkspace != null) {
-            val activeDay = habit.safeUnlockedDay
+            val todayKey = com.example.data.DateUtils.localDateKey()
+            val activeDay = habit.effectiveUnlockedDay(todayKey)
             val activePlan = habit.planForDay(activeDay)
             val checkedCount = activePlan.items.count { it.isDone }
             val totalTasks = activePlan.items.size
+            val completedToday = habit.hasCompletedAnyDayToday(todayKey)
             val taskSummary = when {
+                completedToday && activeDay < habit.safeTargetDays -> "Done · Day ${activeDay + 1} tomorrow"
+                completedToday -> "Goal complete"
                 totalTasks > 0 -> "$checkedCount/$totalTasks tasks"
                 else -> "Add Day $activeDay tasks"
             }

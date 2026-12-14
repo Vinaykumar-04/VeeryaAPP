@@ -685,6 +685,7 @@ fun SettingsScreen(
                     )
 
                     SettingsSubmenu.WorkspaceLayout -> WorkspaceLayoutSubmenuContent(
+                        displayName = displayName,
                         customization = customization,
                         isPro = isPro,
                         stepLog = stepLog,

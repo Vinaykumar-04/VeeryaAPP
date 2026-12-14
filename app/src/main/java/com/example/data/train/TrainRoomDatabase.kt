@@ -105,6 +105,9 @@ interface TrainDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSession(session: TrainSessionEntity)
 
+    @Query("UPDATE train_sessions SET estimatedCalories = :calories WHERE sessionId = :sessionId")
+    suspend fun updateSessionCalories(sessionId: String, calories: Int)
+
     @Query("DELETE FROM train_sessions WHERE sessionId = :sessionId")
     suspend fun deleteSession(sessionId: String)
 
@@ -176,6 +179,10 @@ class TrainRoomRepository(private val dao: TrainDao) {
         if (sets.isNotEmpty()) {
             dao.insertSets(sets)
         }
+    }
+
+    suspend fun updateSessionCalories(sessionId: String, calories: Int) {
+        dao.updateSessionCalories(sessionId, calories)
     }
 
     suspend fun discardSession(sessionId: String) {

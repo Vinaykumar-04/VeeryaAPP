@@ -79,6 +79,13 @@ data class AiFoodEstimate(
     val breakdown: String = ""
 )
 
+@Serializable
+data class AiWorkoutCalorieEstimate(
+    val caloriesBurned: Int,
+    val intensityLabel: String = "",
+    val breakdown: String = ""
+)
+
 class VeeryaAiService {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -155,6 +162,14 @@ class VeeryaAiService {
         )
     )
 
+    private val workoutCalorieSchema = Schema.obj(
+        properties = mapOf(
+            "caloriesBurned" to Schema.integer(description = "Realistic estimated total active kilocalories (kcal) burned during the session"),
+            "intensityLabel" to Schema.string(description = "Short 1-2 word intensity label such as Moderate, High, or Peak"),
+            "breakdown" to Schema.string(description = "Concise 1-sentence physiological basis considering exercises, volume, rest, and body weight")
+        )
+    )
+
     private val workoutSystemInstruction = content {
         text(
             "You are an expert strength, hypertrophy, and calisthenics coach for Veerya Charya. " +
@@ -170,6 +185,14 @@ class VeeryaAiService {
             "You are an expert registered sports dietitian and nutrition calculator for Veerya Charya. " +
                 "Given a user's food or meal description (including international or home-cooked dishes), estimate realistic total calories (kcal), protein (g), carbs (g), and fats (g) using standard USDA/clinical nutrition reference values. " +
                 "Make sure calories are consistent with macros (protein*4 + carbs*4 + fats*9). Return whole integers for calories and macros."
+        )
+    }
+
+    private val workoutCalorieSystemInstruction = content {
+        text(
+            "You are an exercise physiologist and sports performance analyst for Veerya Charya. " +
+                "Estimate realistic total active kilocalories (kcal) burned for a completed resistance, calisthenics, or HIIT workout session using the athlete's body weight, duration, exercise selection (compound vs isolation), working sets, total tonnage, and rest/conditioning profile. " +
+                "Avoid exaggerated fitness-tracker inflation; stay grounded in peer-reviewed MET and energy-expenditure physiology. Return a whole integer for caloriesBurned."
         )
     }
 
@@ -194,6 +217,15 @@ class VeeryaAiService {
     private fun nutritionConfig(level: ThinkingLevel) = generationConfig {
         responseMimeType = "application/json"
         responseSchema = foodNutritionSchema
+        maxOutputTokens = 4096
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    private fun workoutCalorieConfig(level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = workoutCalorieSchema
         maxOutputTokens = 4096
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
@@ -245,6 +277,22 @@ class VeeryaAiService {
             modelName = FALLBACK_MODEL_NAME,
             generationConfig = nutritionConfig(ThinkingLevel.MINIMAL),
             systemInstruction = nutritionSystemInstruction
+        )
+    }
+
+    private val primaryWorkoutCalorieModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = PRIMARY_MODEL_NAME,
+            generationConfig = workoutCalorieConfig(ThinkingLevel.LOW),
+            systemInstruction = workoutCalorieSystemInstruction
+        )
+    }
+
+    private val fallbackWorkoutCalorieModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL_NAME,
+            generationConfig = workoutCalorieConfig(ThinkingLevel.MINIMAL),
+            systemInstruction = workoutCalorieSystemInstruction
         )
     }
 
@@ -489,6 +537,63 @@ class VeeryaAiService {
             protein = parsed.protein.coerceAtLeast(0),
             carbs = parsed.carbs.coerceAtLeast(0),
             fats = parsed.fats.coerceAtLeast(0)
+        )
+    }
+
+    suspend fun estimateWorkoutCalories(
+        sessionTitle: String,
+        splitType: String,
+        durationMinutes: Int,
+        bodyWeightKg: Double,
+        activityLevelKey: String,
+        isHiitMode: Boolean,
+        exerciseSummary: List<String>,
+        totalWorkingSets: Int,
+        totalVolumeKg: Double
+    ): AiWorkoutCalorieEstimate {
+        val safeMinutes = durationMinutes.coerceIn(1, 240)
+        val safeWeightKg = bodyWeightKg.coerceIn(35.0, 200.0)
+        val prompt = buildString {
+            appendLine("Estimate realistic total active calories burned (kcal) for this completed workout:")
+            appendLine("Session Title: $sessionTitle")
+            appendLine("Split / Style: $splitType${if (isHiitMode) " (HIIT interval conditioning)" else ""}")
+            appendLine("Duration: $safeMinutes minutes")
+            appendLine("Athlete Body Weight: ${String.format(java.util.Locale.US, "%.1f", safeWeightKg)} kg")
+            appendLine("Daily Activity Profile: $activityLevelKey")
+            appendLine("Total Working Sets: $totalWorkingSets")
+            appendLine("Total Lifted Volume: ${totalVolumeKg.toInt()} kg")
+            if (exerciseSummary.isNotEmpty()) {
+                appendLine("Completed Movements:")
+                exerciseSummary.take(12).forEach { line ->
+                    appendLine("- $line")
+                }
+            }
+            appendLine("Return realistic caloriesBurned, intensityLabel, and a 1-sentence breakdown.")
+        }
+
+        val rawJson = runWithFallback(
+            primary = primaryWorkoutCalorieModel,
+            fallback = fallbackWorkoutCalorieModel
+        ) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                }
+            }
+            buffer.toString()
+        }
+
+        if (rawJson.isBlank()) {
+            throw IllegalStateException("AI returned an empty workout calorie response.")
+        }
+
+        val parsed = json.decodeFromString<AiWorkoutCalorieEstimate>(rawJson)
+        return parsed.copy(
+            caloriesBurned = parsed.caloriesBurned.coerceIn(15, 2500),
+            intensityLabel = parsed.intensityLabel.trim().ifBlank { "Moderate" },
+            breakdown = parsed.breakdown.trim()
         )
     }
 }

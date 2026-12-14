@@ -25,6 +25,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -68,6 +70,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,11 +97,13 @@ import com.example.data.AnatomicalMuscle
 import com.example.data.TrainCatalog36
 import com.example.data.WorkoutLog
 import com.example.domain.ProgressionEngine
+import com.example.ui.components.LumaBentoCard
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -207,17 +212,13 @@ fun ActiveSessionScreen(
     var showMinSetsPrompt by remember { mutableStateOf(false) }
     var showNumericDialog by remember { mutableStateOf<String?>(null) } // "WEIGHT" or "REPS"
 
-    // Swipe-left state for >35% card-width gesture with Compose spring physics
-    var rawDragX by remember(currentExercise.slotId) { mutableFloatStateOf(0f) }
+    // Lively 3D card-deck swipe physics state (>35% card-width commit threshold with haptic detent)
+    val swipeScope = rememberCoroutineScope()
+    val dragOffsetX = remember(currentExercise.slotId) { Animatable(0f) }
     var cardWidthPx by remember { mutableFloatStateOf(900f) }
-    val animatedDragX by animateFloatAsState(
-        targetValue = rawDragX,
-        animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "swipe_next_exercise"
-    )
+    var crossedCommitThreshold by remember(currentExercise.slotId) { mutableStateOf(false) }
+    val nextExercise = draft.exercises.getOrNull(safeExIndex + 1)
+    val prevExercise = draft.exercises.getOrNull(safeExIndex - 1)
 
     // Smooth scaling & checkmark confirmation animation state on set completion
     var completionBurstId by remember { mutableIntStateOf(0) }
@@ -342,7 +343,6 @@ fun ActiveSessionScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(vc.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -534,115 +534,303 @@ fun ActiveSessionScreen(
             }
         }
 
-        // 2. DEAD CENTER: Minimal Premium Floating Workout Stage
-        AnimatedContent(
-            targetState = safeExIndex,
-            transitionSpec = {
-                if (targetState >= initialState) {
-                    (slideInHorizontally(spring(dampingRatio = 0.82f)) { it / 2 } + fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(tween(180)) { -it / 2 } + fadeOut(tween(140)))
-                } else {
-                    (slideInHorizontally(spring(dampingRatio = 0.82f)) { -it / 2 } + fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(tween(180)) { it / 2 } + fadeOut(tween(140)))
-                }
-            },
+        // 2. DEAD CENTER: Lively 3D Depth-Stacked Premium Floating Workout Stage
+        val thresholdPx = (cardWidthPx * 0.35f).coerceAtLeast(1f)
+        val swipeFraction = (dragOffsetX.value / thresholdPx).coerceIn(-1.4f, 1.4f)
+        val swipeProgress = abs(swipeFraction).coerceIn(0f, 1f)
+        val swipingLeft = dragOffsetX.value < -8f
+        val swipingRight = dragOffsetX.value > 8f
+        val peekingExercise = when {
+            swipingLeft -> nextExercise
+            swipingRight -> prevExercise
+            else -> null
+        }
+
+        Box(
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .widthIn(max = 460.dp),
-            label = "active_exercise_card_transition"
-        ) { _ ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { if (it.width > 0) cardWidthPx = it.width.toFloat() }
-                    .offset { IntOffset(animatedDragX.roundToInt(), 0) }
-                    .graphicsLayer {
-                        val frac = (animatedDragX / cardWidthPx.coerceAtLeast(1f)).coerceIn(-0.6f, 0.2f)
-                        rotationZ = frac * 3.0f
-                    }
-                    .pointerInput(currentExercise.slotId, workingDoneCount, hasNextExercise, minRoleSets) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                val threshold = cardWidthPx * 0.35f
-                                if (rawDragX <= -threshold) {
-                                    if (!hasNextExercise) {
-                                        showFinishDialog = true
-                                    } else if (workingDoneCount < minRoleSets) {
-                                        showMinSetsPrompt = true
-                                    } else {
-                                        haptics.select()
-                                        onAdvanceNextExercise(false)
-                                    }
-                                } else if (rawDragX >= threshold && safeExIndex > 0) {
-                                    haptics.select()
-                                    onSelectExerciseIndex(safeExIndex - 1)
-                                }
-                                rawDragX = 0f
-                            },
-                            onDragCancel = { rawDragX = 0f },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                rawDragX = (rawDragX + dragAmount).coerceIn(-cardWidthPx * 0.52f, cardWidthPx * 0.30f)
-                            }
-                        )
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // ── PREMIUM CENTERPIECE EXERCISE CARD ──
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = vc.surfaceElevated,
-                    border = BorderStroke(1.dp, vc.border),
-                    shadowElevation = 6.dp,
+            contentAlignment = Alignment.Center
+        ) {
+            // Depth-stacked peeking card rising smoothly behind active card during swipe
+            if (peekingExercise != null && swipeProgress > 0.04f) {
+                val peekMuscle = remember(peekingExercise.primaryMuscleKey) {
+                    runCatching { AnatomicalMuscle.valueOf(peekingExercise.primaryMuscleKey) }
+                        .getOrDefault(AnatomicalMuscle.MID_CHEST)
+                }
+                LumaBentoCard(
+                    cornerRadius = 26.dp,
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("active_exercise_card")
+                        .padding(bottom = 84.dp)
+                        .graphicsLayer {
+                            val scale = 0.90f + (swipeProgress * 0.09f)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (0.32f + swipeProgress * 0.62f).coerceIn(0f, 0.94f)
+                            translationY = (1f - swipeProgress) * 26f
+                        }
+                        .testTag("active_swipe_peek_card")
                 ) {
-                    Box(
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (swipingLeft) "UP NEXT" else "PREVIOUS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vc.accent,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.0.sp
+                        )
+                        Text(
+                            text = peekingExercise.displayName,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = vc.foreground,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${peekMuscle.label} · ${peekingExercise.sets.size} sets",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.muted,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // Floating directional commit indicator pill above card while swiping
+            if (swipeProgress > 0.14f) {
+                val isCommitReady = swipeProgress >= 0.98f
+                val pillLabel = when {
+                    swipingLeft && nextExercise != null -> "Next: ${nextExercise.displayName} →"
+                    swipingLeft -> "Finish Session ✓"
+                    swipingRight && prevExercise != null -> "← ${prevExercise.displayName}"
+                    else -> ""
+                }
+                if (pillLabel.isNotEmpty()) {
+                    val pillColor = when {
+                        swipingLeft && nextExercise == null && isCommitReady -> vc.green
+                        isCommitReady -> vc.accent
+                        else -> vc.surfaceElevated
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = pillColor,
+                        border = BorderStroke(1.dp, if (isCommitReady) pillColor else vc.accent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = (-44).dp)
+                            .graphicsLayer {
+                                alpha = ((swipeProgress - 0.14f) / 0.35f).coerceIn(0f, 1f)
+                                val pop = if (isCommitReady) 1.06f else 0.94f + swipeProgress * 0.06f
+                                scaleX = pop
+                                scaleY = pop
+                            }
+                            .testTag("active_swipe_direction_pill")
+                    ) {
+                        Text(
+                            text = pillLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isCommitReady) vc.onAccent else vc.foreground,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            AnimatedContent(
+                targetState = safeExIndex,
+                transitionSpec = {
+                    if (targetState >= initialState) {
+                        (slideInHorizontally(
+                            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                        ) { (it * 0.72f).roundToInt() } +
+                            scaleIn(spring(dampingRatio = 0.78f), initialScale = 0.92f) +
+                            fadeIn(tween(190))) togetherWith
+                            (slideOutHorizontally(tween(170)) { (-it * 0.65f).roundToInt() } +
+                                scaleOut(tween(170), targetScale = 0.92f) +
+                                fadeOut(tween(140)))
+                    } else {
+                        (slideInHorizontally(
+                            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                        ) { (-it * 0.72f).roundToInt() } +
+                            scaleIn(spring(dampingRatio = 0.78f), initialScale = 0.92f) +
+                            fadeIn(tween(190))) togetherWith
+                            (slideOutHorizontally(tween(170)) { (it * 0.65f).roundToInt() } +
+                                scaleOut(tween(170), targetScale = 0.92f) +
+                                fadeOut(tween(140)))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = "active_exercise_card_transition"
+            ) { _ ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { if (it.width > 0) cardWidthPx = it.width.toFloat() }
+                        .graphicsLayer {
+                            val dx = dragOffsetX.value
+                            val norm = (dx / cardWidthPx.coerceAtLeast(1f)).coerceIn(-0.85f, 0.85f)
+                            translationX = dx
+                            translationY = -abs(norm) * 18f
+                            rotationZ = norm * 6.5f
+                            rotationY = -norm * 14f
+                            cameraDistance = 14f * density
+                            val sc = 1f - abs(norm) * 0.035f
+                            scaleX = sc
+                            scaleY = sc
+                        }
+                        .pointerInput(currentExercise.slotId, workingDoneCount, hasNextExercise, minRoleSets, safeExIndex) {
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val minBound = -cardWidthPx * 0.62f
+                                    val maxBound = if (safeExIndex > 0) cardWidthPx * 0.56f else cardWidthPx * 0.14f
+                                    val nextVal = (dragOffsetX.value + dragAmount).coerceIn(minBound, maxBound)
+                                    val threshold = cardWidthPx * 0.35f
+                                    val nowCrossed = nextVal <= -threshold || (safeExIndex > 0 && nextVal >= threshold)
+                                    if (nowCrossed && !crossedCommitThreshold) {
+                                        crossedCommitThreshold = true
+                                        haptics.select()
+                                    } else if (!nowCrossed && crossedCommitThreshold) {
+                                        crossedCommitThreshold = false
+                                    }
+                                    swipeScope.launch { dragOffsetX.snapTo(nextVal) }
+                                },
+                                onDragEnd = {
+                                    val threshold = cardWidthPx * 0.35f
+                                    val currentX = dragOffsetX.value
+                                    crossedCommitThreshold = false
+                                    if (currentX <= -threshold) {
+                                        if (!hasNextExercise) {
+                                            swipeScope.launch {
+                                                dragOffsetX.animateTo(
+                                                    0f,
+                                                    spring(
+                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                        stiffness = Spring.StiffnessMedium
+                                                    )
+                                                )
+                                            }
+                                            showFinishDialog = true
+                                        } else if (workingDoneCount < minRoleSets) {
+                                            swipeScope.launch {
+                                                dragOffsetX.animateTo(
+                                                    0f,
+                                                    spring(
+                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                        stiffness = Spring.StiffnessMedium
+                                                    )
+                                                )
+                                            }
+                                            showMinSetsPrompt = true
+                                        } else {
+                                            swipeScope.launch {
+                                                dragOffsetX.animateTo(
+                                                    targetValue = -cardWidthPx * 1.05f,
+                                                    animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing)
+                                                )
+                                                onAdvanceNextExercise(false)
+                                                dragOffsetX.snapTo(0f)
+                                            }
+                                        }
+                                    } else if (currentX >= threshold && safeExIndex > 0) {
+                                        swipeScope.launch {
+                                            dragOffsetX.animateTo(
+                                                targetValue = cardWidthPx * 1.05f,
+                                                animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing)
+                                            )
+                                            onSelectExerciseIndex(safeExIndex - 1)
+                                            dragOffsetX.snapTo(0f)
+                                        }
+                                    } else {
+                                        swipeScope.launch {
+                                            dragOffsetX.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    crossedCommitThreshold = false
+                                    swipeScope.launch {
+                                        dragOffsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                    }
+                                }
+                            )
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // ── PREMIUM CENTERPIECE EXERCISE CARD (Live Glass LumaBentoCard) ──
+                    LumaBentoCard(
+                        cornerRadius = 26.dp,
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(cardSubtleSheen)
+                            .testTag("active_exercise_card")
                     ) {
-                        // Subtle top specular reflection hairline
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .height(1.dp)
-                                .background(cardTopSpecularRim)
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 22.dp, vertical = 22.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                                .background(cardSubtleSheen)
                         ) {
-                            // 1. Header: Exercise Name + Minimal Swap & Play Icon Buttons
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            // Subtle top specular reflection hairline
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(cardTopSpecularRim)
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 22.dp, vertical = 22.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                // 1. Header: Exercise Name + Minimal Swap & Play Icon Buttons
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(
-                                        text = currentExercise.displayName,
-                                        color = vc.foreground,
-                                        fontSize = 24.sp,
-                                        lineHeight = 29.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = (-0.4).sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("active_exercise_name")
-                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = currentExercise.displayName,
+                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = (-0.4).sp
+                                            ),
+                                            color = vc.foreground,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("active_exercise_name")
+                                        )
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1130,6 +1318,7 @@ fun ActiveSessionScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .testTag("swipe_next_variation_cue")
                 )
+            }
             }
         }
     }

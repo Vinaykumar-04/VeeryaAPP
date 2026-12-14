@@ -109,4 +109,100 @@ class ScheduleWittyQuotesTest {
         assertTrue(night.isNotBlank() && night.length <= 72)
         assertNotEquals(dawn, night)
     }
+
+    @Test
+    fun `all 7 personas and 3 humor levels produce clean non-empty personalized quotes`() {
+        val aggressiveMarkers = listOf("loser", "pathetic", "lazy", "idiot", "stupid", "shut up", "weak")
+        val tones = listOf(
+            AppCustomization.QUOTE_TONE_GURU,
+            AppCustomization.QUOTE_TONE_PROFESSIONAL,
+            AppCustomization.QUOTE_TONE_POLITE,
+            AppCustomization.QUOTE_TONE_FRIENDLY,
+            AppCustomization.QUOTE_TONE_WITTY,
+            AppCustomization.QUOTE_TONE_PERSONAL,
+            AppCustomization.QUOTE_TONE_ROAST
+        )
+        val levels = listOf(
+            AppCustomization.HUMOR_LEVEL_BASIC,
+            AppCustomization.HUMOR_LEVEL_BALANCED,
+            AppCustomization.HUMOR_LEVEL_ADVANCED
+        )
+
+        for (tone in tones) {
+            for (level in levels) {
+                val schedule = defaultSchedule.copy(
+                    displayName = "Arjun Kumar",
+                    quoteTone = tone,
+                    humorLevel = level,
+                    quoteRoastEnabled = tone == AppCustomization.QUOTE_TONE_ROAST
+                )
+                val q0 = ScheduleWittyQuotes.quoteFor(
+                    context = QuoteScreenContext.HOME,
+                    hourOfDay = 9,
+                    minuteOfDay = 0,
+                    dateKey = "2026-12-14",
+                    schedule = schedule,
+                    cycleOffset = 0
+                )
+                val q1 = ScheduleWittyQuotes.quoteFor(
+                    context = QuoteScreenContext.TRAIN,
+                    hourOfDay = 18,
+                    minuteOfDay = 30,
+                    dateKey = "2026-12-14",
+                    schedule = schedule,
+                    cycleOffset = 1
+                )
+                assertTrue("Blank quote for $tone / $level", q0.text.isNotBlank())
+                assertTrue("Blank quote for $tone / $level train", q1.text.isNotBlank())
+                assertFalse("Unresolved placeholder in: ${q0.text}", q0.text.contains("{name}"))
+                assertFalse("Unresolved placeholder in: ${q1.text}", q1.text.contains("{name}"))
+                val motto = ScheduleWittyQuotes.heroMottoFor(9, 0, "2026-12-14", schedule)
+                assertTrue("Motto too long for $tone: $motto", motto.isNotBlank() && motto.length <= 72)
+
+                val combinedLower = "${q0.text} ${q1.text} $motto".lowercase()
+                aggressiveMarkers.forEach { bad ->
+                    val pattern = Regex("\\b${Regex.escape(bad)}\\b")
+                    assertFalse("Aggressive marker '$bad' in $tone/$level: $combinedLower", pattern.containsMatchIn(combinedLower))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `roast mode and occasional roasts surface playful roasts`() {
+        val roastSchedule = defaultSchedule.copy(
+            displayName = "Vinay",
+            quoteTone = AppCustomization.QUOTE_TONE_ROAST,
+            humorLevel = AppCustomization.HUMOR_LEVEL_ADVANCED,
+            quoteRoastEnabled = true
+        )
+        val roastQuote = ScheduleWittyQuotes.quoteFor(
+            context = QuoteScreenContext.TRAIN,
+            hourOfDay = 17,
+            minuteOfDay = 0,
+            dateKey = "2026-12-14",
+            schedule = roastSchedule,
+            cycleOffset = 0
+        )
+        assertTrue("Roast mode should mark quote as roast", roastQuote.isRoast)
+
+        val personalWithRoast = defaultSchedule.copy(
+            displayName = "Vinay",
+            quoteTone = AppCustomization.QUOTE_TONE_PERSONAL,
+            humorLevel = AppCustomization.HUMOR_LEVEL_ADVANCED,
+            quoteRoastEnabled = true
+        )
+        val samples = (0..9).map { offset ->
+            ScheduleWittyQuotes.quoteFor(
+                context = QuoteScreenContext.CHARYA,
+                hourOfDay = 10,
+                minuteOfDay = 0,
+                dateKey = "2026-12-14",
+                schedule = personalWithRoast,
+                cycleOffset = offset
+            )
+        }
+        assertTrue("Occasional roast toggle should mix in at least one roast across 10 samples", samples.any { it.isRoast })
+        assertTrue("Personal tone should use user first name", samples.any { it.text.contains("Vinay") })
+    }
 }

@@ -1,6 +1,9 @@
 package com.example.ui.train
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,12 +12,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,12 +43,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +64,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -66,8 +75,30 @@ import androidx.activity.compose.BackHandler
 import com.example.data.AnatomicalMuscle
 import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgressionEngine
+import com.example.ui.components.LumaBentoCard
+import com.example.ui.haptics.LocalVeeryaHaptics
+import com.example.ui.theme.VeeryaColors
 import com.example.ui.theme.VeeryaTheme
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.hypot
+
+/**
+ * Semantic Red <-> Amber <-> Green muscle recovery & involvement color ramp
+ * bound strictly to VeeryaTheme.colors tokens:
+ * - Today's primary trained muscles (heat >= 0.78f): Red
+ * - Secondary synergist involvement & recovering stages (0.18f..0.78f): Continuous Red-Amber-Green gradient
+ * - Fresh / Available for tomorrow (heat <= 0.18f): Green
+ */
+internal fun muscleHeatColor(heat: Float, vc: VeeryaColors): Color {
+    val t = heat.coerceIn(0f, 1f)
+    return when {
+        t <= 0.18f -> vc.green
+        t <= 0.50f -> lerp(vc.green, vc.amber, (t - 0.18f) / 0.32f)
+        t <= 0.78f -> lerp(vc.amber, vc.orange, (t - 0.50f) / 0.28f)
+        else -> lerp(vc.orange, vc.red, (t - 0.78f) / 0.22f)
+    }
+}
 
 /**
  * Full-screen 3D-Shaded Realistic Full-Body Muscle Anatomy Heatmap.
@@ -87,9 +118,37 @@ fun MuscleAnatomyHeatmapScreen(
 ) {
     BackHandler { onBack() }
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
+    val scope = rememberCoroutineScope()
 
     var showBackView by remember { mutableStateOf(false) }
     var selectedMuscle by remember { mutableStateOf(AnatomicalMuscle.MID_CHEST) }
+    val flipRotationY = remember { Animatable(0f) }
+
+    fun triggerAnimatedFlip(targetBack: Boolean, directionSign: Float = 1f) {
+        if (targetBack == showBackView) return
+        scope.launch {
+            haptics.select()
+            flipRotationY.animateTo(
+                targetValue = 90f * directionSign,
+                animationSpec = tween(durationMillis = 150)
+            )
+            showBackView = targetBack
+            if (targetBack && !selectedMuscle.isPosterior) {
+                selectedMuscle = AnatomicalMuscle.LATS
+            } else if (!targetBack && selectedMuscle.isPosterior) {
+                selectedMuscle = AnatomicalMuscle.MID_CHEST
+            }
+            flipRotationY.snapTo(-90f * directionSign)
+            flipRotationY.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.68f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
 
     val visibleMuscles = remember(showBackView) {
         if (showBackView) {
@@ -126,11 +185,11 @@ fun MuscleAnatomyHeatmapScreen(
         weeklyWorkingSets = 0,
         weeklyTargetSets = ProgressionEngine.WEEKLY_TARGET_SETS
     )
+    val snapshotHeatColor = muscleHeatColor(snapshot.heatIntensity, vc)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(vc.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp),
@@ -160,14 +219,14 @@ fun MuscleAnatomyHeatmapScreen(
                 Column {
                     Text(
                         text = "3D Anatomy Heatmap",
+                        style = MaterialTheme.typography.titleLarge,
                         color = vc.foreground,
-                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Tap any muscle to inspect recovery & volume",
-                        color = vc.muted,
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.bodySmall,
+                        color = vc.muted
                     )
                 }
             }
@@ -180,8 +239,7 @@ fun MuscleAnatomyHeatmapScreen(
                     .size(48.dp)
                     .clip(CircleShape)
                     .clickable {
-                        showBackView = !showBackView
-                        selectedMuscle = if (showBackView) AnatomicalMuscle.LATS else AnatomicalMuscle.MID_CHEST
+                        triggerAnimatedFlip(!showBackView, if (showBackView) -1f else 1f)
                     }
                     .testTag("anatomy_rotate_button")
             ) {
@@ -196,7 +254,7 @@ fun MuscleAnatomyHeatmapScreen(
             }
         }
 
-        // FRONT / BACK toggle & Legend row
+        // FRONT / BACK toggle & Red-Gradient-Green Readiness Legend row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -217,12 +275,7 @@ fun MuscleAnatomyHeatmapScreen(
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable {
-                                    showBackView = isBack
-                                    if (isBack && !selectedMuscle.isPosterior) {
-                                        selectedMuscle = AnatomicalMuscle.LATS
-                                    } else if (!isBack && selectedMuscle.isPosterior) {
-                                        selectedMuscle = AnatomicalMuscle.MID_CHEST
-                                    }
+                                    triggerAnimatedFlip(isBack, if (isBack) 1f else -1f)
                                 }
                                 .testTag("anatomy_view_${label.lowercase()}")
                         ) {
@@ -232,8 +285,8 @@ fun MuscleAnatomyHeatmapScreen(
                             ) {
                                 Text(
                                     text = label,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = if (active) vc.onAccent else vc.muted,
-                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp
                                 )
@@ -243,41 +296,90 @@ fun MuscleAnatomyHeatmapScreen(
                 }
             }
 
-            // Theme-bound readiness legend
+            // Semantic Red (Today) -> Gradient (Secondary/Recovering) -> Green (Tomorrow) legend
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LegendDot(color = vc.accent, label = "Fresh")
-                LegendDot(color = vc.accent.copy(alpha = 0.45f), label = "24–48h")
-                LegendDot(color = vc.muted.copy(alpha = 0.26f), label = "<24h")
+                LegendDot(color = vc.red, label = "Today")
+                LegendDot(color = vc.amber, label = "Secondary")
+                LegendDot(color = vc.green, label = "Tomorrow")
             }
         }
 
-        // 3D-Shaded Full-Body Anatomy Canvas (head-to-toe fitCenter, never clips)
-        Surface(
-            shape = RoundedCornerShape(vc.cardCornerRadius),
-            color = vc.surfaceGlass,
-            border = BorderStroke(1.dp, vc.border),
+        // 3D-Shaded Full-Body Anatomy Canvas inside live glass LumaBentoCard with lively swipe-to-flip
+        LumaBentoCard(
+            cornerRadius = vc.cardCornerRadius,
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .testTag("anatomy_3d_canvas_card")
         ) {
-            AnimatedContent(
-                targetState = showBackView,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-                label = "anatomy_orientation"
-            ) { isBack ->
-                AnatomyFigureCanvas(
-                    isBackView = isBack,
-                    muscleReadiness = muscleReadiness,
-                    selectedMuscle = selectedMuscle,
-                    onSelectMuscle = { selectedMuscle = it },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 10.dp, horizontal = 8.dp)
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(showBackView) {
+                        var dragAccum = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragAccum = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragAccum += dragAmount
+                                val previewDeg = (dragAccum / 5.5f).coerceIn(-42f, 42f)
+                                scope.launch { flipRotationY.snapTo(previewDeg) }
+                            },
+                            onDragEnd = {
+                                if (abs(dragAccum) >= 85f) {
+                                    val dir = if (dragAccum < 0f) 1f else -1f
+                                    triggerAnimatedFlip(!showBackView, dir)
+                                } else {
+                                    scope.launch {
+                                        flipRotationY.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                    }
+                                }
+                                dragAccum = 0f
+                            },
+                            onDragCancel = {
+                                dragAccum = 0f
+                                scope.launch {
+                                    flipRotationY.animateTo(
+                                        0f,
+                                        spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    .graphicsLayer {
+                        rotationY = flipRotationY.value
+                        cameraDistance = 14f * density
+                        val tiltFraction = (abs(flipRotationY.value) / 90f).coerceIn(0f, 1f)
+                        scaleX = 1f - tiltFraction * 0.06f
+                        scaleY = 1f - tiltFraction * 0.04f
+                    }
+            ) {
+                AnimatedContent(
+                    targetState = showBackView,
+                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                    label = "anatomy_orientation"
+                ) { isBack ->
+                    AnatomyFigureCanvas(
+                        isBackView = isBack,
+                        muscleReadiness = muscleReadiness,
+                        selectedMuscle = selectedMuscle,
+                        onSelectMuscle = { selectedMuscle = it },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 10.dp, horizontal = 8.dp)
+                    )
+                }
             }
         }
 
@@ -292,10 +394,14 @@ fun MuscleAnatomyHeatmapScreen(
                 val isSelected = selectedMuscle == muscle
                 val snap = muscleReadiness[muscle]
                 val pct = snap?.freshnessPercent ?: 100
+                val chipHeatColor = muscleHeatColor(snap?.heatIntensity ?: 0f, vc)
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = if (isSelected) vc.accent else vc.surfaceElevated,
-                    border = BorderStroke(1.dp, if (isSelected) vc.accent else vc.border),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) vc.accent else chipHeatColor.copy(alpha = 0.45f)
+                    ),
                     modifier = Modifier
                         .height(40.dp)
                         .clip(RoundedCornerShape(999.dp))
@@ -307,34 +413,38 @@ fun MuscleAnatomyHeatmapScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) vc.onAccent else chipHeatColor)
+                        )
                         Text(
                             text = muscle.label,
+                            style = MaterialTheme.typography.labelMedium,
                             color = if (isSelected) vc.onAccent else vc.foreground,
-                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "$pct%",
-                            color = if (isSelected) vc.onAccent.copy(alpha = 0.85f) else vc.muted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) vc.onAccent.copy(alpha = 0.85f) else chipHeatColor,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
         }
 
-        // Selected Muscle Telemetry & Train Shortcut Card
-        Surface(
-            shape = RoundedCornerShape(vc.cardCornerRadius),
-            color = vc.surfaceElevated,
-            border = BorderStroke(1.dp, vc.border),
+        // Selected Muscle Telemetry & Train Shortcut Card (live glass LumaBentoCard)
+        LumaBentoCard(
+            cornerRadius = vc.cardCornerRadius,
+            contentPadding = PaddingValues(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 10.dp)
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -342,17 +452,17 @@ fun MuscleAnatomyHeatmapScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = selectedMuscle.label,
+                            style = MaterialTheme.typography.titleMedium,
                             color = vc.foreground,
-                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = snapshot.readinessTier,
-                            color = if (snapshot.freshnessPercent >= 80) vc.accent else vc.muted,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = snapshotHeatColor,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -376,7 +486,7 @@ fun MuscleAnatomyHeatmapScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Train Muscle",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -390,18 +500,21 @@ fun MuscleAnatomyHeatmapScreen(
                     TelemetryTile(
                         label = "FRESHNESS",
                         value = "${snapshot.freshnessPercent}%",
-                        highlight = snapshot.freshnessPercent >= 80,
+                        highlightColor = snapshotHeatColor,
+                        highlight = true,
                         modifier = Modifier.weight(1f)
                     )
                     TelemetryTile(
                         label = "RECOVERY",
                         value = if (snapshot.recoveryHoursRemaining == 0) "Ready" else "${snapshot.recoveryHoursRemaining}h left",
+                        highlightColor = if (snapshot.recoveryHoursRemaining == 0) vc.green else snapshotHeatColor,
                         highlight = snapshot.recoveryHoursRemaining == 0,
                         modifier = Modifier.weight(1f)
                     )
                     TelemetryTile(
                         label = "WEEKLY SETS",
                         value = "${snapshot.weeklyWorkingSets} / ${snapshot.weeklyTargetSets}",
+                        highlightColor = vc.accent,
                         highlight = snapshot.weeklyWorkingSets in 10..16,
                         modifier = Modifier.weight(1f)
                     )
@@ -409,7 +522,7 @@ fun MuscleAnatomyHeatmapScreen(
 
                 LinearProgressIndicator(
                     progress = { (snapshot.weeklyWorkingSets.toFloat() / snapshot.weeklyTargetSets.toFloat()).coerceIn(0f, 1f) },
-                    color = vc.accent,
+                    color = snapshotHeatColor,
                     trackColor = vc.surfaceField,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -434,7 +547,12 @@ private fun LegendDot(color: Color, label: String) {
                 .clip(CircleShape)
                 .background(color)
         )
-        Text(text = label, color = vc.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = vc.muted,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -443,13 +561,14 @@ private fun TelemetryTile(
     label: String,
     value: String,
     highlight: Boolean,
+    highlightColor: Color = VeeryaTheme.colors.accent,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = vc.surfaceField,
-        border = BorderStroke(1.dp, if (highlight) vc.accent.copy(alpha = 0.45f) else vc.border),
+        border = BorderStroke(1.dp, if (highlight) highlightColor.copy(alpha = 0.45f) else vc.border),
         modifier = modifier
     ) {
         Column(
@@ -458,15 +577,15 @@ private fun TelemetryTile(
         ) {
             Text(
                 text = label,
+                style = MaterialTheme.typography.labelSmall,
                 color = vc.muted,
-                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp
             )
             Text(
                 text = value,
-                color = if (highlight) vc.accent else vc.foreground,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (highlight) highlightColor else vc.foreground,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -551,13 +670,28 @@ internal fun AnatomyFigureCanvas(
                 outlineColor = vc.foreground.copy(alpha = 0.34f)
             )
 
-            // 2. Sculpted muscle groups with volumetric 3D gradients driven by readiness & active theme
+            // 2. Sculpted muscle groups with volumetric 3D Red -> Gradient -> Green fills
             fun readinessFill(muscle: AnatomicalMuscle): Triple<Color, Color, Float> {
-                val freshness = muscleReadiness[muscle]?.freshnessPercent ?: 100
+                val snap = muscleReadiness[muscle]
+                val heat = snap?.heatIntensity ?: 0f
+                val base = muscleHeatColor(heat, vc)
                 return when {
-                    freshness >= 80 -> Triple(vc.accent, vc.accent.copy(alpha = 0.55f), 0.92f)
-                    freshness >= 45 -> Triple(vc.accent.copy(alpha = 0.48f), vc.muted.copy(alpha = 0.30f), 0.72f)
-                    else -> Triple(vc.muted.copy(alpha = 0.22f), vc.surfaceField.copy(alpha = 0.85f), 0.45f)
+                    heat >= 0.78f -> Triple(
+                        vc.red,
+                        vc.red.copy(alpha = 0.58f),
+                        0.95f
+                    )
+                    heat <= 0.18f -> Triple(
+                        vc.green,
+                        vc.green.copy(alpha = 0.52f),
+                        0.88f
+                    )
+                    else -> {
+                        // Secondary / recovering muscle belly shows a true Red <-> Green gradient
+                        val warmPeak = lerp(base, vc.red, (heat * 0.35f).coerceIn(0.10f, 0.35f))
+                        val coolEdge = lerp(base, vc.green, ((1f - heat) * 0.40f).coerceIn(0.12f, 0.40f))
+                        Triple(warmPeak, coolEdge.copy(alpha = 0.76f), 0.90f)
+                    }
                 }
             }
 

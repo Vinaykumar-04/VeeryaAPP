@@ -2,7 +2,6 @@ package com.example.ui.train
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +30,7 @@ import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -52,6 +52,7 @@ import com.example.data.AnatomicalMuscle
 import com.example.data.CuratedExercise
 import com.example.data.TrainCatalog36
 import com.example.data.TrainMuscleFilter
+import com.example.ui.components.LumaBentoCard
 import com.example.ui.theme.VeeryaTheme
 
 private data class AnimationPreviewSelection(
@@ -62,7 +63,7 @@ private data class AnimationPreviewSelection(
 
 /**
  * Searchable offline Exercise Library atlas with variation-matched animations.
- * Strictly bound to VeeryaTheme.colors (zero hardcoded hex colors).
+ * Strictly bound to VeeryaTheme.colors, MaterialTheme.typography, and LumaBentoCard glass optics.
  */
 @Composable
 fun ExerciseLibraryScreen(
@@ -94,7 +95,6 @@ fun ExerciseLibraryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(vc.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp),
@@ -122,14 +122,14 @@ fun ExerciseLibraryScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Exercise Library",
+                    style = MaterialTheme.typography.headlineSmall,
                     color = vc.foreground,
-                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "${filteredExercises.size} movements · Offline atlas with animations",
-                    color = vc.muted,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = vc.muted
                 )
             }
         }
@@ -138,7 +138,13 @@ fun ExerciseLibraryScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search movement, muscle, or variation", color = vc.muted) },
+            placeholder = {
+                Text(
+                    "Search movement, muscle, or variation",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = vc.muted
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Rounded.Search,
@@ -164,8 +170,8 @@ fun ExerciseLibraryScreen(
                 unfocusedBorderColor = vc.border,
                 focusedTextColor = vc.foreground,
                 unfocusedTextColor = vc.foreground,
-                focusedContainerColor = vc.surfaceField,
-                unfocusedContainerColor = vc.surfaceField,
+                focusedContainerColor = vc.surfaceGlass,
+                unfocusedContainerColor = vc.surfaceGlass,
                 cursorColor = vc.accent
             ),
             modifier = Modifier
@@ -184,7 +190,7 @@ fun ExerciseLibraryScreen(
                 val active = selectedFilter == filter
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (active) vc.accent else vc.surfaceElevated,
+                    color = if (active) vc.accent else vc.surfaceGlass,
                     border = BorderStroke(1.dp, if (active) vc.accent else vc.border),
                     modifier = Modifier
                         .height(42.dp)
@@ -198,8 +204,8 @@ fun ExerciseLibraryScreen(
                     ) {
                         Text(
                             text = filter.label,
+                            style = MaterialTheme.typography.labelLarge,
                             color = if (active) vc.onAccent else vc.foreground,
-                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -214,16 +220,14 @@ fun ExerciseLibraryScreen(
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
             items(filteredExercises, key = { it.id }) { exercise ->
-                Surface(
-                    shape = RoundedCornerShape(vc.cardCornerRadius),
-                    color = vc.surfaceElevated,
-                    border = BorderStroke(1.dp, vc.border),
+                LumaBentoCard(
+                    cornerRadius = vc.cardCornerRadius,
+                    contentPadding = PaddingValues(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("library_exercise_${exercise.id}")
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -237,16 +241,16 @@ fun ExerciseLibraryScreen(
                             ) {
                                 Text(
                                     text = exercise.name,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = vc.foreground,
-                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${exercise.primaryMuscle.label} · ${exercise.equipment} · ${exercise.defaultSets}×${exercise.repRangeLabel}",
-                                    color = vc.muted,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = vc.muted
                                 )
                             }
                         }
@@ -256,8 +260,8 @@ fun ExerciseLibraryScreen(
                         if (summaryCue.isNotEmpty()) {
                             Text(
                                 text = summaryCue,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = vc.muted,
-                                fontSize = 12.sp,
                                 lineHeight = 17.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -275,7 +279,7 @@ fun ExerciseLibraryScreen(
                                 exercise.variations.forEach { variant ->
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
-                                        color = vc.surfaceField,
+                                        color = vc.surfaceField.copy(alpha = if (vc.isDark) 0.72f else 0.85f),
                                         border = BorderStroke(1.dp, vc.border),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
@@ -289,8 +293,8 @@ fun ExerciseLibraryScreen(
                                     ) {
                                         Text(
                                             text = variant,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = vc.foreground,
-                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
@@ -335,8 +339,8 @@ fun ExerciseLibraryScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Animation",
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = vc.accent,
-                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -344,7 +348,7 @@ fun ExerciseLibraryScreen(
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = vc.surfaceField,
+                                color = vc.surfaceField.copy(alpha = if (vc.isDark) 0.72f else 0.85f),
                                 border = BorderStroke(1.dp, vc.border),
                                 modifier = Modifier
                                     .weight(1f)
@@ -367,8 +371,8 @@ fun ExerciseLibraryScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Quick Train",
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = vc.foreground,
-                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }

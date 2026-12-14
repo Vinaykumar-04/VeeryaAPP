@@ -58,7 +58,13 @@ data class SessionCompleteReport(
     val estimatedCaloriesBurned: Int,
     val workedMuscles: List<AnatomicalMuscle>,
     val syncedToFuel: Boolean = true,
-    val syncedToUnifiedHeatmap: Boolean = true
+    val syncedToUnifiedHeatmap: Boolean = true,
+    val isAiCalorieEstimate: Boolean = false,
+    val isManualCalorieOverride: Boolean = false,
+    val aiCalorieIntensity: String = "",
+    val aiCalorieBreakdown: String = "",
+    val aiCalorieLoading: Boolean = false,
+    val aiCalorieError: String? = null
 )
 
 data class SessionSyncPayload(
@@ -82,19 +88,26 @@ data class TrainUiState(
     val weightUnit: String = "kg",
     val bodyWeightKg: Double = 70.0,
     val muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot> = emptyMap(),
-    val feedbackMessage: String? = null
+    val feedbackMessage: String? = null,
+    val isEstimatingTodayAiCalories: Boolean = false,
+    val todayCaloriesAiEstimated: Boolean = false,
+    val todayAiCalorieError: String? = null
 )
 
 /**
  * Dedicated ViewModel for the redesigned Train module.
  * Coordinates Room persistence (when repository is supplied), 10-question SessionBuilder wizard,
  * ultra-minimal ActiveSession runner (3-6 working sets, Set 1 W warm-up exclusion, isolated
- * in-session variation swaps, HIIT rounds), 3D Anatomy Heatmap telemetry, and completion sync
- * into VeeryaViewModel (Fuel MET calories & 3-in-1 Unified Heatmap).
+ * in-session variation swaps, HIIT rounds), 3D Anatomy Heatmap telemetry, Gemini AI calorie
+ * estimation (AI-first with manual override fallback), and completion sync into VeeryaViewModel
+ * (Fuel calories & 3-in-1 Unified Heatmap).
  */
 class TrainViewModel(
-    private val roomRepository: TrainRoomRepository? = null
+    private val roomRepository: TrainRoomRepository? = null,
+    private val aiServiceFactory: () -> com.example.ai.VeeryaAiService = { com.example.ai.VeeryaAiService() }
 ) : ViewModel() {
+
+    private val aiService: com.example.ai.VeeryaAiService by lazy { aiServiceFactory() }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -109,6 +122,9 @@ class TrainViewModel(
     val uiState: StateFlow<TrainUiState> = _uiState.asStateFlow()
 
     private var lastDiscardedSessionId: String? = null
+    private var lastCompletedExerciseSummary: List<String> = emptyList()
+    private var lastCompletedActivityKey: String = "moderately_active"
+    private var lastCompletedIsHiit: Boolean = false
 
     init {
         observeRoomIfAvailable()
@@ -798,10 +814,14 @@ class TrainViewModel(
 
     /**
      * Completes the active session, computes volume, working sets, NEW PRs (excluding warm-up W),
-     * activity-calibrated MET calories, persists COMPLETED record to Room, and returns a sync payload
-     * for VeeryaViewModel (Fuel calories + WorkoutLog history + 3-in-1 Unified Heatmap).
+     * instant MET baseline calories, immediately triggers Gemini AI calorie burn estimation
+     * (AI-first, with manual override fallback if offline/error), persists COMPLETED record to Room,
+     * and returns a sync payload for VeeryaViewModel (Fuel calories + WorkoutLog history + Unified Heatmap).
      */
-    fun finishActiveSession(onSyncToApp: ((SessionSyncPayload) -> Unit)? = null): SessionSyncPayload? {
+    fun finishActiveSession(
+        onUpdateSyncedCalories: ((Int) -> Unit)? = null,
+        onSyncToApp: ((SessionSyncPayload) -> Unit)? = null
+    ): SessionSyncPayload? {
         val state = _uiState.value
         val draft = state.activeSession ?: return null
         val now = System.currentTimeMillis()
@@ -817,6 +837,7 @@ class TrainViewModel(
         val workedMuscles = linkedSetOf<AnatomicalMuscle>()
         val newLogs = mutableListOf<WorkoutLog>()
         val weightedMets = mutableListOf<Double>()
+        val exerciseSummaries = mutableListOf<String>()
 
         draft.exercises.forEachIndexed { idx, ex ->
             val completedSets = ex.sets.filter { it.completed }
@@ -848,6 +869,9 @@ class TrainViewModel(
                 ProgressionEngine.estimatedOneRepMaxKg(it.weightKg, it.reps)
             } ?: effectiveSets.first()
 
+            val weightLabel = if (topSet.weightKg > 0.0) " @ ${topSet.weightKg.roundToInt()}kg" else " bodyweight"
+            exerciseSummaries.add("${ex.displayName}: ${effectiveSets.size} sets x ${topSet.reps} reps$weightLabel")
+
             newLogs.add(
                 WorkoutLog(
                     id = "w_${now}_$idx",
@@ -862,12 +886,16 @@ class TrainViewModel(
         }
 
         val avgMet = if (weightedMets.isEmpty()) 5.5 else weightedMets.average()
-        val calories = MetCalorieCalculator.calculateSessionCalories(
+        val baselineCalories = MetCalorieCalculator.calculateSessionCalories(
             averageMet = avgMet,
             bodyWeightKg = state.bodyWeightKg,
             durationMinutes = durationMinutes,
             activityLevelKey = draft.activityLevelKey
         )
+
+        lastCompletedExerciseSummary = exerciseSummaries.toList()
+        lastCompletedActivityKey = draft.activityLevelKey
+        lastCompletedIsHiit = draft.isHiitMode
 
         val report = SessionCompleteReport(
             sessionId = draft.sessionId,
@@ -879,10 +907,11 @@ class TrainViewModel(
             totalVolumeKg = totalVolumeKg,
             prCount = prCount,
             prExerciseNames = prNames.distinct(),
-            estimatedCaloriesBurned = calories,
+            estimatedCaloriesBurned = baselineCalories,
             workedMuscles = workedMuscles.toList(),
             syncedToFuel = true,
-            syncedToUnifiedHeatmap = true
+            syncedToUnifiedHeatmap = true,
+            aiCalorieLoading = true
         )
 
         val payload = SessionSyncPayload(newWorkoutLogs = newLogs, report = report)
@@ -896,6 +925,8 @@ class TrainViewModel(
                 workouts = updatedWorkouts,
                 completedReport = report,
                 destination = TrainDestination.SESSION_COMPLETE,
+                todayCaloriesAiEstimated = false,
+                todayAiCalorieError = null,
                 muscleReadiness = ProgressionEngine.computeMuscleReadinessSnapshots(
                     workouts = updatedWorkouts,
                     activityLevelKey = draft.activityLevelKey
@@ -921,7 +952,7 @@ class TrainViewModel(
                     totalVolumeKg = totalVolumeKg,
                     totalWorkingSets = totalWorkingSets,
                     prCount = prCount,
-                    estimatedCalories = calories,
+                    estimatedCalories = baselineCalories,
                     draftJson = ""
                 )
                 val setEntities = draft.toSetEntities(now)
@@ -930,7 +961,180 @@ class TrainViewModel(
         }
 
         onSyncToApp?.invoke(payload)
+
+        // AI-first calorie burn refinement via Firebase AI Logic (Gemini)
+        requestAiCaloriesForCompletedReport(onUpdateSyncedCalories = onUpdateSyncedCalories)
+
         return payload
+    }
+
+    /**
+     * Calls Gemini via Firebase AI Logic to refine the completed session's calorie burn.
+     * Falls back transparently to the baseline MET / manual override if offline or timed out.
+     */
+    fun requestAiCaloriesForCompletedReport(
+        onUpdateSyncedCalories: ((Int) -> Unit)? = null
+    ) {
+        val currentState = _uiState.value
+        val report = currentState.completedReport ?: return
+        _uiState.update {
+            it.copy(
+                completedReport = report.copy(
+                    aiCalorieLoading = true,
+                    aiCalorieError = null
+                )
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val estimate = aiService.estimateWorkoutCalories(
+                    sessionTitle = report.title,
+                    splitType = report.splitType,
+                    durationMinutes = report.durationMinutes,
+                    bodyWeightKg = currentState.bodyWeightKg,
+                    activityLevelKey = lastCompletedActivityKey,
+                    isHiitMode = lastCompletedIsHiit,
+                    exerciseSummary = lastCompletedExerciseSummary,
+                    totalWorkingSets = report.totalWorkingSets,
+                    totalVolumeKg = report.totalVolumeKg
+                )
+                val aiKcal = estimate.caloriesBurned
+                _uiState.update { state ->
+                    val latest = state.completedReport
+                    if (latest != null && latest.sessionId == report.sessionId) {
+                        state.copy(
+                            completedReport = latest.copy(
+                                estimatedCaloriesBurned = aiKcal,
+                                isAiCalorieEstimate = true,
+                                isManualCalorieOverride = false,
+                                aiCalorieIntensity = estimate.intensityLabel,
+                                aiCalorieBreakdown = estimate.breakdown,
+                                aiCalorieLoading = false,
+                                aiCalorieError = null
+                            ),
+                            todayCaloriesAiEstimated = true,
+                            todayAiCalorieError = null
+                        )
+                    } else {
+                        state.copy(todayCaloriesAiEstimated = true)
+                    }
+                }
+                roomRepository?.updateSessionCalories(report.sessionId, aiKcal)
+                onUpdateSyncedCalories?.invoke(aiKcal)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                    "AI timed out — using MET estimate. You can edit calories manually."
+                } else {
+                    "AI unavailable offline — using MET estimate. Tap Edit to enter manually."
+                }
+                _uiState.update { state ->
+                    val latest = state.completedReport
+                    if (latest != null && latest.sessionId == report.sessionId) {
+                        state.copy(
+                            completedReport = latest.copy(
+                                aiCalorieLoading = false,
+                                aiCalorieError = reason
+                            ),
+                            todayAiCalorieError = reason
+                        )
+                    } else {
+                        state.copy(todayAiCalorieError = reason)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Manual calorie fallback / override when the athlete prefers to enter or adjust kcal manually.
+     */
+    fun overrideCompletedCaloriesManually(
+        manualKcal: Int,
+        onUpdateSyncedCalories: ((Int) -> Unit)? = null
+    ) {
+        val safeKcal = manualKcal.coerceIn(10, 5000)
+        val report = _uiState.value.completedReport
+        if (report != null) {
+            _uiState.update { state ->
+                state.copy(
+                    completedReport = state.completedReport?.copy(
+                        estimatedCaloriesBurned = safeKcal,
+                        isAiCalorieEstimate = false,
+                        isManualCalorieOverride = true,
+                        aiCalorieLoading = false,
+                        aiCalorieError = null
+                    ),
+                    todayCaloriesAiEstimated = false,
+                    todayAiCalorieError = null
+                )
+            }
+            roomRepository?.let { repo ->
+                viewModelScope.launch { repo.updateSessionCalories(report.sessionId, safeKcal) }
+            }
+        }
+        onUpdateSyncedCalories?.invoke(safeKcal)
+    }
+
+    /**
+     * Triggers AI-first calorie burn estimation for today's already-logged workouts from TrainHomeScreen.
+     */
+    fun estimateTodayCaloriesWithAi(
+        todayWorkouts: List<WorkoutLog>,
+        onUpdateSyncedCalories: (Int) -> Unit,
+        onMessage: (String) -> Unit = {}
+    ) {
+        if (todayWorkouts.isEmpty() || _uiState.value.isEstimatingTodayAiCalories) return
+        val state = _uiState.value
+        val totalSets = todayWorkouts.sumOf { it.sets.coerceAtLeast(1) }
+        val totalVolumeKg = todayWorkouts.sumOf { it.weight.coerceAtLeast(0.0) * it.sets.coerceAtLeast(1) * it.reps.coerceAtLeast(1) }
+        val durationMinutes = todayWorkouts.sumOf { it.durationMinutes.coerceAtLeast(0) }
+            .let { if (it > 0) it else (totalSets * 3).coerceIn(15, 120) }
+        val summaries = todayWorkouts.map { w ->
+            val wt = if (w.weight > 0.0) " @ ${w.weight.roundToInt()}kg" else " bodyweight"
+            "${w.exercise}: ${w.sets}x${w.reps}$wt"
+        }
+        val title = state.activeProgram?.name ?: "Today's Strength Session"
+        val split = state.activeProgram?.splitKey ?: "${todayWorkouts.size} Movements"
+        val activityKey = state.activeProgram?.activityLevelKey ?: "moderately_active"
+        val isHiit = state.activeProgram?.isHiitMode == true
+
+        _uiState.update { it.copy(isEstimatingTodayAiCalories = true, todayAiCalorieError = null) }
+        viewModelScope.launch {
+            try {
+                val estimate = aiService.estimateWorkoutCalories(
+                    sessionTitle = title,
+                    splitType = split,
+                    durationMinutes = durationMinutes,
+                    bodyWeightKg = state.bodyWeightKg,
+                    activityLevelKey = activityKey,
+                    isHiitMode = isHiit,
+                    exerciseSummary = summaries,
+                    totalWorkingSets = totalSets,
+                    totalVolumeKg = totalVolumeKg
+                )
+                onUpdateSyncedCalories(estimate.caloriesBurned)
+                _uiState.update {
+                    it.copy(
+                        isEstimatingTodayAiCalories = false,
+                        todayCaloriesAiEstimated = true,
+                        todayAiCalorieError = null
+                    )
+                }
+                onMessage("AI estimated ${estimate.caloriesBurned} kcal (${estimate.intensityLabel})")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isEstimatingTodayAiCalories = false,
+                        todayAiCalorieError = "AI unavailable — tap calories in Share to edit manually."
+                    )
+                }
+                onMessage("AI offline — using MET estimate or enter calories manually.")
+            }
+        }
     }
 
     fun dismissSessionComplete() {

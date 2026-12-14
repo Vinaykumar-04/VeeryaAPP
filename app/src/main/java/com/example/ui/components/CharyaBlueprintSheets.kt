@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AppConstants
 import com.example.data.CharyaStarterTemplates
+import com.example.data.DateUtils
 import com.example.data.Habit
 import com.example.data.HabitSchedule
 import com.example.notifications.VeeryaNotificationManager
@@ -985,10 +986,11 @@ fun CharyaDayWorkspaceSheet(
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
 
-    val unlockedDay = habit.safeUnlockedDay
+    val todayKey = DateUtils.localDateKey()
+    val unlockedDay = habit.effectiveUnlockedDay(todayKey)
     val targetDays = habit.safeTargetDays
     var selectedDay by remember(habit.id) { mutableIntStateOf(unlockedDay) }
-    var justUnlockedDay by remember(habit.id) { mutableStateOf<Int?>(null) }
+    var justCompletedDay by remember(habit.id) { mutableStateOf<Int?>(null) }
     var newTaskInput by remember(habit.id, selectedDay) { mutableStateOf("") }
 
     // Built-in Focus Countdown Timer state
@@ -1012,6 +1014,9 @@ fun CharyaDayWorkspaceSheet(
     val doneItemsCount = activePlan.items.count { it.isDone }
     val totalItemsCount = activePlan.items.size
     val allItemsChecked = totalItemsCount > 0 && doneItemsCount == totalItemsCount
+    val isSelectedDayTomorrowPreview = habit.isDayLockedUntilTomorrow(selectedDay, todayKey)
+    val isSelectedDayStrictlyLocked = selectedDay > unlockedDay
+    val canCompleteSelectedDay = habit.canCompleteDay(selectedDay, todayKey)
 
     val timerProgress = if (totalSeconds > 0) {
         (1f - remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
@@ -1245,7 +1250,7 @@ fun CharyaDayWorkspaceSheet(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 2. HORIZONTAL DAY PILL SWITCHER (Day 1 ✓ · Day 2 ● · Day 3 🔒)
+        // 2. HORIZONTAL DAY PILL SWITCHER (Day 1 ✓ · Day 2 🔒 Tomorrow · strict daily cadence)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1255,13 +1260,14 @@ fun CharyaDayWorkspaceSheet(
         ) {
             for (dayNum in 1..visibleMaxDay) {
                 val plan = habit.planForDay(dayNum)
-                val isLocked = dayNum > unlockedDay
+                val isTomorrowLocked = habit.isDayLockedUntilTomorrow(dayNum, todayKey)
+                val isHardLocked = dayNum > unlockedDay && !isTomorrowLocked
                 val isSelected = dayNum == selectedDay
                 val isDone = plan.isCompleted
 
                 Surface(
                     onClick = {
-                        if (!isLocked) {
+                        if (!isHardLocked) {
                             haptics.select()
                             selectedDay = dayNum
                         } else {
@@ -1270,15 +1276,19 @@ fun CharyaDayWorkspaceSheet(
                     },
                     shape = RoundedCornerShape(999.dp),
                     color = when {
+                        isSelected && isTomorrowLocked -> vc.amber.copy(alpha = 0.22f)
                         isSelected -> vc.accent
                         isDone -> vc.green.copy(alpha = 0.16f)
+                        isTomorrowLocked -> vc.amber.copy(alpha = 0.10f)
                         else -> vc.surfaceField
                     },
                     border = BorderStroke(
                         1.dp,
                         when {
+                            isSelected && isTomorrowLocked -> vc.amber
                             isSelected -> vc.accent
                             isDone -> vc.green.copy(alpha = 0.55f)
+                            isTomorrowLocked -> vc.amber.copy(alpha = 0.45f)
                             else -> vc.border
                         }
                     ),
@@ -1291,11 +1301,11 @@ fun CharyaDayWorkspaceSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        if (isLocked) {
+                        if (isHardLocked || isTomorrowLocked) {
                             Icon(
                                 imageVector = Icons.Filled.Lock,
-                                contentDescription = "Locked day $dayNum",
-                                tint = vc.muted,
+                                contentDescription = if (isTomorrowLocked) "Day $dayNum unlocks tomorrow" else "Locked day $dayNum",
+                                tint = if (isTomorrowLocked) vc.amber else vc.muted,
                                 modifier = Modifier.size(12.dp)
                             )
                         } else if (isDone) {
@@ -1307,13 +1317,15 @@ fun CharyaDayWorkspaceSheet(
                             )
                         }
                         Text(
-                            text = "Day $dayNum",
+                            text = if (isTomorrowLocked) "Day $dayNum · Tomorrow" else "Day $dayNum",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected || isDone) FontWeight.Bold else FontWeight.Medium,
                             color = when {
+                                isSelected && isTomorrowLocked -> vc.foreground
                                 isSelected -> Color.White
                                 isDone -> vc.green
-                                isLocked -> vc.muted.copy(alpha = 0.65f)
+                                isTomorrowLocked -> vc.amber
+                                isHardLocked -> vc.muted.copy(alpha = 0.65f)
                                 else -> vc.foreground
                             }
                         )
@@ -1322,31 +1334,39 @@ fun CharyaDayWorkspaceSheet(
             }
         }
 
-        // Banner celebrating newly unlocked next day
+        // Banner celebrating today's completion or explaining strict daily lock on tomorrow's preview day
         AnimatedVisibility(
-            visible = justUnlockedDay == selectedDay,
+            visible = isSelectedDayTomorrowPreview || justCompletedDay == selectedDay,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
+            val bannerTint = if (isSelectedDayTomorrowPreview) vc.amber else vc.green
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(vc.green.copy(alpha = 0.14f))
-                    .border(BorderStroke(1.dp, vc.green.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .background(bannerTint.copy(alpha = 0.14f))
+                    .border(BorderStroke(1.dp, bannerTint.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                    .testTag("charya_timeline_lock_banner"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = "Next day unlocked",
-                    tint = vc.green,
+                    imageVector = if (isSelectedDayTomorrowPreview) Icons.Filled.Lock else Icons.Filled.AutoAwesome,
+                    contentDescription = if (isSelectedDayTomorrowPreview) "Unlocks tomorrow" else "Day completed",
+                    tint = bannerTint,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Day $selectedDay unlocked! Add or customize your next checklist below.",
+                    text = if (isSelectedDayTomorrowPreview) {
+                        "Day $selectedDay unlocks tomorrow. You can plan tasks ahead now, and check them off tomorrow."
+                    } else if (selectedDay < targetDays) {
+                        "Day $selectedDay logged for today! Day ${selectedDay + 1} unlocks tomorrow on schedule."
+                    } else {
+                        "Final Day $selectedDay completed! Full Charya blueprint achieved."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = vc.foreground,
@@ -1414,7 +1434,11 @@ fun CharyaDayWorkspaceSheet(
                     .padding(14.dp)
             ) {
                 Text(
-                    text = "No tasks entered for Day $selectedDay yet. Type your tasks below or tap Starter Ideas.",
+                    text = if (isSelectedDayTomorrowPreview) {
+                        "Plan tomorrow's Day $selectedDay tasks below or tap Starter Ideas. Checking off unlocks tomorrow."
+                    } else {
+                        "No tasks entered for Day $selectedDay yet. Type your tasks below or tap Starter Ideas."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = vc.muted
                 )
@@ -1434,7 +1458,7 @@ fun CharyaDayWorkspaceSheet(
                                 ),
                                 RoundedCornerShape(12.dp)
                             )
-                            .clickable {
+                            .clickable(enabled = !isSelectedDayStrictlyLocked) {
                                 haptics.select()
                                 onToggleChecklistItem(selectedDay, item.id)
                             }
@@ -1449,7 +1473,14 @@ fun CharyaDayWorkspaceSheet(
                                 .clip(RoundedCornerShape(7.dp))
                                 .background(if (item.isDone) vc.green else Color.Transparent)
                                 .border(
-                                    BorderStroke(1.5.dp, if (item.isDone) vc.green else vc.muted),
+                                    BorderStroke(
+                                        1.5.dp,
+                                        when {
+                                            item.isDone -> vc.green
+                                            isSelectedDayStrictlyLocked -> vc.muted.copy(alpha = 0.40f)
+                                            else -> vc.muted
+                                        }
+                                    ),
                                     RoundedCornerShape(7.dp)
                                 ),
                             contentAlignment = Alignment.Center
@@ -1461,12 +1492,23 @@ fun CharyaDayWorkspaceSheet(
                                     tint = Color.White,
                                     modifier = Modifier.size(15.dp)
                                 )
+                            } else if (isSelectedDayStrictlyLocked) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = "Unlocks tomorrow",
+                                    tint = vc.muted.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(12.dp)
+                                )
                             }
                         }
                         Text(
                             text = item.text,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (item.isDone) vc.muted else vc.foreground,
+                            color = when {
+                                item.isDone -> vc.muted
+                                isSelectedDayStrictlyLocked -> vc.foreground.copy(alpha = 0.78f)
+                                else -> vc.foreground
+                            },
                             textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None,
                             modifier = Modifier.weight(1f)
                         )
@@ -1491,7 +1533,7 @@ fun CharyaDayWorkspaceSheet(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Add New Task Input for the Selected Day
+        // Add New Task Input for the Selected Day (allowed for both today and planning tomorrow)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1500,7 +1542,7 @@ fun CharyaDayWorkspaceSheet(
             StyledTextField(
                 value = newTaskInput,
                 onValueChange = { if (it.length <= 120) newTaskInput = it },
-                label = "Add task for Day $selectedDay",
+                label = if (isSelectedDayTomorrowPreview) "Plan task for Day $selectedDay (Tomorrow)" else "Add task for Day $selectedDay",
                 placeholder = "Enter checklist step...",
                 modifier = Modifier
                     .weight(1f)
@@ -1534,10 +1576,11 @@ fun CharyaDayWorkspaceSheet(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 4. COMPLETE DAY CTA -> IMMEDIATELY UNLOCKS DAY N+1
+        // 4. COMPLETE DAY CTA -> STRICT DAILY TIMELINE (1 DAY PER CALENDAR DAY)
         if (activePlan.isCompleted) {
-            val canJumpNext = selectedDay < unlockedDay
-            if (canJumpNext) {
+            val nextDayUnlockedNow = selectedDay < unlockedDay
+            val hasTomorrowPreview = !nextDayUnlockedNow && selectedDay < targetDays
+            if (nextDayUnlockedNow) {
                 PrimaryAccentButton(
                     text = "Open Day ${selectedDay + 1} Checklist",
                     icon = Icons.AutoMirrored.Filled.ArrowForward,
@@ -1549,6 +1592,67 @@ fun CharyaDayWorkspaceSheet(
                         .fillMaxWidth()
                         .testTag("charya_workspace_open_next_day")
                 )
+            } else if (hasTomorrowPreview) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(vc.green.copy(alpha = 0.16f))
+                            .border(BorderStroke(1.dp, vc.green.copy(alpha = 0.5f)), RoundedCornerShape(14.dp))
+                            .padding(vertical = 12.dp, horizontal = 14.dp)
+                            .testTag("charya_day_completed_today_badge"),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "Day completed",
+                            tint = vc.green,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Day $selectedDay Complete · Day ${selectedDay + 1} unlocks tomorrow",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = vc.green
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            haptics.tap()
+                            selectedDay = selectedDay + 1
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = vc.surfaceField,
+                        border = BorderStroke(1.dp, vc.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("charya_plan_tomorrow_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 11.dp, horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Plan tomorrow",
+                                tint = vc.foreground,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Plan Tomorrow's Tasks (Day ${selectedDay + 1})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = vc.foreground
+                            )
+                        }
+                    }
+                }
             } else {
                 Row(
                     modifier = Modifier
@@ -1575,23 +1679,50 @@ fun CharyaDayWorkspaceSheet(
                     )
                 }
             }
+        } else if (!canCompleteSelectedDay) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(vc.amber.copy(alpha = 0.14f))
+                    .border(BorderStroke(1.dp, vc.amber.copy(alpha = 0.45f)), RoundedCornerShape(14.dp))
+                    .padding(vertical = 13.dp, horizontal = 14.dp)
+                    .testTag("charya_locked_until_tomorrow_cta"),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = "Unlocks tomorrow",
+                    tint = vc.amber,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = if (isSelectedDayTomorrowPreview) {
+                        "Day $selectedDay Unlocks Tomorrow"
+                    } else {
+                        "Complete Day $unlockedDay First"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = vc.amber
+                )
+            }
         } else {
-            val nextDayLabel = if (selectedDay < targetDays) {
-                "Complete Day $selectedDay & Unlock Day ${selectedDay + 1}"
+            val completeLabel = if (selectedDay < targetDays) {
+                "Complete Day $selectedDay"
             } else {
                 "Complete Final Day $selectedDay"
             }
             PrimaryAccentButton(
-                text = if (allItemsChecked) "Done! $nextDayLabel" else nextDayLabel,
+                text = if (allItemsChecked) "Done! $completeLabel" else completeLabel,
                 icon = Icons.Filled.Check,
                 onClick = {
                     haptics.success()
                     val finishingDay = selectedDay
                     onCompleteDay(finishingDay)
-                    if (finishingDay < targetDays) {
-                        selectedDay = finishingDay + 1
-                        justUnlockedDay = finishingDay + 1
-                    }
+                    justCompletedDay = finishingDay
                 },
                 modifier = Modifier
                     .fillMaxWidth()

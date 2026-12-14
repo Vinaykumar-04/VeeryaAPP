@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +35,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,19 +50,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.CustomWorkoutSplit
 import com.example.data.WorkoutLog
 import com.example.domain.ProgramBlueprint
 import com.example.domain.ProgressionEngine
 import com.example.domain.WizardSplit
+import com.example.ui.components.LumaBentoCard
 import com.example.ui.theme.VeeryaTheme
 
 /**
  * Splits & Customizer destination launched from TrainExpandableMenu.
  * Allows switching between PPL, Bro Split, Hybrid, Upper/Lower/PPL, Fat Loss Circuit,
  * HIIT Protocol, or Custom splits, launching saved custom splits, or opening Session Builder.
- * Strictly bound to VeeryaTheme.colors (zero hardcoded hex colors).
+ * Strictly bound to VeeryaTheme.colors, MaterialTheme.typography, and LumaBentoCard glass optics.
  */
 @Composable
 fun SplitsCustomizerScreen(
@@ -80,7 +80,6 @@ fun SplitsCustomizerScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(vc.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)
@@ -106,14 +105,14 @@ fun SplitsCustomizerScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Splits & Customizer",
+                    style = MaterialTheme.typography.headlineSmall,
                     color = vc.foreground,
-                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Switch formations or launch a saved custom split",
-                    color = vc.muted,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = vc.muted
                 )
             }
         }
@@ -144,7 +143,7 @@ fun SplitsCustomizerScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Customize with 10-Question Builder",
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -153,44 +152,40 @@ fun SplitsCustomizerScreen(
             item {
                 Text(
                     text = "TRAINING FORMATIONS",
+                    style = MaterialTheme.typography.labelMedium,
                     color = vc.accent,
-                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.sp,
                     modifier = Modifier.padding(top = 6.dp)
                 )
             }
 
             items(WizardSplit.entries, key = { it.key }) { split ->
                 val isActive = activeProgram?.splitKey == split.key
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isActive) vc.accentSoft else vc.surfaceElevated,
-                    border = BorderStroke(1.dp, if (isActive) vc.accent else vc.border),
+                LumaBentoCard(
+                    cornerRadius = 16.dp,
+                    accentHighlight = isActive,
+                    onClick = { onActivateSplitPreset(split) },
+                    contentPadding = PaddingValues(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onActivateSplitPreset(split) }
                         .testTag("split_preset_${split.key}")
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = split.label,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = if (isActive) vc.accent else vc.foreground,
-                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = split.subtitle,
-                                color = vc.muted,
-                                fontSize = 12.sp
+                                style = MaterialTheme.typography.bodySmall,
+                                color = vc.muted
                             )
                         }
                         if (isActive) {
@@ -209,41 +204,37 @@ fun SplitsCustomizerScreen(
                 item {
                     Text(
                         text = "SAVED CUSTOM SPLITS",
+                        style = MaterialTheme.typography.labelMedium,
                         color = vc.muted,
-                        fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp,
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
 
                 items(customSplits, key = { it.id }) { split ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = vc.surfaceElevated,
-                        border = BorderStroke(1.dp, vc.border),
+                    LumaBentoCard(
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = split.name,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = vc.foreground,
-                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${split.focusLabel} · ${split.exercises.size} movements",
-                                    color = vc.muted,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = vc.muted
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -285,7 +276,7 @@ fun SplitsCustomizerScreen(
 /**
  * Workout History destination launched from TrainExpandableMenu.
  * Groups completed workouts by date with volume, sets, and estimated 1RM stats in Settings weightUnit.
- * Strictly bound to VeeryaTheme.colors (zero hardcoded hex colors).
+ * Strictly bound to VeeryaTheme.colors, MaterialTheme.typography, and LumaBentoCard glass optics.
  */
 @Composable
 fun WorkoutHistoryScreen(
@@ -309,169 +300,172 @@ fun WorkoutHistoryScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(vc.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
-    ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("workout_history_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back to Train Hub",
-                    tint = vc.foreground
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Workout History",
-                    color = vc.foreground,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${workouts.size} logged movements · ${grouped.size} training days",
-                    color = vc.muted,
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        if (grouped.isEmpty()) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                    .padding(top = 6.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("workout_history_back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.FitnessCenter,
-                        contentDescription = "No workouts logged yet",
-                        tint = vc.muted,
-                        modifier = Modifier.size(40.dp)
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back to Train Hub",
+                        tint = vc.foreground
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "No Completed Sessions Yet",
+                        text = "Workout History",
+                        style = MaterialTheme.typography.headlineSmall,
                         color = vc.foreground,
-                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Finish your first session to populate PRs & volume logs.",
-                        color = vc.muted,
-                        fontSize = 13.sp
+                        text = "${workouts.size} logged movements · ${grouped.size} training days",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = vc.muted
                     )
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
-            ) {
-                items(grouped, key = { it.key }) { (dateKey, logs) ->
-                    val dayVolumeKg = logs.sumOf { it.weight * it.sets * it.reps }
-                    val daySets = logs.sumOf { it.sets }
-                    Surface(
-                        shape = RoundedCornerShape(vc.cardCornerRadius),
-                        color = vc.surfaceElevated,
-                        border = BorderStroke(1.dp, vc.border),
+
+            if (grouped.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LumaBentoCard(
+                        cornerRadius = vc.cardCornerRadius,
+                        contentPadding = PaddingValues(24.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = dateKey,
-                                        color = vc.accent,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                    Text(
-                                        text = "$daySets sets · ${ProgressionEngine.formatWeight(dayVolumeKg, weightUnit)} vol",
-                                        color = vc.muted,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        shareCardData = TrainShareCardData.fromWorkoutDay(
-                                            dateKey = dateKey,
-                                            logs = logs,
-                                            weightUnit = weightUnit,
-                                            streakDays = streakDays
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("history_share_card_$dateKey")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Share,
-                                        contentDescription = "Share or download workout card for $dateKey",
-                                        tint = vc.accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            logs.forEach { log ->
-                                val e1rm = ProgressionEngine.estimatedOneRepMaxKg(log.weight, log.reps)
+                            Icon(
+                                imageVector = Icons.Rounded.FitnessCenter,
+                                contentDescription = "No workouts logged yet",
+                                tint = vc.muted,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Text(
+                                text = "No Completed Sessions Yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = vc.foreground,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Finish your first session to populate PRs & volume logs.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = vc.muted
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(grouped, key = { it.key }) { (dateKey, logs) ->
+                        val dayVolumeKg = logs.sumOf { it.weight * it.sets * it.reps }
+                        val daySets = logs.sumOf { it.sets }
+                        LumaBentoCard(
+                            cornerRadius = vc.cardCornerRadius,
+                            contentPadding = PaddingValues(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(vc.surfaceField)
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = log.exercise,
-                                            color = vc.foreground,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            text = dateKey,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = vc.accent,
+                                            fontWeight = FontWeight.ExtraBold
                                         )
                                         Text(
-                                            text = "${log.sets} sets × ${log.reps} reps @ ${ProgressionEngine.formatWeight(log.weight, weightUnit)}",
+                                            text = "$daySets sets · ${ProgressionEngine.formatWeight(dayVolumeKg, weightUnit)} vol",
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = vc.muted,
-                                            fontSize = 11.sp
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
-                                    if (e1rm > 0.0) {
-                                        Text(
-                                            text = "1RM ${ProgressionEngine.formatWeight(e1rm, weightUnit)}",
-                                            color = vc.accent,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
+                                    IconButton(
+                                        onClick = {
+                                            shareCardData = TrainShareCardData.fromWorkoutDay(
+                                                dateKey = dateKey,
+                                                logs = logs,
+                                                weightUnit = weightUnit,
+                                                streakDays = streakDays
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("history_share_card_$dateKey")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = "Share or download workout card for $dateKey",
+                                            tint = vc.accent,
+                                            modifier = Modifier.size(20.dp)
                                         )
+                                    }
+                                }
+                                logs.forEach { log ->
+                                    val e1rm = ProgressionEngine.estimatedOneRepMaxKg(log.weight, log.reps)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(vc.surfaceField.copy(alpha = if (vc.isDark) 0.72f else 0.85f))
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = log.exercise,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = vc.foreground,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${log.sets} sets × ${log.reps} reps @ ${ProgressionEngine.formatWeight(log.weight, weightUnit)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = vc.muted
+                                            )
+                                        }
+                                        if (e1rm > 0.0) {
+                                            Text(
+                                                text = "1RM ${ProgressionEngine.formatWeight(e1rm, weightUnit)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = vc.accent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -480,22 +474,21 @@ fun WorkoutHistoryScreen(
                 }
             }
         }
-    }
 
-    val activeShareData = shareCardData
-    AnimatedVisibility(
-        visible = activeShareData != null,
-        enter = fadeIn(),
-        exit = fadeOut(),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        if (activeShareData != null) {
-            TrainShareCardOverlay(
-                data = activeShareData,
-                onDismiss = { shareCardData = null },
-                onStatusMessage = onStatusMessage
-            )
+        val activeShareData = shareCardData
+        AnimatedVisibility(
+            visible = activeShareData != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (activeShareData != null) {
+                TrainShareCardOverlay(
+                    data = activeShareData,
+                    onDismiss = { shareCardData = null },
+                    onStatusMessage = onStatusMessage
+                )
+            }
         }
-    }
     }
 }

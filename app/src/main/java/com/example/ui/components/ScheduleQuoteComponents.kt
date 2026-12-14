@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -230,9 +231,12 @@ fun rememberLiveClockSnapshot(): LiveClockSnapshot {
     return snapshot
 }
 
+val LocalVeeryaUserName = compositionLocalOf { "" }
+
 /**
- * Minimal, friendly time-schedule witty quote strip used across screens.
- * Tapping gently cycles to another witty line for the current time window.
+ * Minimal, customizable time-schedule quote strip used across screens.
+ * Honors Settings -> Quotes & Persona Studio (enabled toggle, voice persona, humor level, occasional roasts).
+ * Tapping gently cycles to another line for the current time window.
  */
 @Composable
 fun ScheduleQuoteWhisper(
@@ -240,15 +244,25 @@ fun ScheduleQuoteWhisper(
     customization: AppCustomization = AppCustomization(),
     todayWellness: WellnessLog? = null,
     isPro: Boolean = false,
+    displayName: String = LocalVeeryaUserName.current,
     modifier: Modifier = Modifier
 ) {
+    if (!customization.quotesEnabled) return
+
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     val clock = rememberLiveClockSnapshot()
-    var cycleOffset by remember(context, clock.hourOfDay, clock.dateKey) { mutableIntStateOf(0) }
+    var cycleOffset by remember(
+        context,
+        clock.hourOfDay,
+        clock.dateKey,
+        customization.quoteTone,
+        customization.humorLevel,
+        customization.quoteRoastEnabled
+    ) { mutableIntStateOf(0) }
 
-    val schedule = remember(customization, todayWellness) {
-        UserScheduleContext.from(customization, todayWellness)
+    val schedule = remember(customization, todayWellness, displayName) {
+        UserScheduleContext.from(customization, todayWellness, displayName)
     }
     val quote = remember(context, clock, schedule, cycleOffset) {
         ScheduleWittyQuotes.quoteFor(
@@ -261,17 +275,21 @@ fun ScheduleQuoteWhisper(
         )
     }
 
-    val barColor = if (isPro) ProGoldRingTokens.RoyalGold else vc.accent
-    val tagColor = if (isPro) {
-        if (vc.isDark) ProGoldRingTokens.SunlitGold else ProGoldRingTokens.DeepGoldText
-    } else {
-        vc.accent
+    val barColor = when {
+        quote.isRoast -> vc.amber
+        isPro -> ProGoldRingTokens.RoyalGold
+        else -> vc.accent
+    }
+    val tagColor = when {
+        quote.isRoast -> vc.amber
+        isPro -> if (vc.isDark) ProGoldRingTokens.SunlitGold else ProGoldRingTokens.DeepGoldText
+        else -> vc.accent
     }
     val containerColor = vc.surfaceElevated.copy(alpha = if (vc.isDark) 0.72f else 0.90f)
-    val borderColor = if (isPro) {
-        ProGoldRingTokens.RoyalGold.copy(alpha = if (vc.isDark) 0.34f else 0.42f)
-    } else {
-        vc.border
+    val borderColor = when {
+        quote.isRoast -> vc.amber.copy(alpha = if (vc.isDark) 0.36f else 0.45f)
+        isPro -> ProGoldRingTokens.RoyalGold.copy(alpha = if (vc.isDark) 0.34f else 0.42f)
+        else -> vc.border
     }
 
     Row(

@@ -481,18 +481,19 @@ fun HumanAnatomySelectorCard(
                 activeFocusMuscles.forEach { muscle ->
                     val fatigue = (fatigueMap[muscle] ?: 0f).coerceIn(0f, 1f)
                     val readinessPct = ((1f - fatigue) * 100f).toInt().coerceIn(0, 100)
+                    val heatColor = muscleHeatColor(fatigue, vc)
                     val isSelected = muscle in highlightedMuscles
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(
-                                if (isSelected) vc.accent.copy(alpha = if (vc.isDark) 0.16f else 0.10f)
+                                if (isSelected) heatColor.copy(alpha = if (vc.isDark) 0.18f else 0.12f)
                                 else vc.surfaceField
                             )
                             .border(
                                 1.dp,
-                                if (isSelected) vc.accent.copy(alpha = 0.5f) else hairline,
+                                if (isSelected) heatColor.copy(alpha = 0.55f) else hairline,
                                 RoundedCornerShape(10.dp)
                             )
                             .clickable {
@@ -506,20 +507,24 @@ fun HumanAnatomySelectorCard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = muscle.label,
-                                color = if (isSelected) vc.accent else vc.foreground,
+                                color = if (isSelected) heatColor else vc.foreground,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                             Text(
-                                text = if (fatigue >= 0.55f) "Recovering" else if (fatigue > 0.15f) "Warm" else "Fresh",
+                                text = when {
+                                    fatigue >= 0.78f -> "Today · High"
+                                    fatigue > 0.18f -> "Secondary / Rec."
+                                    else -> "Ready Tomorrow"
+                                },
                                 color = vc.muted,
                                 fontSize = 9.5.sp
                             )
                         }
                         Text(
                             text = "$readinessPct%",
-                            color = if (readinessPct >= 80) vc.green else vc.accent,
+                            color = heatColor,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -531,14 +536,11 @@ fun HumanAnatomySelectorCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(vc.accent)
-                    )
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(vc.red))
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(vc.amber))
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(vc.green))
                     Text(
-                        text = "Selected · Soft glow = 48h fatigue",
+                        text = "Today · Gradient · Tomorrow",
                         color = vc.muted,
                         fontSize = 9.5.sp
                     )
@@ -651,16 +653,15 @@ fun HumanAnatomyCanvas(
             parsedRegions.forEach { (region, basePath) ->
                 val isHighlighted = region.muscle in highlightedMuscles
                 val fatigue = (fatigueMap[region.muscle] ?: 0f).coerceIn(0f, 1f)
+                val heatColor = muscleHeatColor(fatigue, vc)
 
                 val fill = when {
-                    isHighlighted -> accent.copy(alpha = 0.88f)
-                    fatigue > 0.08f -> lerp(muscleIdleFill, accent, (fatigue * 0.50f).coerceIn(0.14f, 0.50f))
-                    else -> muscleIdleFill
+                    isHighlighted -> heatColor.copy(alpha = 0.92f)
+                    else -> heatColor.copy(alpha = if (vc.isDark) 0.62f else 0.52f)
                 }
                 val strokeColor = when {
-                    isHighlighted -> accentBright
-                    fatigue > 0.25f -> accent.copy(alpha = 0.55f)
-                    else -> muscleIdleStroke
+                    isHighlighted -> vc.foreground
+                    else -> heatColor.copy(alpha = 0.82f)
                 }
 
                 drawPath(path = basePath, color = fill, style = Fill)

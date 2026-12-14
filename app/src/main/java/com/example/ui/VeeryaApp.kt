@@ -62,9 +62,11 @@ import com.example.data.ModuleName
 import com.example.data.TrainingIntelligence
 import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.AacharyaComingSoonSheet
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.ExploreHubSheet
 import com.example.ui.components.ForceUpdateBlockingDialog
+import com.example.ui.components.LocalVeeryaUserName
 import com.example.ui.components.PostWorkoutSummaryModal
 import com.example.ui.components.SmartLimitRewardSheet
 import com.example.ui.components.TargetCelebrationOverlay
@@ -153,6 +155,7 @@ fun VeeryaApp(
     var lastOriginLabel by remember { mutableStateOf("Profile") }
     var hideBottomDock by remember { mutableStateOf(false) }
     var activeStoryShareData by remember { mutableStateOf<VeeryaStoryData?>(null) }
+    var showTrainShareStudio by remember { mutableStateOf(false) }
     var pendingCropPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var lastHomeBackPressMs by remember { mutableStateOf(0L) }
 
@@ -197,6 +200,52 @@ fun VeeryaApp(
             nutritionGoal = uiState.nutritionGoal,
             habits = uiState.habits,
             trainingProfile = uiState.trainingProfile
+        )
+    }
+
+    val activeDisciplineStreak = remember(unifiedDisciplineDays) {
+        UnifiedHeatmapAggregator.activeDisciplineStreak(unifiedDisciplineDays)
+    }
+
+    val todayFoodLogsForShare = remember(uiState.foodLogs, activeDateKey) {
+        uiState.foodLogs.filter { it.date == activeDateKey }
+    }
+    val todayFoodCalories = remember(todayFoodLogsForShare) {
+        todayFoodLogsForShare.sumOf { it.calories }.coerceAtLeast(0)
+    }
+    val todayProteinGrams = remember(todayFoodLogsForShare) {
+        todayFoodLogsForShare.sumOf { it.protein }.coerceAtLeast(0)
+    }
+    val proteinTargetGrams = (uiState.nutritionGoal?.targetProtein ?: 150).coerceAtLeast(40)
+    val calorieTargetToday = (uiState.nutritionGoal?.targetCalories ?: 2200).coerceAtLeast(1200)
+    val todayWorkoutsForShare = remember(uiState.workouts, activeDateKey) {
+        uiState.workouts.filter { it.date == activeDateKey }
+    }
+
+    val todayDailyRingsSnapshot = remember(
+        uiState.habits,
+        todayWorkoutsForShare,
+        todayFoodCalories,
+        calorieTargetToday,
+        uiState.stepLog,
+        activeDateKey
+    ) {
+        val totalHabits = uiState.habits.size
+        val doneHabits = uiState.habits.count { activeDateKey in it.completions }
+        val charyaProg = if (totalHabits > 0) (doneHabits.toFloat() / totalHabits.toFloat()).coerceIn(0f, 1f) else 0f
+        val trainProg = if (todayWorkoutsForShare.isNotEmpty()) 1f else 0f
+        val fuelProg = (todayFoodCalories.toFloat() / calorieTargetToday.toFloat()).coerceIn(0f, 1f)
+        val stepGoalSafe = uiState.stepLog.target.coerceAtLeast(1000)
+        val stepsProg = (uiState.stepLog.steps.toFloat() / stepGoalSafe.toFloat()).coerceIn(0f, 1f)
+        com.example.ui.train.ShareDailyRingsSnapshot(
+            charyaProgress = charyaProg,
+            trainProgress = trainProg,
+            fuelProgress = fuelProg,
+            stepsProgress = stepsProg,
+            charyaLabel = "$doneHabits/$totalHabits",
+            trainLabel = if (todayWorkoutsForShare.isNotEmpty()) "Done" else "0/1",
+            fuelLabel = "$todayFoodCalories kcal",
+            stepsLabel = "${uiState.stepLog.steps}"
         )
     }
 
@@ -443,6 +492,7 @@ fun VeeryaApp(
     // Hardened root BackHandler: never finishes Activity from non-Home top-level tabs or stray gestures.
     val isTrainSubScreenOpen = trainUiState.destination != TrainDestination.HOME
     val shouldInterceptRootBack = activeStoryShareData == null &&
+        !showTrainShareStudio &&
         pendingCropPhotoUri == null &&
         !isTrainSubScreenOpen
     BackHandler(enabled = shouldInterceptRootBack) {
@@ -483,6 +533,7 @@ fun VeeryaApp(
     val shouldShowBottomDock = !hideBottomDock &&
         !isOverlayScreenActive &&
         !isTrainSubScreenOpen &&
+        !showTrainShareStudio &&
         pendingCropPhotoUri == null &&
         activeStoryShareData == null
 
@@ -504,6 +555,9 @@ fun VeeryaApp(
         )
     }
 
+    CompositionLocalProvider(
+        LocalVeeryaUserName provides uiState.userProfile?.displayName.orEmpty()
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBackground()
 
@@ -670,7 +724,17 @@ fun VeeryaApp(
                                 onOpenExerciseLibrary = { trainViewModel.navigateTo(TrainDestination.EXERCISE_LIBRARY) },
                                 onOpenSplitsCustomizer = { trainViewModel.navigateTo(TrainDestination.SPLITS_CUSTOMIZER) },
                                 onOpenWorkoutHistory = { trainViewModel.navigateTo(TrainDestination.WORKOUT_HISTORY) },
-                                customization = uiState.customization
+                                customization = uiState.customization,
+                                isEstimatingAiCalories = trainUiState.isEstimatingTodayAiCalories,
+                                todayCaloriesAiEstimated = trainUiState.todayCaloriesAiEstimated,
+                                onOpenShareStudio = { showTrainShareStudio = true },
+                                onEstimateTodayCaloriesWithAi = {
+                                    trainViewModel.estimateTodayCaloriesWithAi(
+                                        todayWorkouts = todayWorkoutsForShare,
+                                        onUpdateSyncedCalories = viewModel::updateTodayWorkoutCaloriesBurned,
+                                        onMessage = viewModel::showStatus
+                                    )
+                                }
                             )
                         }
                     }
@@ -998,7 +1062,9 @@ fun VeeryaApp(
             exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(150)),
             modifier = Modifier.fillMaxSize()
         ) {
-            when (trainUiState.destination) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                AmbientBackground()
+                when (trainUiState.destination) {
                 TrainDestination.SESSION_BUILDER -> SessionBuilderScreen(
                     answers = trainUiState.wizardAnswers,
                     stepIndex = trainUiState.wizardStepIndex,
@@ -1074,7 +1140,8 @@ fun VeeryaApp(
                             onSkipRest = trainViewModel::skipRest,
                             onFinishSession = {
                                 trainViewModel.finishActiveSession(
-                                    onSyncToApp = viewModel::syncCompletedTrainSession
+                                    onSyncToApp = viewModel::syncCompletedTrainSession,
+                                    onUpdateSyncedCalories = viewModel::updateTodayWorkoutCaloriesBurned
                                 )
                             },
                             onMinimizeSession = trainViewModel::minimizeActiveSession
@@ -1088,15 +1155,30 @@ fun VeeryaApp(
                         SessionCompleteScreen(
                             report = report,
                             weightUnit = uiState.customization.weightUnit,
-                            streakDays = com.example.domain.UnifiedHeatmapAggregator.activeDisciplineStreak(unifiedDisciplineDays),
+                            streakDays = activeDisciplineStreak,
+                            todaySteps = uiState.stepLog.steps,
+                            stepGoal = uiState.stepLog.target,
+                            proteinGrams = todayProteinGrams,
+                            proteinTargetGrams = proteinTargetGrams,
+                            foodCaloriesToday = todayFoodCalories,
+                            dailyRings = todayDailyRingsSnapshot,
+                            disciplineDays = unifiedDisciplineDays,
+                            muscleReadiness = trainUiState.muscleReadiness,
+                            onRetryAiCalories = {
+                                trainViewModel.requestAiCaloriesForCompletedReport(
+                                    onUpdateSyncedCalories = viewModel::updateTodayWorkoutCaloriesBurned
+                                )
+                            },
+                            onManualCaloriesOverride = { manualKcal ->
+                                trainViewModel.overrideCompletedCaloriesManually(
+                                    manualKcal = manualKcal,
+                                    onUpdateSyncedCalories = viewModel::updateTodayWorkoutCaloriesBurned
+                                )
+                            },
                             onStatusMessage = { msg -> viewModel.showStatus(msg) },
                             onShareStory = {
                                 trainViewModel.dismissSessionComplete()
-                                openStoryShare(
-                                    "Workout Complete",
-                                    report.durationMinutes,
-                                    report.estimatedCaloriesBurned
-                                )
+                                showTrainShareStudio = true
                             },
                             onDone = trainViewModel::dismissSessionComplete
                         )
@@ -1104,6 +1186,7 @@ fun VeeryaApp(
                 }
 
                 TrainDestination.HOME -> Unit
+                }
             }
         }
 
@@ -1125,6 +1208,66 @@ fun VeeryaApp(
                     onDismiss = { pendingCropPhotoUri = null }
                 )
             }
+        }
+
+        // TRAIN CUSTOMIZABLE 9:16 SHARE TO STORY STUDIO
+        AnimatedVisibility(
+            visible = showTrainShareStudio,
+            enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val todayShareData = remember(
+                activeDateKey,
+                todayWorkoutsForShare,
+                uiState.customization.weightUnit,
+                activeDisciplineStreak,
+                uiState.todayCaloriesBurned,
+                uiState.stepLog.steps,
+                uiState.stepLog.target,
+                todayProteinGrams,
+                proteinTargetGrams,
+                todayFoodCalories,
+                todayDailyRingsSnapshot,
+                unifiedDisciplineDays,
+                trainUiState.muscleReadiness,
+                trainUiState.todayCaloriesAiEstimated
+            ) {
+                com.example.ui.train.TrainShareCardData.fromWorkoutDay(
+                    dateKey = activeDateKey,
+                    logs = todayWorkoutsForShare,
+                    weightUnit = uiState.customization.weightUnit,
+                    streakDays = activeDisciplineStreak,
+                    overrideCaloriesBurned = uiState.todayCaloriesBurned,
+                    todaySteps = uiState.stepLog.steps,
+                    stepGoal = uiState.stepLog.target,
+                    proteinGrams = todayProteinGrams,
+                    proteinTargetGrams = proteinTargetGrams,
+                    foodCaloriesToday = todayFoodCalories,
+                    dailyRings = todayDailyRingsSnapshot,
+                    disciplineDays = unifiedDisciplineDays,
+                    muscleReadiness = trainUiState.muscleReadiness,
+                    isAiCalorieEstimate = trainUiState.todayCaloriesAiEstimated
+                )
+            }
+            com.example.ui.train.TrainShareCardOverlay(
+                data = todayShareData,
+                onDismiss = { showTrainShareStudio = false },
+                onStatusMessage = viewModel::showStatus,
+                isEstimatingAiCalories = trainUiState.isEstimatingTodayAiCalories,
+                onRequestAiCalories = if (todayWorkoutsForShare.isNotEmpty()) {
+                    {
+                        trainViewModel.estimateTodayCaloriesWithAi(
+                            todayWorkouts = todayWorkoutsForShare,
+                            onUpdateSyncedCalories = viewModel::updateTodayWorkoutCaloriesBurned,
+                            onMessage = viewModel::showStatus
+                        )
+                    }
+                } else null,
+                onManualCaloriesOverride = { manualKcal ->
+                    viewModel.updateTodayWorkoutCaloriesBurned(manualKcal)
+                }
+            )
         }
 
         // COMPLETION-TRIGGERED STRAVA-STYLE 9:16 STORY SHARE STUDIO
@@ -1223,5 +1366,6 @@ fun VeeryaApp(
                 )
             }
         )
+    }
     }
 }

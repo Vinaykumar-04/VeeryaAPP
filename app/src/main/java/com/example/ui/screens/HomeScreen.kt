@@ -536,17 +536,21 @@ fun HomeScreen(
     val workspaceTitle = remember(customization.customHomeTitle, fullDisplayName) {
         customization.customHomeTitle.ifBlank { fullDisplayName }
     }
-    val userScheduleContext = remember(customization, todayWellness) {
-        UserScheduleContext.from(customization, todayWellness)
+    val userScheduleContext = remember(customization, todayWellness, fullDisplayName) {
+        UserScheduleContext.from(customization, todayWellness, fullDisplayName)
     }
-    val workspaceMotto = remember(customization.customHomeMotto, currentHour, currentMinute, todayKey, userScheduleContext) {
+    val workspaceMotto = remember(customization.customHomeMotto, customization.quotesEnabled, currentHour, currentMinute, todayKey, userScheduleContext) {
         customization.customHomeMotto.ifBlank {
-            ScheduleWittyQuotes.heroMottoFor(
-                hourOfDay = currentHour,
-                minuteOfDay = currentMinute,
-                dateKey = todayKey,
-                schedule = userScheduleContext
-            )
+            if (!customization.quotesEnabled) {
+                "Steady rhythm, clear mind."
+            } else {
+                ScheduleWittyQuotes.heroMottoFor(
+                    hourOfDay = currentHour,
+                    minuteOfDay = currentMinute,
+                    dateKey = todayKey,
+                    schedule = userScheduleContext
+                )
+            }
         }
     }
 
@@ -645,14 +649,17 @@ fun HomeScreen(
                     )
                 }
 
-                // 0b. FRIENDLY TIME-SCHEDULED WITTY QUOTE WHISPER (Tap to cycle)
-                item(key = "home_schedule_quote") {
-                    ScheduleQuoteWhisper(
-                        context = QuoteScreenContext.HOME,
-                        customization = customization,
-                        todayWellness = todayWellness,
-                        isPro = isPro
-                    )
+                // 0b. CUSTOMIZABLE TIME-SCHEDULED QUOTE WHISPER (Tap to cycle)
+                if (customization.quotesEnabled) {
+                    item(key = "home_schedule_quote") {
+                        ScheduleQuoteWhisper(
+                            context = QuoteScreenContext.HOME,
+                            customization = customization,
+                            todayWellness = todayWellness,
+                            isPro = isPro,
+                            displayName = fullDisplayName
+                        )
+                    }
                 }
 
                 // 1. SELECTED DAY QUICK ADD (with minimized Calendar toggle button)
