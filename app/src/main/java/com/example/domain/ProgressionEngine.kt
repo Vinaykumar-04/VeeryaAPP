@@ -57,11 +57,19 @@ object ProgressionEngine {
 
     const val KG_TO_LBS = 2.20462
     const val MIN_WORKING_SETS = 3
+    const val MIN_SECONDARY_SETS = 2
     const val MAX_WORKING_SETS = 6
     const val WEEKLY_TARGET_SETS = 16
     const val MIN_SETS_LOCK_MESSAGE = "Min 3 working sets for stimulus"
+    const val MIN_SECONDARY_SETS_LOCK_MESSAGE = "Min 2 working sets for lighter muscle"
 
     fun clampSetCount(sets: Int): Int = sets.coerceIn(MIN_WORKING_SETS, MAX_WORKING_SETS)
+
+    fun minSetsForRole(isPrimaryMuscle: Boolean): Int =
+        if (isPrimaryMuscle) MIN_WORKING_SETS else MIN_SECONDARY_SETS
+
+    fun clampSetCountForRole(sets: Int, isPrimaryMuscle: Boolean): Int =
+        sets.coerceIn(minSetsForRole(isPrimaryMuscle), MAX_WORKING_SETS)
 
     fun kgToDisplayWeight(weightKg: Double, unit: String): Double {
         if (!weightKg.isFinite() || weightKg <= 0.0) return 0.0

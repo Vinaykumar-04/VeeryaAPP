@@ -569,7 +569,7 @@ fun TrainHomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "10-question wizard · Build custom splits & plans",
+                            text = "11-question wizard · Build custom splits & variations",
                             color = vc.muted,
                             fontSize = 12.sp,
                             maxLines = 1,

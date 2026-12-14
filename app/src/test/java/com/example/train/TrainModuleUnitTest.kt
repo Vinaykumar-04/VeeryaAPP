@@ -199,9 +199,9 @@ class TrainModuleUnitTest {
     @Test
     fun inSessionVariationSwap_isolatedToTodaySnapshotOnly() {
         val vm = TrainViewModel(roomRepository = null)
-        // Build & activate a program first
+        // Build & activate a program first (11 wizard steps)
         vm.openSessionBuilder()
-        repeat(10) { vm.advanceWizardStep() }
+        repeat(11) { vm.advanceWizardStep() }
         vm.activateDraftBlueprint()
 
         val savedProgramBefore = vm.uiState.value.activeProgram!!
@@ -375,5 +375,75 @@ class TrainModuleUnitTest {
         assertEquals(65.0, nextSessionEx.sets[1].weightKg, 0.001)
         assertEquals(14, nextSessionEx.sets[1].reps)
     }
+
+    // ═══════════════════════ 5. VARIATIONS PER SESSION & PRIMARY/SECONDARY SETS ═══════════════════════
+
+    @Test
+    fun sessionProgramBuilder_allocatesRequestedVariationsAndPrimarySecondarySets() {
+        // PPL with 6 variations (4 Main @ 4 sets, 2 Lighter @ 3 sets)
+        val ppl6 = SessionProgramBuilder.buildBlueprint(
+            SessionWizardAnswers(
+                splitKey = WizardSplit.PPL.key,
+                variationsPerSession = 6,
+                primaryVariationCount = 4,
+                secondaryVariationCount = 2,
+                primarySetCount = 4,
+                secondarySetCount = 3
+            )
+        )
+        assertEquals(6, ppl6.exercises.size)
+        assertEquals(6, ppl6.exercises.map { it.baseExerciseId }.distinct().size)
+        val pplPrimary = ppl6.exercises.filter { it.isPrimaryMuscle }
+        val pplSecondary = ppl6.exercises.filter { !it.isPrimaryMuscle }
+        assertEquals(4, pplPrimary.size)
+        assertEquals(2, pplSecondary.size)
+        assertTrue(pplPrimary.all { it.setCount == 4 })
+        assertTrue(pplSecondary.all { it.setCount == 3 })
+
+        // Upper / Lower with 7 variations (4 Main @ 4 sets, 3 Lighter @ 2 sets)
+        val upperLower7 = SessionProgramBuilder.buildBlueprint(
+            SessionWizardAnswers(
+                splitKey = WizardSplit.UPPER_LOWER.key,
+                variationsPerSession = 7,
+                primaryVariationCount = 4,
+                secondaryVariationCount = 3,
+                primarySetCount = 4,
+                secondarySetCount = 2,
+                variationAllocationMode = "custom"
+            )
+        )
+        assertEquals(7, upperLower7.exercises.size)
+        assertEquals(7, upperLower7.exercises.map { it.baseExerciseId }.distinct().size)
+        val ulPrimary = upperLower7.exercises.filter { it.isPrimaryMuscle }
+        val ulSecondary = upperLower7.exercises.filter { !it.isPrimaryMuscle }
+        assertEquals(4, ulPrimary.size)
+        assertEquals(3, ulSecondary.size)
+        assertTrue(ulPrimary.all { it.setCount == 4 })
+        assertTrue(ulSecondary.all { it.setCount == 2 })
+
+        // Starting a session from upperLower7 preserves exact 4-set primary and 2-set secondary sets
+        val vm = TrainViewModel(roomRepository = null)
+        vm.updateWizardAnswers {
+            it.copy(
+                splitKey = WizardSplit.UPPER_LOWER.key,
+                variationsPerSession = 7,
+                primaryVariationCount = 4,
+                secondaryVariationCount = 3,
+                primarySetCount = 4,
+                secondarySetCount = 2,
+                variationAllocationMode = "custom"
+            )
+        }
+        vm.openSessionBuilder()
+        repeat(11) { vm.advanceWizardStep() }
+        vm.activateDraftBlueprint()
+        vm.startTodaySession()
+
+        val activeExercises = vm.uiState.value.activeSession!!.exercises
+        assertEquals(7, activeExercises.size)
+        assertEquals(4, activeExercises.first { it.isPrimaryMuscle }.sets.size)
+        assertEquals(2, activeExercises.first { !it.isPrimaryMuscle }.sets.size)
+    }
 }
+
 

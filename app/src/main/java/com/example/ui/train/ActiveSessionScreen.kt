@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,7 +53,6 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -101,21 +101,15 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Dead-Center Ultra-Minimal Workout Sub-Module (Zero Chrome):
+ * Dead-Center, Ultra-Minimal, Premium Active Workout Stage:
  * - Mounted outside HorizontalPager so bottom navigation is completely hidden.
- * - Zero top header bar, zero title text, zero elapsed stopwatch, zero KG/LBS switch.
- * - Top corners show ONLY:
- *     1. Top-left Back Arrow icon button.
- *     2. Top-right glossy accent "Finish" pill button.
- *     3. Floating compact REST (+15s / Skip) or HIIT interval pill ONLY while actively ticking.
- * - Exact vertical & horizontal dead center (`Alignment.Center`) displays:
- *     1. Swipeable Exercise Card:
- *        - Bold Exercise Name (left) + two compact square icon buttons (SwapHoriz & PlayArrow, right)
- *        - Targeted Muscles, concise 1-2 line description & optional "Last: ..." memory badge
- *        - Horizontal Set Pill Row (Set 1..Set 3..+ up to Set 6, min 3 locked, Set 1 optional W tag)
- *        - Side-by-side manual Weight (Settings unit) & Reps steppers + tap-to-type input
- *     2. Directly below card: Full-width glossy accent "Log Set X" CTA with spring scale + checkmark burst
- *     3. Directly below button: Subtle "← Swipe left for next variation" drag cue
+ * - Top bar holds ONLY:
+ *     - Left: sleek circular Back button
+ *     - Center (inline on same row, zero shift): floating REST / HIIT countdown pill ONLY when ticking
+ *     - Right: compact glossy accent "Finish" pill
+ * - Exact viewport dead center (`Alignment.Center`, `widthIn(max = 460.dp)`) frames the floating
+ *   premium Exercise Card with generous breathing space above and below, a single glossy
+ *   "Log Set X" button directly beneath, and a whisper-quiet swipe-left cue.
  * - Strictly bound to VeeryaTheme.colors (zero hardcoded colors).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,13 +146,11 @@ fun ActiveSessionScreen(
     val safeSetIndex = selectedSetIndex.coerceIn(0, (currentExercise.sets.lastIndex).coerceAtLeast(0))
     val currentSet = currentExercise.sets.getOrNull(safeSetIndex) ?: return
 
-    val catalog = remember(currentExercise.baseExerciseId, currentExercise.displayName) {
-        TrainCatalog36.findByName(currentExercise.displayName) ?: TrainCatalog36.byId(currentExercise.baseExerciseId)
-    }
     val primaryMuscle = remember(currentExercise.primaryMuscleKey) {
         runCatching { AnatomicalMuscle.valueOf(currentExercise.primaryMuscleKey) }
             .getOrDefault(AnatomicalMuscle.MID_CHEST)
     }
+    val minRoleSets = ProgressionEngine.minSetsForRole(currentExercise.isPrimaryMuscle)
 
     val lastHistoryEntry = remember(workoutHistory, currentExercise.displayName) {
         workoutHistory
@@ -169,7 +161,7 @@ fun ActiveSessionScreen(
             ?.value
     }
 
-    // Live 1-second tick for floating rest timer and HIIT rounds (no visible session stopwatch)
+    // Live 1-second tick for conditional floating rest pill & HIIT rounds (no visible session stopwatch)
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var hiitIsWorkPhase by remember { mutableStateOf(true) }
     var hiitSecondsLeft by remember(draft.sessionId) { mutableIntStateOf(draft.hiitWorkSeconds.coerceAtLeast(15)) }
@@ -198,7 +190,6 @@ fun ActiveSessionScreen(
         }
     }
 
-    // Auto-clear transient feedback toast
     LaunchedEffect(feedbackMessage) {
         if (feedbackMessage != null) {
             delay(2600L)
@@ -243,9 +234,9 @@ fun ActiveSessionScreen(
             haptics.success()
             launch {
                 completeButtonScale.snapTo(1f)
-                completeButtonScale.animateTo(0.93f, tween(65, easing = FastOutSlowInEasing))
+                completeButtonScale.animateTo(0.94f, tween(65, easing = FastOutSlowInEasing))
                 completeButtonScale.animateTo(
-                    targetValue = 1.045f,
+                    targetValue = 1.04f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium
@@ -307,6 +298,21 @@ fun ActiveSessionScreen(
     val workingDoneCount = currentExercise.sets.count { it.completed && !it.isWarmUp }
     val hasNextExercise = safeExIndex < draft.exercises.lastIndex
 
+    // Theme-bound premium glossy brushes
+    val cardTopSpecularRim = Brush.horizontalGradient(
+        colors = listOf(
+            vc.foreground.copy(alpha = 0.04f),
+            vc.foreground.copy(alpha = 0.20f),
+            vc.foreground.copy(alpha = 0.04f)
+        )
+    )
+    val cardSubtleSheen = Brush.verticalGradient(
+        colors = listOf(
+            vc.foreground.copy(alpha = 0.045f),
+            vc.surfaceElevated.copy(alpha = 0f),
+            vc.background.copy(alpha = 0.06f)
+        )
+    )
     val glossyAccentSheen = Brush.verticalGradient(
         colors = listOf(
             vc.onAccent.copy(alpha = 0.22f),
@@ -322,168 +328,132 @@ fun ActiveSessionScreen(
         )
     )
 
-    // ═══ ZERO-CHROME ROOT CANVAS ═══
+    // ═══ ZERO-CHROME FULL-SCREEN CANVAS ═══
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(vc.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp)
     ) {
-        // 1. TOP-LEFT: Single Back Arrow IconButton
-        IconButton(
-            onClick = onMinimizeSession,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 6.dp)
-                .size(48.dp)
-                .testTag("active_session_back_button")
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Return to Train",
-                tint = vc.foreground
-            )
-        }
-
-        // 2. TOP-RIGHT: Single glossy accent "Finish" pill
+        // 1. ULTRA-MINIMAL TOP EDGE: Back (Left) · Conditional Inline Rest/HIIT Pill (Center) · Finish (Right)
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 6.dp)
-                .height(48.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(vc.accent)
-                .background(glossyAccentSheen)
-                .clickable { showFinishDialog = true }
-                .padding(horizontal = 18.dp)
-                .testTag("active_session_finish_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Finish",
-                color = vc.onAccent,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
-
-        // 3. TOP-CENTER: Floating Rest / HIIT Pill ONLY while actively ticking + transient toast
-        Column(
-            modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 62.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .fillMaxWidth()
+                .padding(top = 8.dp)
         ) {
-            if (draft.isHiitMode) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (hiitIsWorkPhase) vc.accent else vc.surfaceElevated,
-                    border = BorderStroke(1.dp, if (hiitIsWorkPhase) vc.accent else vc.border),
-                    modifier = Modifier.testTag("active_session_hiit_pill")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LocalFireDepartment,
-                            contentDescription = "HIIT interval status",
-                            tint = if (hiitIsWorkPhase) vc.onAccent else vc.accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "${if (hiitIsWorkPhase) "WORK" else "REST"} · R$hiitRound · ${formatClock(hiitSecondsLeft)}",
-                            color = if (hiitIsWorkPhase) vc.onAccent else vc.foreground,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.5.sp
-                        )
-                        Text(
-                            text = if (hiitPaused) "Resume" else "Pause",
-                            color = if (hiitIsWorkPhase) vc.onAccent else vc.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { hiitPaused = !hiitPaused }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                        Text(
-                            text = "Skip",
-                            color = if (hiitIsWorkPhase) vc.onAccent else vc.foreground,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    hiitIsWorkPhase = !hiitIsWorkPhase
-                                    hiitSecondsLeft = if (hiitIsWorkPhase) draft.hiitWorkSeconds else draft.hiitRestSeconds
-                                }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
+            // Left: Circular minimal Back button
+            Surface(
+                shape = CircleShape,
+                color = vc.surfaceElevated,
+                border = BorderStroke(1.dp, vc.border),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMinimizeSession)
+                    .testTag("active_session_back_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Return to Train",
+                        tint = vc.foreground,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-            } else {
-                AnimatedVisibility(
-                    visible = remainingRestSec > 0,
-                    enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.92f),
-                    exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.92f)
-                ) {
+            }
+
+            // Center: Conditional Rest / HIIT pill inline so centered card never shifts vertically
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 64.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (draft.isHiitMode) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = vc.accentSoft,
-                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.50f)),
-                        modifier = Modifier.testTag("active_session_rest_pill")
+                        color = if (hiitIsWorkPhase) vc.accent else vc.surfaceElevated,
+                        border = BorderStroke(1.dp, if (hiitIsWorkPhase) vc.accent else vc.border),
+                        modifier = Modifier.testTag("active_session_hiit_pill")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "REST ${formatClock(remainingRestSec)}",
-                                color = vc.accent,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = "HIIT interval status",
+                                tint = if (hiitIsWorkPhase) vc.onAccent else vc.accent,
+                                modifier = Modifier.size(15.dp)
                             )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = vc.surfaceElevated,
-                                border = BorderStroke(1.dp, vc.border),
+                            Text(
+                                text = "${if (hiitIsWorkPhase) "WORK" else "REST"} ${formatClock(hiitSecondsLeft)}",
+                                color = if (hiitIsWorkPhase) vc.onAccent else vc.foreground,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = if (hiitPaused) "Go" else "Pause",
+                                color = if (hiitIsWorkPhase) vc.onAccent else vc.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onAdjustRestSeconds(15) }
-                                    .testTag("rest_plus_15_button")
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { hiitPaused = !hiitPaused }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                } else {
+                    AnimatedVisibility(
+                        visible = remainingRestSec > 0,
+                        enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.90f),
+                        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.90f)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = vc.accentSoft,
+                            border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
+                            modifier = Modifier.testTag("active_session_rest_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                Text(
+                                    text = formatClock(remainingRestSec),
+                                    color = vc.accent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.5.sp
+                                )
+                                Text(
+                                    text = "+15s",
+                                    color = vc.foreground,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(vc.surfaceElevated)
+                                        .clickable { onAdjustRestSeconds(15) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("rest_plus_15_button")
+                                )
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(vc.accent)
+                                        .clickable(onClick = onSkipRest)
+                                        .testTag("rest_skip_button")
                                 ) {
-                                    Text("+15s", color = vc.foreground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = vc.accent,
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onSkipRest)
-                                    .testTag("rest_skip_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text("Skip", color = vc.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Icon(
                                         imageVector = Icons.Rounded.SkipNext,
                                         contentDescription = "Skip rest timer",
@@ -497,27 +467,63 @@ fun ActiveSessionScreen(
                 }
             }
 
-            AnimatedVisibility(visible = feedbackMessage != null) {
-                if (feedbackMessage != null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = vc.surfaceElevated,
-                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)),
-                        modifier = Modifier.testTag("active_session_feedback_banner")
-                    ) {
-                        Text(
-                            text = feedbackMessage,
-                            color = vc.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
-                    }
+            // Right: Sleek high-gloss Finish pill
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(vc.accent)
+                    .background(glossyAccentSheen)
+                    .clickable { showFinishDialog = true }
+                    .padding(horizontal = 18.dp)
+                    .testTag("active_session_finish_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(glossyAccentTopRim)
+                )
+                Text(
+                    text = "Finish",
+                    color = vc.onAccent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        // Transient minimal toast near top (does not affect center alignment)
+        AnimatedVisibility(
+            visible = feedbackMessage != null,
+            enter = fadeIn(tween(160)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 68.dp)
+        ) {
+            if (feedbackMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = vc.surfaceElevated,
+                    border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.50f)),
+                    modifier = Modifier.testTag("active_session_feedback_banner")
+                ) {
+                    Text(
+                        text = feedbackMessage,
+                        color = vc.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
                 }
             }
         }
 
-        // 4. DEAD CENTER: Exercise Card + Log Set X CTA + Swipe Cue
+        // 2. DEAD CENTER: Minimal Premium Floating Workout Stage
         AnimatedContent(
             targetState = safeExIndex,
             transitionSpec = {
@@ -531,7 +537,8 @@ fun ActiveSessionScreen(
             },
             modifier = Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .widthIn(max = 460.dp),
             label = "active_exercise_card_transition"
         ) { _ ->
             Column(
@@ -541,16 +548,16 @@ fun ActiveSessionScreen(
                     .offset { IntOffset(animatedDragX.roundToInt(), 0) }
                     .graphicsLayer {
                         val frac = (animatedDragX / cardWidthPx.coerceAtLeast(1f)).coerceIn(-0.6f, 0.2f)
-                        rotationZ = frac * 3.2f
+                        rotationZ = frac * 3.0f
                     }
-                    .pointerInput(currentExercise.slotId, workingDoneCount, hasNextExercise) {
+                    .pointerInput(currentExercise.slotId, workingDoneCount, hasNextExercise, minRoleSets) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 val threshold = cardWidthPx * 0.35f
                                 if (rawDragX <= -threshold) {
                                     if (!hasNextExercise) {
                                         showFinishDialog = true
-                                    } else if (workingDoneCount < ProgressionEngine.MIN_WORKING_SETS) {
+                                    } else if (workingDoneCount < minRoleSets) {
                                         showMinSetsPrompt = true
                                     } else {
                                         haptics.select()
@@ -570,75 +577,120 @@ fun ActiveSessionScreen(
                         )
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // ── CENTERED EXERCISE CARD ──
+                // ── PREMIUM CENTERPIECE EXERCISE CARD ──
                 Surface(
-                    shape = RoundedCornerShape(vc.cardCornerRadius),
+                    shape = RoundedCornerShape(26.dp),
                     color = vc.surfaceElevated,
                     border = BorderStroke(1.dp, vc.border),
+                    shadowElevation = 6.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("active_exercise_card")
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cardSubtleSheen)
+                    ) {
+                        // Subtle top specular reflection hairline
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(cardTopSpecularRim)
+                        )
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .padding(horizontal = 22.dp, vertical = 22.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            // 1. Bold Exercise Name (left) + two compact square icon buttons (SwapHoriz & PlayArrow, right)
+                            // 1. Header: Exercise Name + Minimal Swap & Play Icon Buttons
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = currentExercise.displayName,
-                                    color = vc.foreground,
-                                    fontSize = 23.sp,
-                                    lineHeight = 28.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .padding(end = 10.dp)
-                                        .testTag("active_exercise_name")
-                                )
+                                        .padding(end = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = currentExercise.displayName,
+                                        color = vc.foreground,
+                                        fontSize = 24.sp,
+                                        lineHeight = 29.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = (-0.4).sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("active_exercise_name")
+                                    )
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = primaryMuscle.label,
+                                            color = vc.accent,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (lastHistoryEntry != null) {
+                                            val lastWtText = ProgressionEngine.formatWeight(lastHistoryEntry.weight, weightUnit)
+                                            Text(
+                                                text = "· Last $lastWtText × ${lastHistoryEntry.reps}",
+                                                color = vc.muted,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.testTag("active_last_session_chip")
+                                            )
+                                        }
+                                    }
+                                }
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(14.dp),
                                         color = vc.surfaceField,
                                         border = BorderStroke(1.dp, vc.border),
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable { showVariationSheet = true }
                                             .testTag("active_change_variation_pill")
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Rounded.SwapHoriz,
-                                                contentDescription = "Swap exercise variation for today only",
+                                                contentDescription = "Swap variation for today only",
                                                 tint = vc.foreground,
-                                                modifier = Modifier.size(22.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
 
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(14.dp),
                                         color = vc.accentSoft,
-                                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
+                                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.40f)),
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable { showAnimationSheet = true }
                                             .testTag("active_animation_pill")
                                     ) {
@@ -647,79 +699,20 @@ fun ActiveSessionScreen(
                                                 imageVector = Icons.Rounded.PlayArrow,
                                                 contentDescription = "Play exercise animation",
                                                 tint = vc.accent,
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(22.dp)
                                             )
                                         }
                                     }
                                 }
                             }
 
-                            // 2. Targeted Muscles & Concise Execution Description + Last Session Memory Chip
-                            val secondaryLabel = currentExercise.secondaryMuscleKeys
-                                .mapNotNull { runCatching { AnatomicalMuscle.valueOf(it).label }.getOrNull() }
-                                .take(2)
-                                .joinToString(", ")
-                            val executionLine = catalog?.formCues?.firstOrNull()
-                                ?: "Control the eccentric, brace your core, and drive cleanly through peak contraction."
-
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (secondaryLabel.isNotEmpty()) {
-                                            "${primaryMuscle.label} · $secondaryLabel"
-                                        } else {
-                                            primaryMuscle.label
-                                        },
-                                        color = vc.accent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(end = 8.dp)
-                                    )
-
-                                    if (lastHistoryEntry != null) {
-                                        val lastWtText = ProgressionEngine.formatWeight(lastHistoryEntry.weight, weightUnit)
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = vc.surfaceField,
-                                            border = BorderStroke(1.dp, vc.border),
-                                            modifier = Modifier.testTag("active_last_session_chip")
-                                        ) {
-                                            Text(
-                                                text = "Last: $lastWtText × ${lastHistoryEntry.reps}",
-                                                color = vc.muted,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Text(
-                                    text = executionLine,
-                                    color = vc.muted,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            // 3. Horizontal Set Pill Row (Set 1..Set 3..+ up to Set 6, min 3 locked, Set 1 optional W)
+                            // 2. Minimal Set Selector Strip (1, 2, 3... + / -) + subtle Set 1 Warm-up chip
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     currentExercise.sets.forEachIndexed { idx, setItem ->
@@ -743,9 +736,9 @@ fun ActiveSessionScreen(
                                             setItem.completed -> vc.accent
                                             else -> vc.foreground
                                         }
-                                        val setLabel = if (setItem.setNumber == 1 && setItem.isWarmUp) "W1" else "Set ${setItem.setNumber}"
+                                        val setLabel = if (setItem.setNumber == 1 && setItem.isWarmUp) "W1" else "${setItem.setNumber}"
                                         Surface(
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(14.dp),
                                             color = pillBg,
                                             border = BorderStroke(
                                                 1.dp,
@@ -753,24 +746,25 @@ fun ActiveSessionScreen(
                                             ),
                                             modifier = Modifier
                                                 .height(48.dp)
+                                                .widthIn(min = 48.dp)
                                                 .graphicsLayer {
                                                     scaleX = pillScale
                                                     scaleY = pillScale
                                                 }
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(RoundedCornerShape(14.dp))
                                                 .clickable { onSelectSetIndex(idx) }
                                                 .testTag("set_pill_${setItem.setNumber}")
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                modifier = Modifier.padding(horizontal = 14.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 Text(
                                                     text = setLabel,
                                                     color = pillText,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.ExtraBold
                                                 )
                                                 AnimatedVisibility(
                                                     visible = setItem.completed,
@@ -793,15 +787,14 @@ fun ActiveSessionScreen(
                                         }
                                     }
 
-                                    // Add Set (+) up to Set 6
                                     if (currentExercise.sets.size < ProgressionEngine.MAX_WORKING_SETS) {
                                         Surface(
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(14.dp),
                                             color = vc.surfaceField,
                                             border = BorderStroke(1.dp, vc.border),
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(RoundedCornerShape(14.dp))
                                                 .clickable { onAddSet(currentExercise.slotId) }
                                                 .testTag("add_set_pill")
                                         ) {
@@ -816,14 +809,13 @@ fun ActiveSessionScreen(
                                         }
                                     }
 
-                                    // Remove Set (-) locked at 3 with stimulus message
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(14.dp),
                                         color = vc.surfaceField,
                                         border = BorderStroke(1.dp, vc.border),
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable { onRemoveLastSet(currentExercise.slotId) }
                                             .testTag("remove_set_pill")
                                     ) {
@@ -831,10 +823,10 @@ fun ActiveSessionScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.Remove,
                                                 contentDescription = "Remove last set",
-                                                tint = if (currentExercise.sets.size > ProgressionEngine.MIN_WORKING_SETS) {
+                                                tint = if (currentExercise.sets.size > minRoleSets) {
                                                     vc.foreground
                                                 } else {
-                                                    vc.muted.copy(alpha = 0.4f)
+                                                    vc.muted.copy(alpha = 0.35f)
                                                 },
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -842,32 +834,25 @@ fun ActiveSessionScreen(
                                     }
                                 }
 
-                                // Optional Set 1 Warm-Up (W) toggle
                                 if (currentSet.setNumber == 1) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (currentSet.isWarmUp) vc.accentSoft else vc.surfaceField,
-                                        border = BorderStroke(1.dp, if (currentSet.isWarmUp) vc.accent else vc.border),
+                                    Text(
+                                        text = if (currentSet.isWarmUp) "W · Warm-Up Set (excluded from PRs)" else "Tap to tag Set 1 as Warm-Up (W)",
+                                        color = if (currentSet.isWarmUp) vc.accent else vc.muted,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
+                                            .clip(RoundedCornerShape(8.dp))
                                             .clickable { onToggleSetOneWarmUp(currentExercise.slotId) }
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
                                             .testTag("set_one_warmup_toggle")
-                                    ) {
-                                        Text(
-                                            text = if (currentSet.isWarmUp) "W · Warm-Up Set (excluded from PRs)" else "Tag Set 1 as Warm-Up (W)",
-                                            color = if (currentSet.isWarmUp) vc.accent else vc.muted,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
+                                    )
                                 }
                             }
 
-                            // 4. Side-by-Side Weight & Reps Manual Input Boxes
+                            // 3. Calm Side-by-Side Weight & Reps Manual Input Tiles
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 FocusedMetricStepper(
                                     label = "WEIGHT ($unitUpper)",
@@ -1026,7 +1011,7 @@ fun ActiveSessionScreen(
                     }
                 }
 
-                // ── DIRECTLY BELOW CARD: Full-Width Glossy "Log Set X" CTA ──
+                // ── FULL-WIDTH GLOSSY "LOG SET X" CTA ──
                 val buttonCheckScale by animateFloatAsState(
                     targetValue = if (currentSet.completed) 1.15f else 1f,
                     animationSpec = spring(
@@ -1043,7 +1028,7 @@ fun ActiveSessionScreen(
                             scaleX = completeButtonScale.value
                             scaleY = completeButtonScale.value
                         }
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(if (currentSet.completed) vc.accentSoft else vc.accent)
                         .then(
                             if (!currentSet.completed) Modifier.background(glossyAccentSheen)
@@ -1057,7 +1042,6 @@ fun ActiveSessionScreen(
                                 val completedNum = currentSet.setNumber
                                 val completedLabel = if (completedNum == 1 && currentSet.isWarmUp) "W1" else "Set $completedNum"
                                 if (currentSet.reps <= 0) {
-                                    // Delegate to ViewModel so inline feedback prompt appears cleanly
                                     onCompleteSet(currentExercise.slotId, completedNum)
                                 } else {
                                     val isPr = onCompleteSet(currentExercise.slotId, completedNum)
@@ -1109,23 +1093,23 @@ fun ActiveSessionScreen(
                     }
                 }
 
-                // ── DIRECTLY BELOW CTA: Subtle Swipe-Left Cue ──
+                // ── WHISPER-QUIET SWIPE CUE ──
                 Text(
                     text = if (hasNextExercise) {
-                        "← Swipe left for next variation"
+                        "← Swipe left for next"
                     } else {
-                        "← Swipe left to finish session"
+                        "← Swipe left to finish"
                     },
-                    color = vc.muted,
+                    color = vc.muted.copy(alpha = 0.80f),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             if (!hasNextExercise) {
                                 showFinishDialog = true
-                            } else if (workingDoneCount < ProgressionEngine.MIN_WORKING_SETS) {
+                            } else if (workingDoneCount < minRoleSets) {
                                 showMinSetsPrompt = true
                             } else {
                                 haptics.select()
@@ -1299,17 +1283,22 @@ fun ActiveSessionScreen(
         )
     }
 
-    // 3-Set Minimum Check Prompt on Swipe-Left
+    // Role-Aware Minimum Sets Check Prompt on Swipe-Left
     if (showMinSetsPrompt) {
+        val lockTitle = if (currentExercise.isPrimaryMuscle) {
+            ProgressionEngine.MIN_SETS_LOCK_MESSAGE
+        } else {
+            ProgressionEngine.MIN_SECONDARY_SETS_LOCK_MESSAGE
+        }
         AlertDialog(
             onDismissRequest = { showMinSetsPrompt = false },
             containerColor = vc.surfaceElevated,
             titleContentColor = vc.foreground,
             textContentColor = vc.muted,
-            title = { Text(ProgressionEngine.MIN_SETS_LOCK_MESSAGE, fontWeight = FontWeight.Bold) },
+            title = { Text(lockTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "You've completed $workingDoneCount of 3 working sets on ${currentExercise.displayName}. Hit at least 3 working sets for optimal stimulus, or skip ahead if needed."
+                    "You've completed $workingDoneCount of $minRoleSets working sets on ${currentExercise.displayName}. Hit at least $minRoleSets working sets, or skip ahead if needed."
                 )
             },
             confirmButton = {
@@ -1373,7 +1362,7 @@ private fun FocusedMetricStepper(
 ) {
     val vc = VeeryaTheme.colors
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = vc.surfaceField,
         border = BorderStroke(1.dp, vc.border),
         modifier = modifier
@@ -1381,7 +1370,7 @@ private fun FocusedMetricStepper(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1389,8 +1378,8 @@ private fun FocusedMetricStepper(
                 text = label,
                 color = vc.muted,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.8.sp
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
             )
 
             Row(
@@ -1403,7 +1392,7 @@ private fun FocusedMetricStepper(
                     color = vc.surfaceElevated,
                     border = BorderStroke(1.dp, vc.border),
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onDecrement)
                         .testTag("${testTagPrefix}_decrement_button")
@@ -1413,7 +1402,7 @@ private fun FocusedMetricStepper(
                             imageVector = Icons.Rounded.Remove,
                             contentDescription = "Decrease $label",
                             tint = vc.foreground,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -1430,7 +1419,7 @@ private fun FocusedMetricStepper(
                     Text(
                         text = valueText,
                         color = if (isMutedPlaceholder) vc.muted else vc.foreground,
-                        fontSize = 20.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
@@ -1441,7 +1430,7 @@ private fun FocusedMetricStepper(
                     color = vc.surfaceElevated,
                     border = BorderStroke(1.dp, vc.border),
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onIncrement)
                         .testTag("${testTagPrefix}_increment_button")
@@ -1451,7 +1440,7 @@ private fun FocusedMetricStepper(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Increase $label",
                             tint = vc.foreground,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

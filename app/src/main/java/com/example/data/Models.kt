@@ -994,6 +994,7 @@ data class ActiveSessionExerciseDraft(
     val primaryMuscleKey: String,
     val secondaryMuscleKeys: List<String> = emptyList(),
     val isCompound: Boolean = true,
+    val isPrimaryMuscle: Boolean = true,
     val metValue: Double = 5.5,
     val minReps: Int = 6,
     val maxReps: Int = 10,

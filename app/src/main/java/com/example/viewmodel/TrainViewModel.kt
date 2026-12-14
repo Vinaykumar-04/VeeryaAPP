@@ -70,7 +70,7 @@ data class TrainUiState(
     val activeProgram: ProgramBlueprint? = null,
     val savedPrograms: List<ProgramBlueprint> = emptyList(),
     val wizardAnswers: SessionWizardAnswers = SessionWizardAnswers(),
-    val wizardStepIndex: Int = 0, // 0..9 = 10 questions, 10 = customizable blueprint summary
+    val wizardStepIndex: Int = 0, // 0..10 = 11 questions, 11 = customizable blueprint summary
     val draftBlueprint: ProgramBlueprint? = null,
     val activeSession: ActiveSessionDraft? = null,
     val activeExerciseIndex: Int = 0,
@@ -200,12 +200,12 @@ class TrainViewModel(
 
     fun advanceWizardStep() {
         _uiState.update { state ->
-            if (state.wizardStepIndex < 9) {
+            if (state.wizardStepIndex < 10) {
                 state.copy(wizardStepIndex = state.wizardStepIndex + 1)
             } else {
                 val blueprint = SessionProgramBuilder.buildBlueprint(state.wizardAnswers)
                 state.copy(
-                    wizardStepIndex = 10,
+                    wizardStepIndex = 11,
                     draftBlueprint = blueprint
                 )
             }
@@ -248,7 +248,9 @@ class TrainViewModel(
                     val safeMax = (maxReps ?: spec.maxReps).coerceIn(safeMin, 60)
                     spec.copy(
                         displayName = displayName?.trim()?.ifBlank { spec.displayName } ?: spec.displayName,
-                        setCount = setCount?.let { ProgressionEngine.clampSetCount(it) } ?: spec.setCount,
+                        setCount = setCount?.let {
+                            ProgressionEngine.clampSetCountForRole(it, spec.isPrimaryMuscle)
+                        } ?: spec.setCount,
                         minReps = safeMin,
                         maxReps = safeMax,
                         restSeconds = (restSeconds ?: spec.restSeconds).coerceIn(15, 240),
@@ -266,7 +268,7 @@ class TrainViewModel(
         val sanitized = blueprint.copy(
             name = blueprint.name.trim().ifBlank { "Veerya Training Program" },
             exercises = blueprint.exercises.map { spec ->
-                spec.copy(setCount = ProgressionEngine.clampSetCount(spec.setCount))
+                spec.copy(setCount = ProgressionEngine.clampSetCountForRole(spec.setCount, spec.isPrimaryMuscle))
             }
         )
 
@@ -664,14 +666,20 @@ class TrainViewModel(
     }
 
     /**
-     * Removes the last set ONLY if the exercise has > 3 sets.
-     * Strictly enforces minimum 3 working sets with "Min 3 working sets for stimulus".
+     * Removes the last set ONLY if the exercise has > role minimum sets
+     * (3 for primary exercises, 2 for secondary/lighter exercises).
      */
     fun removeLastSet(slotId: String): Boolean {
         val draft = _uiState.value.activeSession ?: return false
         val exercise = draft.exercises.firstOrNull { it.slotId == slotId } ?: return false
-        if (exercise.sets.size <= ProgressionEngine.MIN_WORKING_SETS) {
-            _uiState.update { it.copy(feedbackMessage = ProgressionEngine.MIN_SETS_LOCK_MESSAGE) }
+        val minRoleSets = ProgressionEngine.minSetsForRole(exercise.isPrimaryMuscle)
+        if (exercise.sets.size <= minRoleSets) {
+            val lockMsg = if (exercise.isPrimaryMuscle) {
+                ProgressionEngine.MIN_SETS_LOCK_MESSAGE
+            } else {
+                ProgressionEngine.MIN_SECONDARY_SETS_LOCK_MESSAGE
+            }
+            _uiState.update { it.copy(feedbackMessage = lockMsg) }
             return false
         }
         mutateActiveSession { current ->
@@ -725,7 +733,7 @@ class TrainViewModel(
     }
 
     /**
-     * Checks whether the current exercise satisfies the 3-set minimum before advancing on swipe-left.
+     * Checks whether the current exercise satisfies its minimum working sets before advancing on swipe-left.
      */
     fun completedWorkingSetsCount(exercise: ActiveSessionExerciseDraft): Int {
         return exercise.sets.count { it.completed && !it.isWarmUp }
@@ -736,9 +744,10 @@ class TrainViewModel(
         val draft = state.activeSession ?: return false
         val currentEx = draft.exercises.getOrNull(state.activeExerciseIndex) ?: return false
         val workingDone = completedWorkingSetsCount(currentEx)
-        if (!forceUnderMinimum && workingDone < ProgressionEngine.MIN_WORKING_SETS) {
+        val minRequired = ProgressionEngine.minSetsForRole(currentEx.isPrimaryMuscle)
+        if (!forceUnderMinimum && workingDone < minRequired) {
             _uiState.update {
-                it.copy(feedbackMessage = "Complete at least 3 working sets before moving on ($workingDone/3 done)")
+                it.copy(feedbackMessage = "Complete at least $minRequired working sets before moving on ($workingDone/$minRequired done)")
             }
             return false
         }
@@ -984,7 +993,7 @@ class TrainViewModel(
         val now = System.currentTimeMillis()
         val exercises = blueprint.exercises.mapIndexed { idx, spec ->
             val lastPerf = resolveLastSessionPerformance(spec.displayName, history)
-            val safeSets = ProgressionEngine.clampSetCount(spec.setCount)
+            val safeSets = ProgressionEngine.clampSetCountForRole(spec.setCount, spec.isPrimaryMuscle)
             val baseWeight = lastPerf?.first ?: 0.0
             val baseReps = lastPerf?.second ?: 0
             ActiveSessionExerciseDraft(
@@ -994,6 +1003,7 @@ class TrainViewModel(
                 primaryMuscleKey = spec.primaryMuscleKey,
                 secondaryMuscleKeys = spec.secondaryMuscleKeys,
                 isCompound = spec.isCompound,
+                isPrimaryMuscle = spec.isPrimaryMuscle,
                 metValue = spec.metValue,
                 minReps = spec.minReps,
                 maxReps = spec.maxReps,
@@ -1157,7 +1167,7 @@ private fun ProgramBlueprint.toCustomWorkoutSplit(): CustomWorkoutSplit {
                 exerciseId = spec.baseExerciseId,
                 name = spec.displayName,
                 primaryMuscleKey = spec.primaryMuscleKey,
-                sets = ProgressionEngine.clampSetCount(spec.setCount),
+                sets = ProgressionEngine.clampSetCountForRole(spec.setCount, spec.isPrimaryMuscle),
                 minReps = spec.minReps,
                 maxReps = spec.maxReps,
                 restSeconds = spec.restSeconds
