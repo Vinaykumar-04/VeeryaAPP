@@ -27,19 +27,24 @@ class WebGLErrorBoundary extends React.Component<
   }
 }
 
-function PhoneModel({ scrollProgress }: { scrollProgress: number }) {
+function PhoneModel({
+  scrollProgressRef,
+}: {
+  scrollProgressRef: React.MutableRefObject<number>;
+}) {
   const groupRef = React.useRef<THREE.Group>(null);
-  const texture = useTexture(withBasePath("/assets/home.png"));
+  const texture = useTexture(withBasePath("/assets/newshots/Screenshot_20261215_000256.png"));
 
   React.useEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
+    texture.anisotropy = 4;
   }, [texture]);
 
   useFrame((state) => {
     if (!groupRef.current) return;
-    const targetX = -state.pointer.y * 0.14 + scrollProgress * 0.12;
-    const targetY = state.pointer.x * 0.24 - 0.12 + scrollProgress * 0.18;
+    const progress = scrollProgressRef.current;
+    const targetX = -state.pointer.y * 0.14 + progress * 0.12;
+    const targetY = state.pointer.x * 0.24 - 0.12 + progress * 0.18;
     groupRef.current.rotation.x = THREE.MathUtils.lerp(
       groupRef.current.rotation.x,
       targetX,
@@ -103,8 +108,10 @@ function FallbackPhone() {
     <div className="relative mx-auto w-full max-w-[290px] rounded-[36px] border border-white/20 bg-surface p-2.5">
       <div className="overflow-hidden rounded-[28px] border border-white/10 bg-black">
         <img
-          src={withBasePath("/assets/home.png")}
+          src={withBasePath("/assets/newshots/Screenshot_20261215_000256.png")}
           alt="Veerya Charya Home screen showing daily timeline and checklist"
+          loading="lazy"
+          decoding="async"
           className="block h-auto w-full"
         />
       </div>
@@ -115,7 +122,9 @@ function FallbackPhone() {
 export function HeroPhoneScene() {
   const [reducedMotion, setReducedMotion] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
-  const [scrollProgress, setScrollProgress] = React.useState(0);
+  const [inView, setInView] = React.useState(true);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollProgressRef = React.useRef(0);
 
   React.useEffect(() => {
     setMounted(true);
@@ -124,15 +133,30 @@ export function HeroPhoneScene() {
     const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener("change", onChange);
 
+    let rafId = 0;
     const onScroll = () => {
-      const progress = Math.min(window.scrollY / 600, 1);
-      setScrollProgress(progress);
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        scrollProgressRef.current = Math.min(window.scrollY / 600, 1);
+        rafId = 0;
+      });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+
+    let observer: IntersectionObserver | undefined;
+    if (containerRef.current && typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => setInView(entries[0]?.isIntersecting ?? true),
+        { threshold: 0.05 }
+      );
+      observer.observe(containerRef.current);
+    }
 
     return () => {
       mq.removeEventListener("change", onChange);
       window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
     };
   }, []);
 
@@ -141,15 +165,19 @@ export function HeroPhoneScene() {
   }
 
   return (
-    <div className="relative mx-auto h-[460px] w-full max-w-[360px] sm:h-[520px]">
+    <div
+      ref={containerRef}
+      className="relative mx-auto h-[460px] w-full max-w-[360px] sm:h-[520px]"
+    >
       {/* Soft ambient light behind phone */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-10 rounded-full bg-[radial-gradient(circle,rgba(239,35,60,0.22)_0%,rgba(56,189,248,0.08)_55%,transparent_75%)] blur-3xl"
+        className="pointer-events-none absolute inset-10 rounded-full bg-[radial-gradient(circle,rgba(239,35,60,0.22)_0%,rgba(56,189,248,0.08)_55%,transparent_75%)] blur-2xl"
       />
       <WebGLErrorBoundary fallback={<FallbackPhone />}>
         <Canvas
-          dpr={[1, 2]}
+          dpr={[1, 1.5]}
+          frameloop={inView ? "always" : "demand"}
           camera={{ position: [0, 0, 5.4], fov: 42 }}
           gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
           aria-label="Interactive 3D preview of Veerya Charya Android app"
@@ -159,7 +187,7 @@ export function HeroPhoneScene() {
           <pointLight position={[-3.5, 2, 3]} intensity={2.2} color="#EF233C" />
           <pointLight position={[3.5, -2, 3]} intensity={1.1} color="#38BDF8" />
           <React.Suspense fallback={null}>
-            <PhoneModel scrollProgress={scrollProgress} />
+            <PhoneModel scrollProgressRef={scrollProgressRef} />
           </React.Suspense>
         </Canvas>
       </WebGLErrorBoundary>

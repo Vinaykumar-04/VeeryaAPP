@@ -19,7 +19,7 @@ const SCREENS = [
       "One-tap Train, Meal, and Steps actions",
       "Explore and Aacharya AI quick access",
     ],
-    image: withBasePath("/assets/home.png"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000256.png"),
   },
   {
     id: "charya",
@@ -33,7 +33,7 @@ const SCREENS = [
       "Automatic streak tracking",
       "Focused ritual creation flow",
     ],
-    image: withBasePath("/assets/charya.png"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000412.png"),
   },
   {
     id: "train",
@@ -47,7 +47,7 @@ const SCREENS = [
       "Quick bodyweight workout suggestions",
       "Synced directly to your daily timeline",
     ],
-    image: withBasePath("/assets/train.jpg"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000524.png"),
   },
   {
     id: "fuel",
@@ -61,7 +61,7 @@ const SCREENS = [
       "Meal logging organized by time of day",
       "7-day consistency averages",
     ],
-    image: withBasePath("/assets/fuel.jpg"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000615.png"),
   },
   {
     id: "wellness",
@@ -75,7 +75,7 @@ const SCREENS = [
       "Daily mood check-ins and journal notes",
       "Feeds cross-module Insights",
     ],
-    image: withBasePath("/assets/wellness.jpg"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000645.png"),
   },
 ];
 
@@ -168,6 +168,8 @@ export function ProductWalkthrough() {
                   key={active.image}
                   src={active.image}
                   alt={`${active.label} screen in Veerya Charya Android app`}
+                  loading="lazy"
+                  decoding="async"
                   initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.98 }}

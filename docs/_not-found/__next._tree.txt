@@ -1,0 +1,4 @@
+:HL["/VeeryaAPP/_next/static/css/e8a9067a7587bd0f.css","style"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"_not-found","h":96,"c":"$Q2"}]]
+0:{"b":"NPM174OuKZ8fTqRcn__uT","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

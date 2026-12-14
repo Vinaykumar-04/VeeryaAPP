@@ -19,9 +19,20 @@ export function Navbar() {
   const [scrolled, setScrolled] = React.useState(false);
 
   React.useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 360);
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        const next = window.scrollY > 360;
+        setScrolled((prev) => (prev === next ? prev : next));
+        rafId = 0;
+      });
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   React.useEffect(() => {
@@ -75,7 +86,7 @@ export function Navbar() {
 
       {/* Jet Black Primary + Red Secondary Slide-Over Menu Drawer */}
       {open ? (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/85">
           <div
             role="dialog"
             aria-modal="true"

@@ -141,7 +141,7 @@ export function DownloadAndFaq() {
               aria-disabled="true"
               className={cn(
                 buttonVariants({ variant: "glass", size: "lg" }),
-                "w-full cursor-default font-semibold uppercase tracking-wider opacity-75 hover:border-white/15 hover:bg-surface-elevated/80"
+                "h-auto min-h-12 w-full cursor-default whitespace-normal px-5 py-3 text-center text-xs leading-snug font-semibold uppercase tracking-wider opacity-75 hover:border-white/15 hover:bg-surface-elevated/80 sm:text-sm"
               )}
             >
               Coming Soon on Indus Appstore

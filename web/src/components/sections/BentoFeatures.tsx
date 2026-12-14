@@ -12,32 +12,32 @@ const SLIDES = [
     id: "home",
     title: "HOME",
     subtitle: "DAILY TIMELINE & ORDERS",
-    image: withBasePath("/assets/home.png"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000256.png"),
     badge: "V1.0",
   },
   {
     id: "charya",
     title: "CHARYA",
     subtitle: "HABITS & STREAK GAUGE",
-    image: withBasePath("/assets/charya.png"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000412.png"),
   },
   {
     id: "train",
     title: "TRAIN",
     subtitle: "STRENGTH & BODYWEIGHT",
-    image: withBasePath("/assets/train.jpg"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000524.png"),
   },
   {
     id: "fuel",
     title: "FUEL",
     subtitle: "KATCH-MCARDLE MACROS",
-    image: withBasePath("/assets/fuel.jpg"),
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000615.png"),
   },
   {
     id: "wellness",
     title: "WELLNESS",
-    subtitle: "SLEEP, WATER & MOOD",
-    image: withBasePath("/assets/wellness.jpg"),
+    subtitle: "READINESS, SLEEP & VITALS",
+    image: withBasePath("/assets/newshots/Screenshot_20261215_000645.png"),
   },
 ];
 
@@ -71,6 +71,8 @@ const MODULES = [
 export function BentoFeatures() {
   const [index, setIndex] = React.useState(0);
   const [paused, setPaused] = React.useState(false);
+  const [inView, setInView] = React.useState(false);
+  const sectionRef = React.useRef<HTMLElement | null>(null);
   const touchStartX = React.useRef<number | null>(null);
   const active = SLIDES[index];
 
@@ -83,13 +85,30 @@ export function BentoFeatures() {
     []
   );
 
-  // Subtle auto-advance on desktop/mobile unless user interacts or prefers reduced motion
+  // Only advance when the modules section is visible in the viewport.
   React.useEffect(() => {
-    if (paused) return;
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => setInView(entries[0]?.isIntersecting ?? false),
+      { threshold: 0.15 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Subtle auto-advance on desktop/mobile unless paused, offscreen, or reduced motion.
+  React.useEffect(() => {
+    if (paused || !inView) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const id = setInterval(next, 4500);
-    return () => clearInterval(id);
-  }, [paused, next]);
+    const id = window.setInterval(() => {
+      if (!document.hidden) next();
+    }, 4500);
+    return () => window.clearInterval(id);
+  }, [paused, inView, next]);
 
   function onTouchStart(e: React.TouchEvent) {
     setPaused(true);
@@ -106,7 +125,11 @@ export function BentoFeatures() {
   }
 
   return (
-    <section id="modules" className="border-t border-white/10 bg-black">
+    <section
+      ref={sectionRef}
+      id="modules"
+      className="border-t border-white/10 bg-black"
+    >
       {/* Act 2: Dynamic Responsive 4-Quadrant Editorial Poster + Slideshow */}
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-8 sm:py-24">
         <div className="grid grid-cols-1 items-center gap-10 md:grid-cols-2 lg:grid-cols-12">
@@ -160,10 +183,12 @@ export function BentoFeatures() {
                     key={active.image}
                     src={active.image}
                     alt={`${active.title} screen in Veerya Charya Android app`}
+                    loading="lazy"
+                    decoding="async"
                     initial={{ opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.98 }}
-                    transition={{ duration: 0.22 }}
+                    transition={{ duration: 0.2 }}
                     className="aspect-[9/19.5] w-full select-none object-cover object-top"
                   />
                 </AnimatePresence>
@@ -233,6 +258,8 @@ export function BentoFeatures() {
                       <img
                         src={slide.image}
                         alt={slide.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover object-top"
                       />
                       {isActive ? (

@@ -33,7 +33,7 @@ export function CookieBanner() {
     <div
       role="dialog"
       aria-label="Cookie and tracker consent"
-      className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-3xl rounded-2xl border border-white/15 bg-surface/95 p-5 shadow-2xl backdrop-blur-xl sm:p-6"
+      className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-3xl rounded-2xl border border-white/15 bg-surface/95 p-5 shadow-2xl backdrop-blur-md sm:p-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5 text-sm">

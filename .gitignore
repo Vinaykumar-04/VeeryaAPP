@@ -19,3 +19,9 @@ app/google-services.json
 .env
 .env.*
 !functions/.env.example
+
+# Web dependencies & build artifacts (keep docs/ tracked for GitHub Pages)
+node_modules/
+web/node_modules/
+web/.next/
+web/out/
