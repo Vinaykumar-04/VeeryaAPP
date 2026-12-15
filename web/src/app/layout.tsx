@@ -27,13 +27,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Veerya Charya — v1.0.0 Live • Habit, Streak, Train, Fuel & Wellness for Android",
+  title: "Veerya Charya — Habit, Streak, Train, Fuel & Wellness for Android",
   description:
-    "Veerya Charya v1.0.0 is live. Download the signed Android APK directly — habits, streaks, Katch-McArdle macros, strength workouts, and daily wellness with no ads.",
+    "An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Download v1.0.0 APK directly (Indus Appstore in review).",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090B",
+  themeColor: "#000000",
   width: "device-width",
   initialScale: 1,
 };
@@ -48,7 +48,7 @@ export default function RootLayout({
       lang="en"
       className={`${anton.variable} ${jakarta.variable} ${jetbrainsMono.variable} dark`}
     >
-      <body className="flex min-h-screen flex-col bg-[#09090B] font-sans text-[#FAFAFA] antialiased">
+      <body className="flex min-h-screen flex-col bg-black font-sans text-white antialiased">
         <Navbar />
         <div className="flex-1">{children}</div>
         <SiteFooter />

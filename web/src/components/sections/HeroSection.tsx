@@ -2,10 +2,8 @@
 
 import * as React from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, Download } from "lucide-react";
+import { Download, ArrowUpRight, Clock } from "lucide-react";
 import { APK_FILENAME, LINKS, withBasePath } from "@/lib/assets";
-
-const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export function HeroSection() {
   const [mounted, setMounted] = React.useState(false);
@@ -15,71 +13,71 @@ export function HeroSection() {
     setMounted(true);
   }, []);
 
-  const reducedMotion = mounted && systemReducedMotion === true;
+  const prefersReducedMotion = mounted && systemReducedMotion === true;
 
   return (
-    <section className="border-b border-white/[0.08] bg-[#09090B]">
-      <div className="mx-auto grid max-w-5xl grid-cols-1 items-center gap-12 px-6 py-20 md:grid-cols-12 md:gap-10 md:py-24">
-        {/* Left Editorial Column */}
+    <section className="relative flex min-h-[calc(100svh-5rem)] flex-col items-center justify-center overflow-hidden bg-black px-4 py-12 text-center sm:px-8 sm:py-16">
+      <div className="mx-auto flex w-full max-w-3xl flex-col items-center">
+        {/* Uploaded Brand Logo Centerpiece */}
+        <img
+          src={withBasePath("/assets/logo.png")}
+          alt="Veerya Charya emblem"
+          decoding="async"
+          className="mb-5 h-24 w-24 rounded-2xl object-contain sm:mb-6 sm:h-32 sm:w-32 lg:h-36 lg:w-36"
+        />
+
+        <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-crimson-bright tabular-nums sm:mb-4 sm:text-[11px] sm:tracking-[0.22em]">
+          v1.0.0 IS LIVE &middot; DIRECT ANDROID APK &middot; INDUS APPSTORE IN REVIEW
+        </p>
+
+        <h1 className="font-display text-[clamp(2.5rem,9vw,4.75rem)] uppercase leading-[0.94] tracking-tight text-white">
+          BUILD YOUR CHARYA.
+          <br />
+          <span className="text-crimson-bright">OWN EVERY DAY.</span>
+        </h1>
+
+        <p className="mt-5 max-w-xl text-sm leading-relaxed text-white/75 sm:text-base">
+          Habits, automatic streaks, Katch-McArdle macros, strength training,
+          and daily wellness in one focused Android app.
+        </p>
+
         <motion.div
-          initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={reducedMotion ? { duration: 0.1 } : { duration: 0.45, ease: EASE_OUT }}
-          className="flex flex-col items-start md:col-span-7"
+          transition={
+            prefersReducedMotion
+              ? { duration: 0.1 }
+              : { duration: 0.35, ease: [0.16, 1, 0.3, 1] }
+          }
+          className="relative z-10 mt-9 flex w-full max-w-md flex-col items-center"
         >
-          <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#A1A1AA] tabular-nums">
-            v1.0.0 &bull; Android
+          <a
+            href={LINKS.directApk}
+            download={APK_FILENAME}
+            className="inline-flex h-12 w-full max-w-xs items-center justify-center gap-2.5 rounded-full border border-crimson-bright bg-crimson px-7 text-xs font-semibold uppercase tracking-wider text-white tabular-nums transition-colors hover:bg-crimson-bright active:scale-[0.98]"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>Download APK (v1.0.0 &bull; 7.0 MB)</span>
+          </a>
+
+          <p className="mt-3 text-xs font-medium tracking-wide text-white/70 tabular-nums">
+            Released Now &bull; Direct Signed Android APK &bull; Free Download
           </p>
 
-          <h1 className="mt-4 text-4xl font-semibold leading-[1.12] tracking-[-0.03em] text-[#FAFAFA] sm:text-5xl lg:text-[3.5rem]">
-            Train. Fuel. Discipline.
-          </h1>
-
-          <p className="mt-5 max-w-lg text-base leading-[1.6] text-[#A1A1AA]">
-            Strength splits, macro tracking, and daily habits in one fast,
-            offline-first Android workspace with zero ads.
-          </p>
-
-          <div className="mt-8 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-4">
-            <a
-              href={LINKS.directApk}
-              download={APK_FILENAME}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#DC2626] px-5 text-sm font-medium text-[#FAFAFA] tabular-nums transition-colors hover:bg-[#EF4444]"
-            >
-              <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Download APK &mdash; 7.0 MB</span>
-            </a>
-
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-surface px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-white/65">
+              <Clock className="h-3 w-3 text-amber-400" aria-hidden="true" />
+              Indus Appstore (In Review)
+            </span>
             <a
               href={LINKS.githubReleases}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-[#111114] px-4 text-sm font-medium text-[#A1A1AA] transition-colors hover:border-white/20 hover:text-[#FAFAFA]"
+              className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-black px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/80 tabular-nums transition-colors hover:border-crimson-bright hover:text-crimson-bright"
             >
-              <span>GitHub Releases</span>
-              <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>Release v1.0.0</span>
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </a>
-          </div>
-        </motion.div>
-
-        {/* Right Clean Device Frame */}
-        <motion.div
-          initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={
-            reducedMotion ? { duration: 0.1 } : { delay: 0.08, duration: 0.5, ease: EASE_OUT }
-          }
-          className="flex justify-center md:col-span-5 md:justify-end"
-        >
-          <div className="w-full max-w-[270px] rounded-[32px] border border-white/[0.08] bg-[#111114] p-2 sm:max-w-[285px]">
-            <div className="overflow-hidden rounded-[24px] border border-white/[0.08] bg-[#000000]">
-              <img
-                src={withBasePath("/assets/newshots/Screenshot_20261215_000256.png")}
-                alt="VeeryaCharya Home screen showing daily timeline, quick add, and daily rings"
-                decoding="async"
-                className="block aspect-[640/1422] h-auto w-full object-cover object-top"
-              />
-            </div>
           </div>
         </motion.div>
       </div>

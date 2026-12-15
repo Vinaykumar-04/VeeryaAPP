@@ -54,13 +54,13 @@ export function DownloadAndFaq() {
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Direct Android APK */}
-        <div className="flex flex-col justify-between rounded-2xl border border-crimson/50 bg-surface p-8">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-crimson/45 bg-surface p-8">
           <div>
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold uppercase tracking-wider text-crimson-bright">
                 v1.0.0 Is Live
               </span>
-              <span className="font-mono text-white/55">7.04 MB &middot; {APK_FILENAME}</span>
+              <span className="font-mono text-white/55 tabular-nums">7.04 MB &middot; {APK_FILENAME}</span>
             </div>
 
             <h3 className="mt-4 font-display text-3xl uppercase text-white">
@@ -94,7 +94,7 @@ export function DownloadAndFaq() {
                 "w-full font-semibold uppercase tracking-wider"
               )}
             >
-              Download APK Now (v1.0.0 &bull; 7 MB)
+              Download APK Now (v1.0.0 &bull; 7.0 MB)
             </a>
             <a
               href={LINKS.githubReleases}
@@ -108,7 +108,7 @@ export function DownloadAndFaq() {
         </div>
 
         {/* Indus Appstore (In Review) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-white/15 bg-surface p-8">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-white/12 bg-surface p-8">
           <div>
             <div className="flex items-center justify-between text-xs">
               <span className="rounded-full border border-white/20 bg-black/60 px-2.5 py-0.5 font-semibold uppercase tracking-wider text-white/75">

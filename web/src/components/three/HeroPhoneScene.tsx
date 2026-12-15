@@ -167,12 +167,12 @@ export function HeroPhoneScene() {
   return (
     <div
       ref={containerRef}
-      className="relative mx-auto h-[400px] w-full max-w-[330px] sm:h-[450px] md:h-[470px] lg:h-[530px] lg:max-w-[360px]"
+      className="relative mx-auto h-[460px] w-full max-w-[360px] sm:h-[520px]"
     >
-      {/* Subtle studio rim light behind phone */}
+      {/* Soft ambient light behind phone */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-10 rounded-full bg-[radial-gradient(circle,rgba(239,35,60,0.20)_0%,rgba(255,255,255,0.04)_52%,transparent_72%)] blur-2xl"
+        className="pointer-events-none absolute inset-10 rounded-full bg-[radial-gradient(circle,rgba(239,35,60,0.22)_0%,rgba(56,189,248,0.08)_55%,transparent_75%)] blur-2xl"
       />
       <WebGLErrorBoundary fallback={<FallbackPhone />}>
         <Canvas

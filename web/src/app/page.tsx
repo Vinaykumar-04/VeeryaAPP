@@ -1,11 +1,13 @@
 import { HeroSection } from "@/components/sections/HeroSection";
 import { BentoFeatures } from "@/components/sections/BentoFeatures";
+import { DownloadAndFaq } from "@/components/sections/DownloadAndFaq";
 
 export default function HomePage() {
   return (
-    <main className="bg-[#09090B] text-[#FAFAFA]">
+    <main className="bg-black text-white">
       <HeroSection />
       <BentoFeatures />
+      <DownloadAndFaq />
     </main>
   );
 }

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const CONSENT_KEY = "veerya_cookie_consent";
 
@@ -31,31 +33,44 @@ export function CookieBanner() {
     <div
       role="dialog"
       aria-label="Cookie and tracker consent"
-      className="fixed bottom-4 left-4 right-4 z-50 max-w-sm rounded-lg border border-white/[0.08] bg-[#111114]/95 p-4 backdrop-blur-md sm:left-6 sm:right-auto"
+      className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-3xl rounded-2xl border border-white/15 bg-surface/95 p-5 shadow-2xl backdrop-blur-md sm:p-6"
     >
-      <div className="space-y-3">
-        <p className="text-xs leading-[1.55] text-[#A1A1AA]">
-          Zero analytics or ad pixels. Essential storage only.{" "}
-          <Link
-            href="/privacy"
-            className="text-[#FAFAFA] underline underline-offset-2 hover:text-[#EF4444]"
-          >
-            Privacy
-          </Link>
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1.5 text-sm">
+          <p className="font-semibold text-white">Cookie &amp; Privacy Notice</p>
+          <p className="text-xs leading-relaxed text-white/70">
+            This site currently loads zero third-party analytics or ad pixels.
+            We only use essential browser storage to remember your choice below.
+            If optional analytics are added later, they will stay disabled
+            unless you click Accept.{" "}
+            <Link
+              href="/privacy"
+              className="text-white underline underline-offset-2 hover:text-crimson-bright"
+            >
+              Read Privacy Policy
+            </Link>
+            .
+          </p>
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => handleChoice("rejected")}
-            className="h-8 flex-1 rounded-md border border-white/[0.08] bg-[#09090B] text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/20 hover:text-[#FAFAFA] cursor-pointer"
+            className={cn(
+              buttonVariants({ variant: "glass", size: "sm" }),
+              "min-w-[92px]"
+            )}
           >
             Reject
           </button>
           <button
             type="button"
             onClick={() => handleChoice("accepted")}
-            className="h-8 flex-1 rounded-md bg-[#DC2626] text-xs font-medium text-[#FAFAFA] transition-colors hover:bg-[#EF4444] cursor-pointer"
+            className={cn(
+              buttonVariants({ variant: "primary", size: "sm" }),
+              "min-w-[92px]"
+            )}
           >
             Accept
           </button>

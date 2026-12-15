@@ -1,5 +1,4 @@
-:HL["/VeeryaAPP/_next/static/css/e2c8194b7d86f1fd.css","style"]
-:HL["/VeeryaAPP/assets/logo-mark.png","image"]
+:HL["/VeeryaAPP/_next/static/css/614be6bb10d5c6ec.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"terms","h":96,"c":"$Q2"}]]
-0:{"b":"FSXhdkDbywQV8ydGRx1w2","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"GzrFCJDdD6_CpWJkpMU6R","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
