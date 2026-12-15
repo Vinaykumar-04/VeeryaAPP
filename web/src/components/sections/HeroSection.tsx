@@ -1,329 +1,243 @@
 "use client";
 
 import * as React from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Download, ArrowUpRight, Clock } from "lucide-react";
-import { LINKS, withBasePath } from "@/lib/assets";
+import { motion, useReducedMotion } from "framer-motion";
+import { Download, ArrowUpRight, Clock, ShieldCheck, Sparkles } from "lucide-react";
+import { APK_FILENAME, LINKS, withBasePath } from "@/lib/assets";
+import { HeroPhoneScene } from "@/components/three/HeroPhoneScene";
 
-const TARGET_ISO = "2026-12-15T11:48:00+05:30";
-const TARGET_MS = new Date(TARGET_ISO).getTime();
+const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-type CountdownState = {
-  hours: string;
-  minutes: string;
-  seconds: string;
-  launched: boolean;
-};
-
-type BurstParticle = {
-  id: number;
-  x: number;
-  y: number;
-  size: number;
-  colorClass: string;
-  delay: number;
-  duration: number;
-};
-
-// Deterministic GPU-composited burst geometry (no per-particle box-shadow blur).
-const BURST_PARTICLES: BurstParticle[] = Array.from({ length: 20 }, (_, i) => {
-  const angle = (i / 20) * Math.PI * 2 + (i % 2 === 0 ? 0.08 : -0.06);
-  const radius = 84 + ((i * 37) % 104);
-  const colors = [
-    "bg-crimson-bright",
-    "bg-amber-400",
-    "bg-crimson",
-    "bg-amber-500",
-  ];
-  return {
-    id: i,
-    x: Math.round(Math.cos(angle) * radius),
-    y: Math.round(Math.sin(angle) * radius * 0.72),
-    size: i % 3 === 0 ? 8 : i % 2 === 0 ? 6 : 4,
-    colorClass: colors[i % colors.length],
-    delay: (i % 4) * 0.02,
-    duration: 0.58 + (i % 4) * 0.06,
-  };
-});
-
-function useCountdown(): CountdownState | null {
-  const [remaining, setRemaining] = React.useState<CountdownState | null>(null);
-
-  React.useEffect(() => {
-    const pad = (n: number) => String(n).padStart(2, "0");
-
-    const compute = (): CountdownState => {
-      const diff = TARGET_MS - Date.now();
-      if (diff <= 0) {
-        return {
-          hours: "00",
-          minutes: "00",
-          seconds: "00",
-          launched: true,
-        };
-      }
-      const totalSeconds = Math.floor(diff / 1000);
-      return {
-        hours: pad(Math.floor(totalSeconds / 3600)),
-        minutes: pad(Math.floor((totalSeconds % 3600) / 60)),
-        seconds: pad(totalSeconds % 60),
-        launched: false,
-      };
-    };
-
-    const initial = compute();
-    setRemaining(initial);
-    if (initial.launched) return;
-
-    const id = window.setInterval(() => {
-      const next = compute();
-      setRemaining(next);
-      if (next.launched) {
-        window.clearInterval(id);
-      }
-    }, 1000);
-
-    return () => window.clearInterval(id);
-  }, []);
-
-  return remaining;
-}
-
-const CountdownUnit = React.memo(function CountdownUnit({
-  value,
-  label,
-}: {
-  value: string;
-  label: string;
-}) {
-  return (
-    <div className="flex flex-col items-center rounded-xl border border-crimson/35 bg-surface px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] sm:px-5 sm:py-3.5">
-      <div className="relative h-9 min-w-[3.25rem] overflow-hidden px-1 sm:h-11 sm:min-w-[4rem]">
-        <span className="block font-mono text-3xl font-bold leading-9 tabular-nums text-white transition-transform duration-150 sm:text-4xl sm:leading-[2.75rem]">
-          {value}
-        </span>
-      </div>
-      <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-crimson-bright">
-        {label}
-      </span>
-    </div>
-  );
-});
-
-function ExplosionBurst() {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-visible"
-    >
-      {/* Core radial crimson-amber flash */}
-      <motion.span
-        initial={{ scale: 0.35, opacity: 0.9 }}
-        animate={{ scale: 2.1, opacity: 0 }}
-        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-        className="absolute h-28 w-28 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.55)_0%,rgba(255,30,56,0.4)_48%,transparent_72%)] will-change-transform"
-      />
-
-      {/* Primary crimson shockwave */}
-      <motion.span
-        initial={{ scale: 0.4, opacity: 0.9 }}
-        animate={{ scale: 2.35, opacity: 0 }}
-        transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-        className="absolute h-24 w-24 rounded-full border-2 border-crimson-bright will-change-transform"
-      />
-
-      {/* Secondary amber shockwave */}
-      <motion.span
-        initial={{ scale: 0.3, opacity: 0.85 }}
-        animate={{ scale: 2.65, opacity: 0 }}
-        transition={{ duration: 0.78, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
-        className="absolute h-24 w-24 rounded-full border border-amber-400/90 will-change-transform"
-      />
-
-      {/* Crimson and amber sparks */}
-      {BURST_PARTICLES.map((p) => (
-        <motion.span
-          key={p.id}
-          initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
-          animate={{ x: p.x, y: p.y, scale: 0.15, opacity: 0 }}
-          transition={{
-            duration: p.duration,
-            delay: p.delay,
-            ease: [0.16, 1, 0.3, 1],
-          }}
-          style={{ width: p.size, height: p.size }}
-          className={`absolute rounded-full will-change-transform ${p.colorClass}`}
-        />
-      ))}
-    </div>
-  );
-}
-
-const LaunchCountdownStage = React.memo(function LaunchCountdownStage() {
-  const countdown = useCountdown();
+export function HeroSection() {
   const [mounted, setMounted] = React.useState(false);
-  const [burstDone, setBurstDone] = React.useState(false);
   const systemReducedMotion = useReducedMotion();
 
   React.useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Defer reduced-motion branch until post-mount so SSR and initial client HTML match.
-  const prefersReducedMotion = mounted && systemReducedMotion === true;
-  const launched = countdown?.launched === true;
-
-  React.useEffect(() => {
-    if (!launched || prefersReducedMotion) return;
-    const timer = window.setTimeout(() => setBurstDone(true), 900);
-    return () => window.clearTimeout(timer);
-  }, [launched, prefersReducedMotion]);
+  const reducedMotion = mounted && systemReducedMotion === true;
 
   return (
-    <div className="relative mt-9 w-full max-w-md overflow-visible">
-      {launched && !prefersReducedMotion && !burstDone ? (
-        <ExplosionBurst />
-      ) : null}
+    <section className="relative flex min-h-[calc(100svh-5rem)] items-center overflow-hidden bg-black px-4 py-12 sm:px-8 sm:py-16">
+      {/* Subtle animated ambient crimson aura + geometric grid */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_35%,rgba(239,35,60,0.14)_0%,rgba(12,12,17,0.4)_45%,transparent_72%)]" />
+        <motion.div
+          initial={false}
+          animate={
+            reducedMotion
+              ? undefined
+              : {
+                  scale: [1, 1.09, 1],
+                  opacity: [0.28, 0.48, 0.28],
+                }
+          }
+          transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute -left-24 top-1/4 h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(239,35,60,0.24)_0%,transparent_70%)] blur-3xl will-change-transform"
+        />
+        <motion.div
+          initial={false}
+          animate={
+            reducedMotion
+              ? undefined
+              : {
+                  scale: [1.05, 0.96, 1.05],
+                  opacity: [0.18, 0.32, 0.18],
+                }
+          }
+          transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute -right-24 bottom-10 h-[360px] w-[360px] rounded-full bg-[radial-gradient(circle,rgba(209,26,42,0.22)_0%,transparent_72%)] blur-3xl will-change-transform"
+        />
+      </div>
 
-      <AnimatePresence mode="wait" initial={false}>
-        {launched ? (
+      <div className="relative z-10 mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-8">
+        {/* Left / Center Kinetic Editorial Hero Column */}
+        <div className="flex flex-col items-center text-center lg:col-span-7 lg:items-start lg:text-left">
+          {/* Animated Emblem with Rotating Orbital Rings */}
           <motion.div
-            key="launch-cta"
-            initial={
-              prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.88, y: 8 }
-            }
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={
-              prefersReducedMotion
-                ? { duration: 0.15 }
-                : {
-                    delay: 0.12,
-                    duration: 0.42,
-                    ease: [0.16, 1, 0.3, 1],
-                  }
-            }
-            className="relative z-10 flex flex-col items-center"
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.84 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={reducedMotion ? { duration: 0.1 } : { duration: 0.65, ease: EASE_OUT_EXPO }}
+            className="relative mb-6 flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32"
           >
-            <a
-              href={LINKS.directApk}
-              download="VeeryaAPP.apk"
-              className="inline-flex h-12 w-full max-w-xs items-center justify-center gap-2.5 rounded-full border border-crimson-bright bg-crimson px-7 text-xs font-semibold uppercase tracking-wider text-white shadow-[0_0_24px_rgba(239,35,60,0.4)] transition-colors hover:bg-crimson-bright active:scale-[0.98]"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Download APK (v1.0.0)</span>
-            </a>
+            {/* Outer slow-orbiting crimson ring */}
+            <motion.span
+              aria-hidden="true"
+              animate={reducedMotion ? undefined : { rotate: 360 }}
+              transition={{ duration: 24, repeat: Infinity, ease: "linear" }}
+              className="absolute inset-0 rounded-full border border-dashed border-crimson-bright/45 will-change-transform"
+            />
+            {/* Inner counter-rotating arc accent */}
+            <motion.span
+              aria-hidden="true"
+              animate={reducedMotion ? undefined : { rotate: -360 }}
+              transition={{ duration: 16, repeat: Infinity, ease: "linear" }}
+              className="absolute inset-2.5 rounded-full border border-white/10 border-t-crimson-bright/80 will-change-transform"
+            />
+            {/* Breathing crimson halo */}
+            <motion.span
+              aria-hidden="true"
+              animate={
+                reducedMotion
+                  ? undefined
+                  : { scale: [0.92, 1.08, 0.92], opacity: [0.35, 0.65, 0.35] }
+              }
+              transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
+              className="absolute inset-4 rounded-full bg-crimson-bright/20 blur-md will-change-transform"
+            />
+            <motion.img
+              src={withBasePath("/assets/logo.png")}
+              alt="Veerya Charya emblem"
+              decoding="async"
+              animate={reducedMotion ? undefined : { y: [0, -4, 0] }}
+              transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}
+              className="relative z-10 h-20 w-20 object-contain drop-shadow-[0_0_20px_rgba(239,35,60,0.45)] sm:h-24 sm:w-24 will-change-transform"
+            />
+          </motion.div>
 
-            <p className="mt-3 text-xs font-medium tracking-wide text-white/70">
-              Direct Android APK &bull; v1.0.0 &bull; Free Download
+          {/* Live Status Pill with Pulsing Beacon */}
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              reducedMotion ? { duration: 0.1 } : { delay: 0.08, duration: 0.5, ease: EASE_OUT_EXPO }
+            }
+            className="mb-4 inline-flex items-center gap-2 rounded-full border border-crimson-bright/50 bg-crimson/15 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-crimson-bright sm:text-[11px] sm:tracking-[0.22em]"
+          >
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              {!reducedMotion ? (
+                <motion.span
+                  animate={{ scale: [1, 2.2], opacity: [0.85, 0] }}
+                  transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut" }}
+                  className="absolute inline-flex h-full w-full rounded-full bg-crimson-bright"
+                />
+              ) : null}
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-crimson-bright" />
+            </span>
+            <span>v1.0.0 IS LIVE &middot; OUT NOW &bull; DOWNLOAD FREE</span>
+          </motion.div>
+
+          {/* Staggered Kinetic Headline */}
+          <h1 className="font-display text-[clamp(2.65rem,8.5vw,5rem)] uppercase leading-[0.93] tracking-tight text-white">
+            <span className="block overflow-hidden">
+              <motion.span
+                initial={reducedMotion ? false : { y: "100%", opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0.1 }
+                    : { delay: 0.14, duration: 0.65, ease: EASE_OUT_EXPO }
+                }
+                className="block will-change-transform"
+              >
+                BUILD YOUR CHARYA.
+              </motion.span>
+            </span>
+            <span className="block overflow-hidden">
+              <motion.span
+                initial={reducedMotion ? false : { y: "100%", opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0.1 }
+                    : { delay: 0.24, duration: 0.65, ease: EASE_OUT_EXPO }
+                }
+                className="block text-crimson-bright will-change-transform"
+              >
+                OWN EVERY DAY.
+              </motion.span>
+            </span>
+          </h1>
+
+          {/* Subtitle */}
+          <motion.p
+            initial={reducedMotion ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              reducedMotion ? { duration: 0.1 } : { delay: 0.34, duration: 0.55, ease: EASE_OUT_EXPO }
+            }
+            className="mt-5 max-w-xl text-sm leading-relaxed text-white/75 sm:text-base"
+          >
+            Habits, automatic streaks, Katch-McArdle macros, 3D muscle readiness,
+            strength training, and daily wellness in one focused Android app.
+          </motion.p>
+
+          {/* Primary Download Stage with Passing Light Shimmer */}
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              reducedMotion ? { duration: 0.1 } : { delay: 0.42, duration: 0.55, ease: EASE_OUT_EXPO }
+            }
+            className="mt-8 flex w-full max-w-md flex-col items-center lg:items-start"
+          >
+            <motion.a
+              href={LINKS.directApk}
+              download={APK_FILENAME}
+              whileHover={reducedMotion ? undefined : { scale: 1.02 }}
+              whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+              className="group relative inline-flex min-h-[52px] w-full max-w-sm items-center justify-center gap-2.5 overflow-hidden rounded-full border border-crimson-bright bg-crimson px-7 py-3.5 text-xs font-semibold uppercase tracking-wider text-white shadow-[0_0_32px_rgba(239,35,60,0.45)] transition-colors hover:bg-crimson-bright"
+            >
+              {!reducedMotion ? (
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ x: ["-140%", "240%"] }}
+                  transition={{
+                    duration: 2.8,
+                    repeat: Infinity,
+                    repeatDelay: 2.2,
+                    ease: "easeInOut",
+                  }}
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+                />
+              ) : null}
+              <Download className="relative z-10 h-4 w-4" aria-hidden="true" />
+              <span className="relative z-10">Download APK Now (v1.0.0 &bull; 7 MB)</span>
+            </motion.a>
+
+            <p className="mt-3 text-xs font-medium tracking-wide text-white/75">
+              No ads. No subscriptions. Install and start your Charya today.
             </p>
 
-            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-surface px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-white/65">
-                <Clock className="h-3 w-3 text-amber-400" aria-hidden="true" />
-                Indus Appstore (In Review)
-              </span>
+            {/* Quick Feature + Release Badges */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 lg:justify-start">
               <a
                 href={LINKS.githubReleases}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/80 transition-colors hover:border-crimson-bright hover:text-crimson-bright"
+                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/80 transition-colors hover:border-crimson-bright hover:text-crimson-bright"
               >
                 <span>Release v1.0.0</span>
                 <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
               </a>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="countdown-timer"
-            initial={false}
-            exit={
-              prefersReducedMotion
-                ? { opacity: 0, transition: { duration: 0.12 } }
-                : {
-                    opacity: 0,
-                    scale: 1.12,
-                    transition: { duration: 0.22, ease: [0.4, 0, 1, 1] },
-                  }
-            }
-            className="relative z-10 flex flex-col items-center"
-          >
-            <div
-              className="inline-flex items-center gap-2 sm:gap-3"
-              aria-label="Countdown to December 15, 2026 at 11:48 AM IST"
-            >
-              <CountdownUnit value={countdown?.hours ?? "--"} label="Hrs" />
-              <span
-                aria-hidden="true"
-                className="pb-4 font-mono text-2xl font-bold text-crimson-bright sm:text-3xl"
-              >
-                :
-              </span>
-              <CountdownUnit value={countdown?.minutes ?? "--"} label="Min" />
-              <span
-                aria-hidden="true"
-                className="pb-4 font-mono text-2xl font-bold text-crimson-bright sm:text-3xl"
-              >
-                :
-              </span>
-              <CountdownUnit value={countdown?.seconds ?? "--"} label="Sec" />
-            </div>
-
-            <p className="mt-3.5 text-[11px] font-medium uppercase tracking-widest text-white/60">
-              Launching Dec 15 &bull; 11:48 AM IST
-            </p>
-
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              <a
-                href={LINKS.githubReleases}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-white/20 bg-black px-5 text-xs font-semibold uppercase tracking-wider text-white/85 transition-colors hover:border-crimson-bright hover:text-crimson-bright"
-              >
-                <span>GitHub Releases</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-              <span className="inline-flex h-10 items-center rounded-full border border-white/10 bg-surface px-4 text-[11px] font-medium uppercase tracking-wider text-white/55">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-surface px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-white/65">
+                <Clock className="h-3 w-3 text-amber-400" aria-hidden="true" />
                 Indus Appstore (In Review)
               </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-surface px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-white/65">
+                <ShieldCheck className="h-3 w-3 text-crimson-bright" aria-hidden="true" />
+                Signed APK
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-surface px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-white/65">
+                <Sparkles className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                5 Hidden Seals
+              </span>
             </div>
           </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-});
+        </div>
 
-export function HeroSection() {
-  return (
-    <section className="relative flex min-h-[calc(100svh-5rem)] flex-col items-center justify-center overflow-hidden bg-black px-4 py-12 text-center sm:px-8 sm:py-16">
-      <div className="mx-auto flex w-full max-w-3xl flex-col items-center">
-        {/* Uploaded Brand Logo Centerpiece */}
-        <img
-          src={withBasePath("/assets/logo.png")}
-          alt="Veerya Charya emblem"
-          decoding="async"
-          className="mb-5 h-24 w-24 object-contain sm:mb-6 sm:h-32 sm:w-32 lg:h-40 lg:w-40"
-        />
-
-        <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-crimson-bright sm:mb-4 sm:text-[11px] sm:tracking-[0.22em]">
-          DIRECT ANDROID APK (v1.0.0) &middot; INDUS APPSTORE IN REVIEW
-        </p>
-
-        <h1 className="font-display text-[clamp(2.5rem,9vw,4.75rem)] uppercase leading-[0.94] tracking-tight text-white">
-          BUILD YOUR CHARYA.
-          <br />
-          <span className="text-crimson-bright">OWN EVERY DAY.</span>
-        </h1>
-
-        <p className="mt-5 max-w-xl text-sm leading-relaxed text-white/75 sm:text-base">
-          Habits, automatic streaks, Katch-McArdle macros, strength training,
-          and daily wellness in one focused Android app.
-        </p>
-
-        <LaunchCountdownStage />
+        {/* Right Interactive 3D Floating Phone Preview */}
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, y: 24, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={
+            reducedMotion ? { duration: 0.1 } : { delay: 0.28, duration: 0.75, ease: EASE_OUT_EXPO }
+          }
+          className="lg:col-span-5"
+        >
+          <HeroPhoneScene />
+        </motion.div>
       </div>
     </section>
   );

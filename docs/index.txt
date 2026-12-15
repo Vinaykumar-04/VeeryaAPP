@@ -1,27 +1,30 @@
 1:"$Sreact.fragment"
 2:"static/chunks/500-4af1453abe7ff604.js"
 3:"static/chunks/23-9e6afdea0421b934.js"
-4:"static/chunks/app/layout-360e9b18ca39c6bc.js"
+4:"static/chunks/app/layout-b9fcf2f79b26cfe2.js"
 5:I[384,["500","$2","23","$3","177","$4"],"Navbar"]
 6:I[7121,[],""]
 7:I[4581,[],""]
 8:I[7873,["500","$2","23","$3","177","$4"],"SiteFooter"]
 9:I[2950,["500","$2","23","$3","177","$4"],"CookieBanner"]
-b:"static/chunks/45-736e397da2191bb5.js"
-c:"static/chunks/app/page-a267d95580ff2011.js"
-d:I[1658,["500","$2","23","$3","45","$b","974","$c"],"HeroSection"]
-e:I[3290,["500","$2","23","$3","45","$b","974","$c"],"BentoFeatures"]
-f:I[1651,["500","$2","23","$3","45","$b","974","$c"],"DownloadAndFaq"]
-10:I[484,[],"OutletBoundary"]
-11:"$Sreact.suspense"
-13:"ViewportBoundary"
-14:I[484,[],"$13"]
-16:"MetadataBoundary"
+b:"static/chunks/b536a0f1-761c274434b1759b.js"
+c:"static/chunks/bd904a5c-5446ef93ca0399df.js"
+d:"static/chunks/e49654ac-0a974ffe886c8ba9.js"
+e:"static/chunks/973-a944185a2b497b7f.js"
+f:"static/chunks/app/page-14eb37d117dbbd9c.js"
+10:I[5646,["367","$b","831","$c","970","$d","500","$2","23","$3","973","$e","974","$f"],"HeroSection"]
+11:I[3290,["367","$b","831","$c","970","$d","500","$2","23","$3","973","$e","974","$f"],"BentoFeatures"]
+12:I[1651,["367","$b","831","$c","970","$d","500","$2","23","$3","973","$e","974","$f"],"DownloadAndFaq"]
+13:I[484,[],"OutletBoundary"]
+14:"$Sreact.suspense"
+16:"ViewportBoundary"
 17:I[484,[],"$16"]
-19:I[7123,[],"default",1]
-:HL["/VeeryaAPP/_next/static/css/e8a9067a7587bd0f.css","style"]
-a:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"bg-black text-white","children":[["$","$Ld",null,{}],["$","$Le",null,{}],["$","$Lf",null,{}]]}],null,["$","$L10",null,{"children":["$","$11",null,{"name":"Next.MetadataOutlet","children":"$@12"}]}]]}],"p":false,"v":null}}]]
-0:{"P":null,"c":["",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/VeeryaAPP/_next/static/css/e8a9067a7587bd0f.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","className":"__variable_ddb707 __variable_e8272c __variable_9e6020 dark","children":["$","body",null,{"className":"flex min-h-screen flex-col bg-black font-sans text-white antialiased","children":[["$","$L5",null,{}],["$","div",null,{"className":"flex-1","children":["$","$L6",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L7",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}],["$","$L8",null,{}],["$","$L9",null,{}]]}]}]]}],"p":false,"v":null},"c":"$Qa"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":"$L15"}],["$","$L17",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$11",null,{"name":"Next.Metadata","children":"$L18"}]}],null]}],null]}],"p":false,"v":null}},"m":"$undefined","G":["$19",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"NCoXn41B32x0hzogQ_YOB"}
-15:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#000000"}]]
-12:null
-18:[["$","title","0",{"children":"Veerya Charya — Habit, Streak, Train, Fuel & Wellness for Android"}],["$","meta","1",{"name":"description","content":"An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Download v1.0.0 APK on GitHub (Indus Appstore in review)."}]]
+19:"MetadataBoundary"
+1a:I[484,[],"$19"]
+1c:I[7123,[],"default",1]
+:HL["/VeeryaAPP/_next/static/css/a6cb26794f74816d.css","style"]
+a:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"bg-black text-white","children":[["$","$L10",null,{}],["$","$L11",null,{}],["$","$L12",null,{}]]}],null,["$","$L13",null,{"children":["$","$14",null,{"name":"Next.MetadataOutlet","children":"$@15"}]}]]}],"p":false,"v":null}}]]
+0:{"P":null,"c":["",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/VeeryaAPP/_next/static/css/a6cb26794f74816d.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","className":"__variable_ddb707 __variable_e8272c __variable_9e6020 dark","children":["$","body",null,{"className":"flex min-h-screen flex-col bg-black font-sans text-white antialiased","children":[["$","$L5",null,{}],["$","div",null,{"className":"flex-1","children":["$","$L6",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L7",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}],["$","$L8",null,{}],["$","$L9",null,{}]]}]}]]}],"p":false,"v":null},"c":"$Qa"},"h":{"r":["$","$1","h",{"children":[null,["$","$L17",null,{"children":"$L18"}],["$","$L1a",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$14",null,{"name":"Next.Metadata","children":"$L1b"}]}],null]}],null]}],"p":false,"v":null}},"m":"$undefined","G":["$1c",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"op84TOo1F7oKoy8vTjYbS"}
+18:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#000000"}]]
+15:null
+1b:[["$","title","0",{"children":"Veerya Charya — v1.0.0 Live • Habit, Streak, Train, Fuel & Wellness for Android"}],["$","meta","1",{"name":"description","content":"Veerya Charya v1.0.0 is live. Download the signed Android APK directly — habits, streaks, Katch-McArdle macros, strength workouts, and daily wellness with no ads."}]]

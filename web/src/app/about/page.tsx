@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LINKS } from "@/lib/assets";
+import { APK_FILENAME, LINKS } from "@/lib/assets";
 
 export const metadata: Metadata = {
   title: "About Us — Veerya Charya",
@@ -43,7 +43,15 @@ export default function AboutPage() {
             Where We Are Available
           </h2>
           <p>
-            Veerya Charya v1.0.0 is available via direct Android APK download on{" "}
+            Veerya Charya v1.0.0 is officially live and available via instant{" "}
+            <a
+              href={LINKS.directApk}
+              download={APK_FILENAME}
+              className="text-crimson-bright underline underline-offset-2"
+            >
+              direct Android APK download ({APK_FILENAME})
+            </a>{" "}
+            or on{" "}
             <a
               href={LINKS.githubReleases}
               target="_blank"
@@ -52,7 +60,7 @@ export default function AboutPage() {
             >
               GitHub Releases
             </a>
-            {" "}(Indus Appstore currently in review &middot; coming soon).
+            {" "}(Indus Appstore currently in review).
           </p>
         </section>
 

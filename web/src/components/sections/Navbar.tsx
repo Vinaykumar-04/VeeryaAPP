@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, X } from "lucide-react";
-import { LINKS, withBasePath } from "@/lib/assets";
+import { ArrowUpRight, Download, X } from "lucide-react";
+import { APK_FILENAME, LINKS, withBasePath } from "@/lib/assets";
 
 const DRAWER_LINKS = [
   { label: "HOME", href: "/" },
@@ -59,15 +59,27 @@ export function Navbar() {
             <span>VEERYA CHARYA</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Open menu"
-            aria-expanded={open}
-            className="font-display text-xl uppercase tracking-wide text-crimson-bright transition-opacity hover:opacity-80 cursor-pointer"
-          >
-            MENU
-          </button>
+          <div className="flex items-center gap-4">
+            <a
+              href={LINKS.directApk}
+              download={APK_FILENAME}
+              className="inline-flex items-center gap-1.5 rounded-full border border-crimson-bright/80 bg-crimson px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white transition-colors hover:bg-crimson-bright sm:px-4 sm:py-2 sm:text-xs"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Download v1.0.0</span>
+              <span className="sm:hidden">APK</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={open}
+              className="font-display text-xl uppercase tracking-wide text-crimson-bright transition-opacity hover:opacity-80 cursor-pointer"
+            >
+              MENU
+            </button>
+          </div>
         </div>
       </header>
 
@@ -129,11 +141,11 @@ export function Navbar() {
                 <div className="divide-y divide-white/15 border-y border-white/15">
                   <a
                     href={LINKS.directApk}
-                    download="VeeryaAPP.apk"
+                    download={APK_FILENAME}
                     onClick={() => setOpen(false)}
                     className="flex items-center justify-between py-3 text-sm font-medium text-white/85 hover:text-crimson-bright"
                   >
-                    <span>Direct Android APK (v1.0.0)</span>
+                    <span>Download APK Now (v1.0.0 &bull; 7 MB)</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
                       Download <ArrowUpRight className="h-4 w-4" />
                     </span>

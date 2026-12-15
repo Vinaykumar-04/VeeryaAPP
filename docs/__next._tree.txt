@@ -1,3 +1,3 @@
-:HL["/VeeryaAPP/_next/static/css/e8a9067a7587bd0f.css","style"]
+:HL["/VeeryaAPP/_next/static/css/a6cb26794f74816d.css","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"NCoXn41B32x0hzogQ_YOB","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"op84TOo1F7oKoy8vTjYbS","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

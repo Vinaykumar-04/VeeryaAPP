@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { LINKS } from "@/lib/assets";
+import { APK_FILENAME, LINKS } from "@/lib/assets";
 import { buttonVariants } from "@/components/ui/button";
 import { AccordionItem } from "@/components/ui/accordion";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,7 @@ const FAQS = [
   {
     question: "Where can I download Veerya Charya right now?",
     answer:
-      "Veerya Charya v1.0.0 is available right now via direct signed Android APK download (VeeryaAPP.apk) on GitHub Releases. Indus Appstore is currently in review and coming soon. Google Play and Apple App Store are not available yet.",
+      "Veerya Charya v1.0.0 is officially released and ready to download directly from this site (VeeryaCharya-v1.0.0.apk, ~7 MB) or via GitHub Releases. Indus Appstore is currently in review.",
   },
   {
     question: "Will Veerya Charya expand to other app stores later?",
@@ -41,11 +41,14 @@ export function DownloadAndFaq() {
       className="mx-auto max-w-6xl border-t border-white/10 px-5 py-20 sm:px-8 sm:py-24"
     >
       <div className="mx-auto mb-14 max-w-2xl text-center">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-crimson-bright">
+          OUT NOW &bull; DOWNLOAD FREE
+        </p>
         <h2 className="font-display text-4xl uppercase tracking-tight text-white sm:text-5xl">
-          GET VEERYA CHARYA v1.0.0
+          v1.0.0 IS LIVE &mdash; DOWNLOAD NOW
         </h2>
-        <p className="mt-3 text-sm text-white/65">
-          Direct Android APK live now. Indus Appstore currently in review.
+        <p className="mt-3 text-sm text-white/70">
+          No ads. No subscriptions. Install and start your Charya today.
         </p>
       </div>
 
@@ -55,24 +58,24 @@ export function DownloadAndFaq() {
           <div>
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold uppercase tracking-wider text-crimson-bright">
-                Available Now
+                v1.0.0 Is Live
               </span>
-              <span className="font-mono text-white/50">v1.0.0 &middot; VeeryaAPP.apk</span>
+              <span className="font-mono text-white/55">7.04 MB &middot; {APK_FILENAME}</span>
             </div>
 
             <h3 className="mt-4 font-display text-3xl uppercase text-white">
               Direct Android APK
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              Download the official signed v1.0.0 release APK directly from
-              GitHub Releases for immediate installation.
+              One-click instant download of the official signed v1.0.0 Android
+              APK right from this site for immediate installation.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-sm text-white/80">
               {[
-                "Signed v1.0.0 release APK (VeeryaAPP.apk)",
+                `Signed v1.0.0 release APK (${APK_FILENAME})`,
                 "Train, Fuel, Charya & interactive share card",
-                "Supports Android 8.0+ devices",
+                "Supports Android 7.0+ devices",
               ].map((line) => (
                 <li key={line} className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-crimson-bright" aria-hidden="true" />
@@ -85,13 +88,13 @@ export function DownloadAndFaq() {
           <div className="mt-8 space-y-3">
             <a
               href={LINKS.directApk}
-              download="VeeryaAPP.apk"
+              download={APK_FILENAME}
               className={cn(
                 buttonVariants({ variant: "primary", size: "lg" }),
                 "w-full font-semibold uppercase tracking-wider"
               )}
             >
-              Download APK (v1.0.0)
+              Download APK Now (v1.0.0 &bull; 7 MB)
             </a>
             <a
               href={LINKS.githubReleases}

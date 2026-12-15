@@ -3,8 +3,8 @@
 import { Marquee } from "@/components/magicui/marquee";
 
 const TRUST_ITEMS = [
-  "v1.0.0 Release · Dec 15, 2026",
-  "Open Source on GitHub",
+  "v1.0.0 IS LIVE · OUT NOW",
+  "No Ads · Download Free",
   "Native Kotlin & Jetpack Compose",
   "Katch-McArdle Macro Engine",
   "Local-First with Optional Cloud Sync",

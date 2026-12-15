@@ -27,9 +27,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Veerya Charya — Habit, Streak, Train, Fuel & Wellness for Android",
+  title: "Veerya Charya — v1.0.0 Live • Habit, Streak, Train, Fuel & Wellness for Android",
   description:
-    "An Android companion combining scheduled habits, automatic streaks, Katch-McArdle macro tracking, strength workouts, and daily wellness. Download v1.0.0 APK on GitHub (Indus Appstore in review).",
+    "Veerya Charya v1.0.0 is live. Download the signed Android APK directly — habits, streaks, Katch-McArdle macros, strength workouts, and daily wellness with no ads.",
 };
 
 export const viewport: Viewport = {

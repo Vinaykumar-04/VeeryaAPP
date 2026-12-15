@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { LINKS } from "@/lib/assets";
+import { APK_FILENAME, LINKS } from "@/lib/assets";
 
 const INDEX_LINKS = [
   { label: "HOME", href: "/" },
@@ -55,10 +55,10 @@ export function SiteFooter() {
             ))}
             <a
               href={LINKS.directApk}
-              download="VeeryaAPP.apk"
+              download={APK_FILENAME}
               className="flex items-center justify-between py-3.5 text-sm font-medium text-white/85 transition-colors hover:text-crimson-bright"
             >
-              <span>Direct Signed APK (VeeryaAPP.apk &middot; v1.0.0)</span>
+              <span>Download APK Now (v1.0.0 &bull; 7 MB)</span>
               <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
                 Download <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </span>

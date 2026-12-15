@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { withBasePath } from "@/lib/assets";
+import { APK_FILENAME, LINKS, withBasePath } from "@/lib/assets";
 import { cn } from "@/lib/utils";
 
 const SLIDES = [
@@ -292,7 +292,7 @@ export function BentoFeatures() {
           {/* Right Quadrant (third on mobile, right on desktop) */}
           <div className="order-3 flex flex-col justify-between gap-6 md:gap-10 lg:col-span-4 lg:items-end lg:text-right">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-crimson-bright">
-              DIRECT APK &middot; GITHUB &middot; INDUS IN REVIEW
+              OUT NOW &bull; DOWNLOAD FREE
             </p>
 
             <div className="flex flex-col items-start lg:items-end">
@@ -301,10 +301,10 @@ export function BentoFeatures() {
                 className="mb-4 h-4 w-4 bg-crimson-bright"
               />
               <p className="font-display text-2xl uppercase tracking-tight text-white">
-                DEC 15, 2026 &middot; 11:48 IST
+                v1.0.0 IS LIVE
               </p>
               <p className="mt-1 text-xs text-white/65">
-                Free core tracking &middot; Optional Veerya Pro inside
+                No ads. No subscriptions. Start your Charya today.
               </p>
               <div className="mt-4 flex gap-4 text-xs font-semibold uppercase tracking-wider text-crimson-bright">
                 <Link
@@ -313,12 +313,13 @@ export function BentoFeatures() {
                 >
                   Pricing <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
-                <Link
-                  href="/#download"
+                <a
+                  href={LINKS.directApk}
+                  download={APK_FILENAME}
                   className="inline-flex items-center gap-1 hover:underline"
                 >
-                  Download <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
+                  Download APK <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
               </div>
             </div>
           </div>
