@@ -4,7 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { APK_FILENAME, LINKS, withBasePath } from "@/lib/assets";
+import { withBasePath } from "@/lib/assets";
+import { ApkDownloadLink } from "@/components/ui/apk-download-link";
 import { cn } from "@/lib/utils";
 
 const SLIDES = [
@@ -313,13 +314,12 @@ export function BentoFeatures() {
                 >
                   Pricing <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
-                <a
-                  href={LINKS.directApk}
-                  download={APK_FILENAME}
+                <ApkDownloadLink
+                  source="bento-poster"
                   className="inline-flex items-center gap-1 hover:underline"
                 >
                   Download APK <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
+                </ApkDownloadLink>
               </div>
             </div>
           </div>

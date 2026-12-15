@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { APK_FILENAME, LINKS } from "@/lib/assets";
 import { buttonVariants } from "@/components/ui/button";
+import { ApkDownloadLink } from "@/components/ui/apk-download-link";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -64,16 +64,15 @@ export default function PricingPage() {
           </div>
 
           <div className="mt-8">
-            <a
-              href={LINKS.directApk}
-              download={APK_FILENAME}
+            <ApkDownloadLink
+              source="pricing-free"
               className={cn(
                 buttonVariants({ variant: "glass", size: "lg" }),
                 "w-full font-semibold uppercase tracking-wider"
               )}
             >
               Download APK Now (v1.0.0 &bull; 7 MB)
-            </a>
+            </ApkDownloadLink>
           </div>
         </div>
 
@@ -126,16 +125,15 @@ export default function PricingPage() {
           </div>
 
           <div className="mt-8 space-y-2.5">
-            <a
-              href={LINKS.directApk}
-              download={APK_FILENAME}
+            <ApkDownloadLink
+              source="pricing-pro"
               className={cn(
                 buttonVariants({ variant: "primary", size: "lg" }),
                 "w-full font-semibold uppercase tracking-wider"
               )}
             >
               Download v1.0.0 &mdash; Out Now
-            </a>
+            </ApkDownloadLink>
             <p className="text-center text-[11px] text-white/55">
               Payments processed inside the app via Razorpay (UPI, Cards,
               Netbanking). See{" "}

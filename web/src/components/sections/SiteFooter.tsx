@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { APK_FILENAME, LINKS } from "@/lib/assets";
+import { ApkDownloadLink } from "@/components/ui/apk-download-link";
 
 const INDEX_LINKS = [
   { label: "HOME", href: "/" },
@@ -53,16 +54,15 @@ export function SiteFooter() {
                 </span>
               </Link>
             ))}
-            <a
-              href={LINKS.directApk}
-              download={APK_FILENAME}
+            <ApkDownloadLink
+              source="footer"
               className="flex items-center justify-between py-3.5 text-sm font-medium text-white/85 transition-colors hover:text-crimson-bright"
             >
               <span className="tabular-nums">Direct Signed APK ({APK_FILENAME} &middot; v1.0.0)</span>
               <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
                 Download <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </span>
-            </a>
+            </ApkDownloadLink>
           </div>
         </div>
 

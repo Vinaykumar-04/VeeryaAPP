@@ -1,34 +1,37 @@
 1:"$Sreact.fragment"
 2:"static/chunks/500-4af1453abe7ff604.js"
 3:"static/chunks/23-9e6afdea0421b934.js"
-4:"static/chunks/app/layout-c5f0510c13db027d.js"
-5:I[384,["500","$2","23","$3","177","$4"],"Navbar"]
-6:I[7121,[],""]
-7:I[4581,[],""]
-8:I[7873,["500","$2","23","$3","177","$4"],"SiteFooter"]
-9:I[2950,["500","$2","23","$3","177","$4"],"CookieBanner"]
-13:"ViewportBoundary"
-14:I[484,[],"$13"]
-15:"MetadataBoundary"
-16:I[484,[],"$15"]
-17:"$Sreact.suspense"
-:HL["/VeeryaAPP/_next/static/css/614be6bb10d5c6ec.css","style"]
-b:X
+4:"static/chunks/730-89c16b84b045fb80.js"
+5:"static/chunks/app/layout-731dd4d78155d05b.js"
+6:I[1351,["500","$2","23","$3","730","$4","177","$5"],"Navbar"]
+7:I[7121,[],""]
+8:I[4581,[],""]
+9:I[7873,["500","$2","23","$3","730","$4","177","$5"],"SiteFooter"]
+a:"DownloadFeedbackNotice"
+b:I[7043,["500","$2","23","$3","730","$4","177","$5"],"$a"]
+c:I[2950,["500","$2","23","$3","730","$4","177","$5"],"CookieBanner"]
+16:"ViewportBoundary"
+17:I[484,[],"$16"]
+18:"MetadataBoundary"
+19:I[484,[],"$18"]
+1a:"$Sreact.suspense"
+:HL["/VeeryaAPP/_next/static/css/33b1658a0569b250.css","style"]
 e:X
+11:X
+11:C
+12:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-20","children":[["$","h1",null,{"className":"font-display text-4xl uppercase tracking-tight text-white sm:text-5xl","children":"Refund & Cancellation Policy"}],["$","p",null,{"className":"mt-3 text-sm text-white/60","children":["Effective Date: December 2026 · Legal Entity:"," ",["$","strong",null,{"className":"text-white","children":"Vinay Kumar V"}]]}],["$","div",null,{"className":"mt-10 space-y-8 text-sm leading-relaxed text-white/75","children":[["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"1. Scope"}],["$","p",null,{"children":["This policy applies to digital ",["$","strong",null,{"children":"Veerya Pro"}]," ","subscriptions (Monthly ₹79, Annual ₹999), Lifetime unlocks (₹1,199), and the 7-Day Pro Trial (₹10) purchased inside the Veerya Charya Android app via"," ",["$","strong",null,{"children":"Razorpay"}],"."]}]]}],["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"2. Cancellation Terms"}],["$","p",null,{"children":"You may cancel your recurring Veerya Pro subscription anytime before the next billing date. After cancellation, you will not be charged again, and your Pro access remains active until the end of the current paid billing period."}]]}],["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"3. Refund Terms & Timelines"}],["$","ul",null,{"className":"list-disc space-y-2 pl-5","children":[["$","li",null,{"children":"Digital subscriptions, Lifetime unlocks, and ₹10 7-Day Pro trials are non-refundable once activated on your account."}],["$","li",null,{"children":["If you experience a duplicate payment or a failed Razorpay transaction where funds were debited, the amount is refunded to your original payment method within"," ",["$","strong",null,{"className":"text-white","children":"5–7 business days"}]," ","after verification."]}]]}]]}],["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"4. How to Request Help"}],["$","p",null,{"children":["Email"," ",["$","a",null,{"href":"mailto:vinayvadla2580@gmail.com","className":"text-white underline underline-offset-2","children":"vinayvadla2580@gmail.com"}]," ","with your account email/phone and Razorpay payment ID, or reach out via our"," ","$L13","."]}]]}]]}]]}],null,"$L14"]}],"p":"$@15","v":null,"s":"$e"}}]]
+f:[["children",{"s":"refund","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L7",null,{"parallelRouterKey":"children","template":["$","$L8",null,{}]}]]}],"p":"$@10","v":"$11","s":"$e"},"c":"$Q12"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/VeeryaAPP/_next/static/css/33b1658a0569b250.css","precedence":"next"}]],["$","html",null,{"lang":"en","className":"__variable_ddb707 __variable_e8272c __variable_9e6020 dark","children":["$","body",null,{"className":"flex min-h-screen flex-col bg-black font-sans text-white antialiased","children":[["$","$L6",null,{}],["$","div",null,{"className":"flex-1","children":["$","$L7",null,{"parallelRouterKey":"children","template":["$","$L8",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}],["$","$L9",null,{}],["$","$Lb",null,{}],["$","$Lc",null,{}]]}]}]]}],"p":"$@d","v":null,"s":"$e"},"c":"$Qf"},"h":{"r":["$","$1","h",{"children":[null,["$","$L17",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#000000"}]]}],["$","$L19",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$1a",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Refund & Cancellation Policy — Veerya Charya"}],["$","meta","1",{"name":"description","content":"Refund and cancellation terms for Veerya Charya Pro subscriptions and trials."}]]}]}],null]}],null]}],"p":"$@1b","v":null,"s":"$e"}},"u":"$@1c","b":"vNVrNtuDXpe7OXQ2p8W8E"}
+1d:"static/chunks/app/refund/page-1a68483f23d156f8.js"
+1e:I[8500,["500","$2","469","$1d"],""]
+1f:I[484,[],"OutletBoundary"]
+13:["$","$L1e",null,{"href":"/contact","className":"text-white underline underline-offset-2","children":"Contact Page"}]
+14:["$","$L1f",null,{"children":["$","$1a",null,{"name":"Next.MetadataOutlet","children":"$@20"}]}]
+e:300
+20:null
+1c:true
 e:C
-f:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-20","children":[["$","h1",null,{"className":"font-display text-4xl uppercase tracking-tight text-white sm:text-5xl","children":"Refund & Cancellation Policy"}],["$","p",null,{"className":"mt-3 text-sm text-white/60","children":["Effective Date: December 2026 · Legal Entity:"," ",["$","strong",null,{"className":"text-white","children":"Vinay Kumar V"}]]}],["$","div",null,{"className":"mt-10 space-y-8 text-sm leading-relaxed text-white/75","children":[["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"1. Scope"}],["$","p",null,{"children":["This policy applies to digital ",["$","strong",null,{"children":"Veerya Pro"}]," ","subscriptions (Monthly ₹79, Annual ₹999), Lifetime unlocks (₹1,199), and the 7-Day Pro Trial (₹10) purchased inside the Veerya Charya Android app via"," ",["$","strong",null,{"children":"Razorpay"}],"."]}]]}],["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"2. Cancellation Terms"}],["$","p",null,{"children":"You may cancel your recurring Veerya Pro subscription anytime before the next billing date. After cancellation, you will not be charged again, and your Pro access remains active until the end of the current paid billing period."}]]}],["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"3. Refund Terms & Timelines"}],["$","ul",null,{"className":"list-disc space-y-2 pl-5","children":[["$","li",null,{"children":"Digital subscriptions, Lifetime unlocks, and ₹10 7-Day Pro trials are non-refundable once activated on your account."}],["$","li",null,{"children":["If you experience a duplicate payment or a failed Razorpay transaction where funds were debited, the amount is refunded to your original payment method within"," ",["$","strong",null,{"className":"text-white","children":"5–7 business days"}]," ","after verification."]}]]}]]}],["$","section",null,{"className":"space-y-3","children":[["$","h2",null,{"className":"font-display text-2xl uppercase text-white","children":"4. How to Request Help"}],["$","p",null,{"children":["Email"," ",["$","a",null,{"href":"mailto:vinayvadla2580@gmail.com","className":"text-white underline underline-offset-2","children":"vinayvadla2580@gmail.com"}]," ","with your account email/phone and Razorpay payment ID, or reach out via our"," ","$L10","."]}]]}]]}]]}],null,"$L11"]}],"p":"$@12","v":null,"s":"$b"}}]]
-c:[["children",{"s":"refund","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L6",null,{"parallelRouterKey":"children","template":["$","$L7",null,{}]}]]}],"p":"$@d","v":"$e","s":"$b"},"c":"$Qf"}]]
-0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/VeeryaAPP/_next/static/css/614be6bb10d5c6ec.css","precedence":"next"}]],["$","html",null,{"lang":"en","className":"__variable_ddb707 __variable_e8272c __variable_9e6020 dark","children":["$","body",null,{"className":"flex min-h-screen flex-col bg-black font-sans text-white antialiased","children":[["$","$L5",null,{}],["$","div",null,{"className":"flex-1","children":["$","$L6",null,{"parallelRouterKey":"children","template":["$","$L7",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}],["$","$L8",null,{}],["$","$L9",null,{}]]}]}]]}],"p":"$@a","v":null,"s":"$b"},"c":"$Qc"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#000000"}]]}],["$","$L16",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$17",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Refund & Cancellation Policy — Veerya Charya"}],["$","meta","1",{"name":"description","content":"Refund and cancellation terms for Veerya Charya Pro subscriptions and trials."}]]}]}],null]}],null]}],"p":"$@18","v":null,"s":"$b"}},"u":"$@19","b":"GzrFCJDdD6_CpWJkpMU6R"}
-1a:"static/chunks/app/refund/page-be1e60003195b76a.js"
-1b:I[8500,["500","$2","469","$1a"],""]
-1c:I[484,[],"OutletBoundary"]
-10:["$","$L1b",null,{"href":"/contact","className":"text-white underline underline-offset-2","children":"Contact Page"}]
-11:["$","$L1c",null,{"children":["$","$17",null,{"name":"Next.MetadataOutlet","children":"$@1d"}]}]
-b:300
-1d:null
-19:true
-b:C
+10:"$undefined"
 d:"$undefined"
-a:"$undefined"
-18:"$undefined"
-12:"$undefined"
+1b:"$undefined"
+15:"$undefined"

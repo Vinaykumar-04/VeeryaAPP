@@ -3,7 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, X } from "lucide-react";
-import { APK_FILENAME, LINKS, withBasePath } from "@/lib/assets";
+import { withBasePath } from "@/lib/assets";
+import { ApkDownloadLink } from "@/components/ui/apk-download-link";
+import { LINKS } from "@/lib/assets";
 
 const DRAWER_LINKS = [
   { label: "HOME", href: "/" },
@@ -127,9 +129,8 @@ export function Navbar() {
                   Official Releases
                 </p>
                 <div className="divide-y divide-white/15 border-y border-white/15">
-                  <a
-                    href={LINKS.directApk}
-                    download={APK_FILENAME}
+                  <ApkDownloadLink
+                    source="navbar-drawer"
                     onClick={() => setOpen(false)}
                     className="flex items-center justify-between py-3 text-sm font-medium text-white/85 hover:text-crimson-bright"
                   >
@@ -137,7 +138,7 @@ export function Navbar() {
                     <span className="inline-flex items-center gap-1 font-semibold text-crimson-bright">
                       Download <ArrowUpRight className="h-4 w-4" />
                     </span>
-                  </a>
+                  </ApkDownloadLink>
                   <a
                     href={LINKS.githubReleases}
                     target="_blank"
