@@ -31,31 +31,31 @@ export function CookieBanner() {
     <div
       role="dialog"
       aria-label="Cookie and tracker consent"
-      className="fixed bottom-4 left-4 right-4 z-50 max-w-sm rounded-lg border border-[#222222] bg-[#050505]/95 p-3.5 backdrop-blur-md sm:left-6 sm:right-auto"
+      className="fixed bottom-4 left-4 right-4 z-50 max-w-sm rounded-lg border border-white/[0.08] bg-[#111114]/95 p-4 backdrop-blur-md sm:left-6 sm:right-auto"
     >
-      <div className="space-y-2.5">
-        <p className="text-[11px] leading-relaxed text-white/65">
+      <div className="space-y-3">
+        <p className="text-xs leading-[1.55] text-[#A1A1AA]">
           Zero analytics or ad pixels. Essential storage only.{" "}
           <Link
             href="/privacy"
-            className="text-white underline underline-offset-2 hover:text-[#EF233C]"
+            className="text-[#FAFAFA] underline underline-offset-2 hover:text-[#EF4444]"
           >
-            Privacy Policy
+            Privacy
           </Link>
         </p>
 
-        <div className="flex items-center gap-2 font-mono">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => handleChoice("rejected")}
-            className="h-7 flex-1 rounded border border-[#222222] bg-black text-[11px] uppercase tracking-wider text-white/75 transition-colors hover:border-white/35 hover:text-white cursor-pointer"
+            className="h-8 flex-1 rounded-md border border-white/[0.08] bg-[#09090B] text-xs font-medium text-[#A1A1AA] transition-colors hover:border-white/20 hover:text-[#FAFAFA] cursor-pointer"
           >
             Reject
           </button>
           <button
             type="button"
             onClick={() => handleChoice("accepted")}
-            className="h-7 flex-1 rounded bg-[#EF233C] text-[11px] uppercase tracking-wider text-white transition-colors hover:bg-[#D11A2A] cursor-pointer"
+            className="h-8 flex-1 rounded-md bg-[#DC2626] text-xs font-medium text-[#FAFAFA] transition-colors hover:bg-[#EF4444] cursor-pointer"
           >
             Accept
           </button>

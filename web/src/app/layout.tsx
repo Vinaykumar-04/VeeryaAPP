@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  themeColor: "#09090B",
   width: "device-width",
   initialScale: 1,
 };
@@ -48,7 +48,7 @@ export default function RootLayout({
       lang="en"
       className={`${anton.variable} ${jakarta.variable} ${jetbrainsMono.variable} dark`}
     >
-      <body className="flex min-h-screen flex-col bg-black font-sans text-white antialiased">
+      <body className="flex min-h-screen flex-col bg-[#09090B] font-sans text-[#FAFAFA] antialiased">
         <Navbar />
         <div className="flex-1">{children}</div>
         <SiteFooter />
