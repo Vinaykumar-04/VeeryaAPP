@@ -51,11 +51,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1944,6 +1948,28 @@ enum class HomeTimeWindowBadge(
         isGoldAccent = false
     );
 
+    fun tooltipMessageFor(humorLevel: String): String = when (this) {
+        BRAHMA_MUHURTA -> when (humorLevel) {
+            com.example.data.AppCustomization.HUMOR_LEVEL_POLITE,
+            com.example.data.AppCustomization.HUMOR_LEVEL_BASIC ->
+                "Good early morning. Rising in Brahma Muhurta gives you calm focus before the world wakes—hydrate gently and begin at your own pace."
+            com.example.data.AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST,
+            com.example.data.AppCustomization.HUMOR_LEVEL_ADVANCED ->
+                "Up before the roosters and the algorithms. Don't waste Brahma Muhurta scrolling—hydrate and earn the morning before anyone else wakes up."
+            else -> tooltipMessage
+        }
+        LATE_WATCH -> when (humorLevel) {
+            com.example.data.AppCustomization.HUMOR_LEVEL_POLITE,
+            com.example.data.AppCustomization.HUMOR_LEVEL_BASIC ->
+                "It's past midnight—please set the phone down kindly and let deep sleep restore your muscles and focus for tomorrow."
+            com.example.data.AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST,
+            com.example.data.AppCustomization.HUMOR_LEVEL_ADVANCED ->
+                tooltipMessage
+            else ->
+                "Past midnight already—tuck the phone in and bank real recovery sleep so tomorrow's session feels strong."
+        }
+    }
+
     companion object {
         fun forTimeOfDay(hourOfDay: Int, minute: Int): HomeTimeWindowBadge? {
             val minuteOfDay = (hourOfDay * 60) + minute
@@ -2251,6 +2277,7 @@ fun TimeWindowEasterEggPill(
     badge: HomeTimeWindowBadge,
     expanded: Boolean,
     onToggle: () -> Unit,
+    humorLevel: String = com.example.data.AppCustomization.HUMOR_LEVEL_FRIENDLY,
     modifier: Modifier = Modifier
 ) {
     val accent = if (badge.isGoldAccent) TapasyaGold else TapasyaCrimson
@@ -2270,9 +2297,9 @@ fun TimeWindowEasterEggPill(
                 .testTag("home_time_window_pill")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
                     imageVector = icon,
@@ -2287,7 +2314,7 @@ fun TimeWindowEasterEggPill(
                         letterSpacing = 0.2.sp
                     ),
                     color = accent,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -2328,7 +2355,7 @@ fun TimeWindowEasterEggPill(
                         color = accent
                     )
                     Text(
-                        text = badge.tooltipMessage,
+                        text = badge.tooltipMessageFor(humorLevel),
                         style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
                         color = Color.White.copy(alpha = 0.92f)
                     )
@@ -2426,22 +2453,26 @@ data class SevenTapTelemetryState(
 )
 
 @Composable
-fun rememberSevenTapTelemetryTrigger(
-    onOpenTelemetry: () -> Unit
+fun rememberMultiTapTrigger(
+    requiredTaps: Int = 5,
+    hintStartTap: Int = 3,
+    windowMs: Long = 2500L,
+    onTrigger: () -> Unit
 ): SevenTapTelemetryState {
     val haptics = com.example.ui.haptics.LocalVeeryaHaptics.current
     var tapCount by remember { mutableIntStateOf(0) }
     var lastTapMs by remember { mutableLongStateOf(0L) }
 
-    val hint = if (tapCount in 4..6) "${7 - tapCount} more" else null
+    val safeRequired = requiredTaps.coerceAtLeast(2)
+    val hint = if (tapCount in hintStartTap until safeRequired) "${safeRequired - tapCount} more" else null
     val onTap: () -> Unit = {
         val now = SystemClock.elapsedRealtime()
-        val nextCount = if (now - lastTapMs > 2500L) 1 else tapCount + 1
+        val nextCount = if (now - lastTapMs > windowMs) 1 else tapCount + 1
         lastTapMs = now
-        if (nextCount >= 7) {
+        if (nextCount >= safeRequired) {
             tapCount = 0
             haptics.milestone()
-            onOpenTelemetry()
+            onTrigger()
         } else {
             tapCount = nextCount
             haptics.tap()
@@ -2452,6 +2483,183 @@ fun rememberSevenTapTelemetryTrigger(
         tapsRemainingHint = hint,
         onTap = onTap
     )
+}
+
+@Composable
+fun rememberSevenTapTelemetryTrigger(
+    onOpenTelemetry: () -> Unit
+): SevenTapTelemetryState = rememberMultiTapTrigger(
+    requiredTaps = 5,
+    hintStartTap = 3,
+    onTrigger = onOpenTelemetry
+)
+
+/**
+ * Black-and-crimson celebration modal shown once when all 5 hidden Easter egg seals
+ * are discovered, highlighting the 15-day Pro reward and v1.1 feature sneak peeks.
+ */
+@Composable
+fun AllSealsBrokenCelebrationDialog(
+    onDismiss: () -> Unit
+) {
+    val haptics = com.example.ui.haptics.LocalVeeryaHaptics.current
+    val crimsonBright = Color(0xFFEF233C)
+    val crimsonBorder = Color(0xFFD11A2A)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .testTag("all_seals_broken_modal"),
+            shape = RoundedCornerShape(26.dp),
+            color = PureOledBlack,
+            border = BorderStroke(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(crimsonBright, crimsonBorder.copy(alpha = 0.72f), crimsonBright)
+                )
+            ),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = crimsonBorder.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, crimsonBright.copy(alpha = 0.65f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.WorkspacePremium,
+                                contentDescription = null,
+                                tint = crimsonBright,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "15 DAYS OF PRO ACTIVATED",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.9.sp
+                                ),
+                                color = crimsonBright
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("all_seals_broken_close")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close celebration modal",
+                            tint = Color.White.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = com.example.data.EasterEggManager.CELEBRATION_MODAL_TITLE,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 26.sp
+                    ),
+                    color = Color.White
+                )
+
+                Text(
+                    text = "You uncovered every hidden seal in VeeryaCharya v1.0.0. Enjoy 15 full days of Pro access—plus an exclusive look at what is shipping in v1.1:",
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    color = Color.White.copy(alpha = 0.80f)
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.data.EasterEggSeal.entries.forEach { seal ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF0E0507),
+                            border = BorderStroke(1.dp, crimsonBorder.copy(alpha = 0.36f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = crimsonBright,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(16.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = seal.title,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = crimsonBright
+                                    )
+                                    Text(
+                                        text = seal.discoveryMessage,
+                                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                                        color = Color.White.copy(alpha = 0.90f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        haptics.milestone()
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = crimsonBright,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .testTag("all_seals_broken_claim_button")
+                ) {
+                    Text(
+                        text = "Enter Veerya Pro (15 Days)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -2471,7 +2679,7 @@ fun AppTelemetryBuildInfoSheet(
     val quoteToneLabel = if (!customization.quotesEnabled) {
         "Off"
     } else {
-        com.example.data.ScheduleWittyQuotes.personaDisplayName(customization.quoteTone)
+        com.example.data.ScheduleWittyQuotes.humorLevelLabel(customization.humorLevel)
     }
     val rows = listOf(
         "versionName" to com.example.BuildConfig.VERSION_NAME,

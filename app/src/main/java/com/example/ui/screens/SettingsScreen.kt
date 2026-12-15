@@ -153,6 +153,7 @@ fun SettingsScreen(
     onSelectAppIconBackground: (AppIconBackground) -> Unit = {},
     onToggleMatchAppIconToTheme: (Boolean) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
+    onDiscoverVersionEasterEgg: () -> Unit = {},
     backLabel: String = "Back",
     onBack: (() -> Unit)? = null
 ) {
@@ -740,7 +741,8 @@ fun SettingsScreen(
                         onImportData = onImportData,
                         onSignOut = onSignOut,
                         onRequestClearAll = { showConfirmDeleteSheet = true },
-                        onShowMessage = onShowMessage
+                        onShowMessage = onShowMessage,
+                        onDiscoverVersionEasterEgg = onDiscoverVersionEasterEgg
                     )
                 }
             }

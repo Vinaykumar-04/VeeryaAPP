@@ -1587,7 +1587,8 @@ internal fun HealthDataSubmenuContent(
     onImportData: () -> Unit,
     onSignOut: () -> Unit,
     onRequestClearAll: () -> Unit,
-    onShowMessage: (String) -> Unit = {}
+    onShowMessage: (String) -> Unit = {},
+    onDiscoverVersionEasterEgg: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val context = LocalContext.current
@@ -1597,7 +1598,10 @@ internal fun HealthDataSubmenuContent(
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     var guestLinkedLocally by remember { mutableStateOf(false) }
     var showTelemetrySheet by remember { mutableStateOf(false) }
-    val telemetryTrigger = rememberSevenTapTelemetryTrigger { showTelemetrySheet = true }
+    val telemetryTrigger = rememberSevenTapTelemetryTrigger {
+        showTelemetrySheet = true
+        onDiscoverVersionEasterEgg()
+    }
     val isAnonymousGuest = remember(guestLinkedLocally) {
         val user = FirebaseAuth.getInstance().currentUser
         user == null || user.isAnonymous
@@ -1904,33 +1908,27 @@ private fun QuotesPersonaStudioCard(
     val haptics = LocalVeeryaHaptics.current
     val clock = rememberLiveClockSnapshot()
     var sampleOffset by remember(
-        customization.quoteTone,
-        customization.humorLevel,
-        customization.quoteRoastEnabled
+        customization.quotesEnabled,
+        customization.humorLevel
     ) { mutableIntStateOf(0) }
 
-    val personaOptions = remember {
+    val humorModes = remember {
         listOf(
-            AppCustomization.QUOTE_TONE_GURU to "Guru Wisdom",
-            AppCustomization.QUOTE_TONE_PROFESSIONAL to "Professional",
-            AppCustomization.QUOTE_TONE_POLITE to "Polite",
-            AppCustomization.QUOTE_TONE_FRIENDLY to "Friendly",
-            AppCustomization.QUOTE_TONE_WITTY to "Witty",
-            AppCustomization.QUOTE_TONE_PERSONAL to "Personal",
-            AppCustomization.QUOTE_TONE_ROAST to "Roast Mode"
+            AppCustomization.HUMOR_LEVEL_POLITE to "Polite",
+            AppCustomization.HUMOR_LEVEL_FRIENDLY to "Friendly",
+            AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST to "Complete Roast"
         )
     }
-
-    val humorOptions = remember {
-        listOf(
-            AppCustomization.HUMOR_LEVEL_BASIC to "Basic",
-            AppCustomization.HUMOR_LEVEL_BALANCED to "Balanced",
-            AppCustomization.HUMOR_LEVEL_ADVANCED to "Advanced"
-        )
+    val activeHumorLevel = remember(customization.humorLevel, customization.quoteTone) {
+        AppCustomization.normalizeHumorLevel(customization.humorLevel, customization.quoteTone)
     }
 
-    val scheduleContext = remember(customization, todayWellness, displayName) {
-        UserScheduleContext.from(customization, todayWellness, displayName)
+    val scheduleContext = remember(customization, activeHumorLevel, todayWellness, displayName) {
+        UserScheduleContext.from(
+            customization = customization.copy(humorLevel = activeHumorLevel),
+            todayWellness = todayWellness,
+            displayName = displayName
+        )
     }
     val previewQuote = remember(clock, scheduleContext, sampleOffset) {
         ScheduleWittyQuotes.quoteFor(
@@ -1942,7 +1940,6 @@ private fun QuotesPersonaStudioCard(
             cycleOffset = sampleOffset
         )
     }
-    val isRoastPersona = customization.quoteTone == AppCustomization.QUOTE_TONE_ROAST
 
     LumaBentoCard(
         contentPadding = PaddingValues(0.dp),
@@ -1952,7 +1949,7 @@ private fun QuotesPersonaStudioCard(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header + Master Toggle
+            // 1. Master Quotes Toggle (ON / OFF)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1966,13 +1963,17 @@ private fun QuotesPersonaStudioCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Quotes & Persona Studio",
+                        text = "Quotes & Humor Tone",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = vc.foreground
                     )
                     Text(
-                        text = "Customize daily schedule commentary, tone & humor",
+                        text = if (customization.quotesEnabled) {
+                            "Daily quotes & late-night recovery quips ON"
+                        } else {
+                            "Daily quotes & late-night recovery quips OFF"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted
                     )
@@ -1994,10 +1995,10 @@ private fun QuotesPersonaStudioCard(
             }
 
             if (customization.quotesEnabled) {
-                // 1. Voice Persona Selector
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 2. Humor Level Selector (Polite / Friendly / Complete Roast)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "VOICE PERSONA",
+                        text = "HUMOR LEVEL",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = vc.muted
@@ -2007,13 +2008,25 @@ private fun QuotesPersonaStudioCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        personaOptions.forEach { (toneKey, label) ->
-                            val selected = customization.quoteTone == toneKey
-                            val chipAccent = if (toneKey == AppCustomization.QUOTE_TONE_ROAST) vc.amber else vc.accent
+                        humorModes.forEach { (modeKey, label) ->
+                            val selected = activeHumorLevel == modeKey
+                            val isRoastMode = modeKey == AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST
+                            val chipAccent = if (isRoastMode) vc.amber else vc.accent
                             Surface(
                                 onClick = {
                                     haptics.select()
-                                    onUpdateCustomization { it.copy(quoteTone = toneKey) }
+                                    val mappedTone = when (modeKey) {
+                                        AppCustomization.HUMOR_LEVEL_POLITE -> AppCustomization.QUOTE_TONE_POLITE
+                                        AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST -> AppCustomization.QUOTE_TONE_ROAST
+                                        else -> AppCustomization.QUOTE_TONE_FRIENDLY
+                                    }
+                                    onUpdateCustomization {
+                                        it.copy(
+                                            humorLevel = modeKey,
+                                            quoteTone = mappedTone,
+                                            quoteRoastEnabled = isRoastMode
+                                        )
+                                    }
                                 },
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) chipAccent else vc.surfaceField,
@@ -2023,98 +2036,26 @@ private fun QuotesPersonaStudioCard(
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .testTag("settings_quote_tone_$toneKey")
+                                    .testTag("settings_quote_humor_$modeKey")
                             ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (selected) Color.White else vc.foreground,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
                             }
                         }
                     }
                     Text(
-                        text = ScheduleWittyQuotes.personaDescription(customization.quoteTone),
+                        text = ScheduleWittyQuotes.humorLevelDescription(activeHumorLevel),
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted
                     )
                 }
 
-                // 2. Humor / Intensity Tier (Basic -> Balanced -> Advanced)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val levelHeading = when (customization.quoteTone) {
-                        AppCustomization.QUOTE_TONE_GURU -> "DISCIPLINE LEVEL (WISDOM → ORDERS)"
-                        AppCustomization.QUOTE_TONE_PROFESSIONAL -> "INTENSITY (CALM → EXECUTIVE)"
-                        AppCustomization.QUOTE_TONE_ROAST -> "ROAST LEVEL (MILD → PEAK)"
-                        else -> "HUMOR LEVEL (BASIC → ADVANCED)"
-                    }
-                    Text(
-                        text = levelHeading,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = vc.muted
-                    )
-                    IosSegmentedControl(
-                        options = humorOptions.map { it.second },
-                        selectedOption = ScheduleWittyQuotes.humorLevelLabel(customization.humorLevel),
-                        onSelect = { label ->
-                            val chosenKey = humorOptions.firstOrNull { it.second == label }?.first
-                                ?: AppCustomization.HUMOR_LEVEL_BALANCED
-                            haptics.select()
-                            onUpdateCustomization { it.copy(humorLevel = chosenKey) }
-                        },
-                        testTagPrefix = "settings_quote_humor_level"
-                    )
-                }
-
-                // 3. Occasional Roasts Mix-In Switch
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(vc.surfaceField)
-                        .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Occasional Roasts",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = vc.foreground
-                        )
-                        Text(
-                            text = if (isRoastPersona) {
-                                "Always active while Roast Mode persona is selected."
-                            } else {
-                                "Mix in playful accountability roasts at your chosen level."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = vc.muted
-                        )
-                    }
-                    Switch(
-                        checked = isRoastPersona || customization.quoteRoastEnabled,
-                        enabled = !isRoastPersona,
-                        onCheckedChange = { enabled ->
-                            haptics.select()
-                            onUpdateCustomization { it.copy(quoteRoastEnabled = enabled) }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = vc.amber,
-                            uncheckedThumbColor = vc.muted,
-                            uncheckedTrackColor = vc.surfaceElevated
-                        ),
-                        modifier = Modifier.testTag("settings_quote_roast_switch")
-                    )
-                }
-
-                // 4. Live Quote Preview Strip
+                // 3. Live Quote Preview Strip
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

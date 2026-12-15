@@ -559,8 +559,8 @@ data class AppCustomization(
     val brandLogoScale: Float = 1.0f,
     val brandLogoGlowEnabled: Boolean = true,
     val quotesEnabled: Boolean = true,
-    val quoteTone: String = QUOTE_TONE_WITTY,
-    val humorLevel: String = HUMOR_LEVEL_BALANCED,
+    val quoteTone: String = QUOTE_TONE_FRIENDLY,
+    val humorLevel: String = HUMOR_LEVEL_FRIENDLY,
     val quoteRoastEnabled: Boolean = false
 ) {
     fun isHomeCardVisible(cardKey: String): Boolean = cardKey !in hiddenHomeCards
@@ -674,8 +674,8 @@ data class AppCustomization(
             } else {
                 1.0f
             },
-            quoteTone = if (quoteTone in ALLOWED_QUOTE_TONES) quoteTone else QUOTE_TONE_WITTY,
-            humorLevel = if (humorLevel in ALLOWED_HUMOR_LEVELS) humorLevel else HUMOR_LEVEL_BALANCED
+            quoteTone = if (quoteTone in ALLOWED_QUOTE_TONES) quoteTone else QUOTE_TONE_FRIENDLY,
+            humorLevel = normalizeHumorLevel(humorLevel, quoteTone)
         )
     }
 
@@ -783,6 +783,11 @@ data class AppCustomization(
         const val QUOTE_TONE_PERSONAL = "personal"
         const val QUOTE_TONE_ROAST = "roast"
 
+        const val HUMOR_LEVEL_POLITE = "polite"
+        const val HUMOR_LEVEL_FRIENDLY = "friendly"
+        const val HUMOR_LEVEL_COMPLETE_ROAST = "complete_roast"
+
+        // Legacy tier keys kept for backward compatibility with older backups and tests
         const val HUMOR_LEVEL_BASIC = "basic"
         const val HUMOR_LEVEL_BALANCED = "balanced"
         const val HUMOR_LEVEL_ADVANCED = "advanced"
@@ -798,10 +803,18 @@ data class AppCustomization(
         )
 
         val ALLOWED_HUMOR_LEVELS = listOf(
-            HUMOR_LEVEL_BASIC,
-            HUMOR_LEVEL_BALANCED,
-            HUMOR_LEVEL_ADVANCED
+            HUMOR_LEVEL_POLITE,
+            HUMOR_LEVEL_FRIENDLY,
+            HUMOR_LEVEL_COMPLETE_ROAST
         )
+
+        fun normalizeHumorLevel(raw: String, legacyTone: String = ""): String = when (raw.trim().lowercase()) {
+            HUMOR_LEVEL_POLITE, HUMOR_LEVEL_BASIC -> HUMOR_LEVEL_POLITE
+            HUMOR_LEVEL_COMPLETE_ROAST, HUMOR_LEVEL_ADVANCED, QUOTE_TONE_ROAST -> HUMOR_LEVEL_COMPLETE_ROAST
+            HUMOR_LEVEL_FRIENDLY -> HUMOR_LEVEL_FRIENDLY
+            HUMOR_LEVEL_BALANCED -> if (legacyTone == QUOTE_TONE_ROAST) HUMOR_LEVEL_COMPLETE_ROAST else HUMOR_LEVEL_FRIENDLY
+            else -> if (legacyTone == QUOTE_TONE_ROAST) HUMOR_LEVEL_COMPLETE_ROAST else HUMOR_LEVEL_FRIENDLY
+        }
 
         fun defaultCustomThemeSlots(): List<CustomThemeSlot> = listOf(
             CustomThemeSlot(slotIndex = 1, name = "Slot 1"),
@@ -852,7 +865,8 @@ data class ProEntitlementState(
         ) {
             return true
         }
-        val expires = proExpiresAtEpochMs ?: return effectivePlan != TIER_TRIAL_7D
+        val expires = proExpiresAtEpochMs
+            ?: return effectivePlan != TIER_TRIAL_7D && effectivePlan != TIER_PRO_REWARD_15D
         return expires > nowMs
     }
 
@@ -866,6 +880,14 @@ data class ProEntitlementState(
         val remainingMs = (expires - nowMs).coerceAtLeast(0L)
         if (remainingMs == 0L) return 0
         return kotlin.math.ceil(remainingMs.toDouble() / (24.0 * 60.0 * 60.0 * 1000.0)).toInt().coerceIn(1, 7)
+    }
+
+    fun rewardDaysRemaining(nowMs: Long = System.currentTimeMillis()): Int {
+        if (!isProActiveNow(nowMs) || effectivePlan != TIER_PRO_REWARD_15D) return 0
+        val expires = proExpiresAtEpochMs ?: return 0
+        val remainingMs = (expires - nowMs).coerceAtLeast(0L)
+        if (remainingMs == 0L) return 0
+        return kotlin.math.ceil(remainingMs.toDouble() / (24.0 * 60.0 * 60.0 * 1000.0)).toInt().coerceAtLeast(1)
     }
 
     val isProEffective: Boolean
@@ -894,6 +916,10 @@ data class ProEntitlementState(
             val days = trialDaysRemaining()
             "PRO TRIAL · ${days}D LEFT"
         }
+        isProActiveNow() && effectivePlan == TIER_PRO_REWARD_15D -> {
+            val days = rewardDaysRemaining()
+            "PRO PASS · ${days}D LEFT"
+        }
         isProActiveNow() && effectivePlan == TIER_LIFETIME -> "PRO · LIFETIME"
         isProActiveNow() && effectivePlan == TIER_ANNUAL -> "PRO · ANNUAL"
         isProActiveNow() && effectivePlan == TIER_MONTHLY -> "PRO · MONTHLY"
@@ -903,6 +929,7 @@ data class ProEntitlementState(
     companion object {
         const val TIER_FREE = "free"
         const val TIER_TRIAL_7D = "trial_7d"
+        const val TIER_PRO_REWARD_15D = "pro_reward_15d"
         const val TIER_MONTHLY = "monthly"
         const val TIER_ANNUAL = "annual"
         const val TIER_LIFETIME = "lifetime"
@@ -912,6 +939,7 @@ data class ProEntitlementState(
         val ALLOWED_TIERS = listOf(
             TIER_FREE,
             TIER_TRIAL_7D,
+            TIER_PRO_REWARD_15D,
             TIER_MONTHLY,
             TIER_ANNUAL,
             TIER_LIFETIME,
@@ -1132,6 +1160,8 @@ data class PersistedWorkspace(
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
     val tapasyaUnlocked: Boolean = false,
+    val discoveredEasterEggs: List<Int> = emptyList(),
+    val easterEggClaimed: Boolean = false,
     val lastChecklistClearBonusDate: String = "",
     val todoRemindersEnabled: Boolean = true,
     val workouts: List<WorkoutLog> = emptyList(),
@@ -1163,6 +1193,8 @@ data class BackupPayload(
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
     val tapasyaUnlocked: Boolean = false,
+    val discoveredEasterEggs: List<Int> = emptyList(),
+    val easterEggClaimed: Boolean = false,
     val todoRemindersEnabled: Boolean? = null,
     val workouts: List<WorkoutLog> = emptyList(),
     val customExercises: List<CustomExerciseItem> = emptyList(),

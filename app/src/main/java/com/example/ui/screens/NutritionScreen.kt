@@ -96,6 +96,7 @@ import com.example.ui.components.SectionHeading
 import com.example.ui.components.SmartQuotaChip
 import com.example.ui.components.StyledTextField
 import com.example.ui.components.formatCompactBodyChip
+import com.example.ui.components.rememberMultiTapTrigger
 import com.example.ui.components.sanitizeDecimalInput
 import com.example.ui.components.sanitizeIntInput
 import com.example.ui.haptics.LocalVeeryaHaptics
@@ -152,7 +153,8 @@ fun NutritionScreen(
     onDeleteSupplement: (String) -> Unit = {},
     onRestoreDefaultSupplements: () -> Unit = {},
     onUpdateSupplementReminder: (supplementId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> },
-    customization: com.example.data.AppCustomization = com.example.data.AppCustomization()
+    customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
+    onDiscoverFuelEasterEgg: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -314,6 +316,9 @@ fun NutritionScreen(
         }
 
         // LUMA FUEL HERO RING + MACRO BARS CARD
+        val fuelMacroEggTrigger = rememberMultiTapTrigger(requiredTaps = 5) {
+            onDiscoverFuelEasterEgg()
+        }
         if (nutritionGoal != null) {
             val calProgress = min(totalCalories.toFloat() / nutritionGoal.targetCalories.coerceAtLeast(1).toFloat(), 1f)
             val remainingCal = (nutritionGoal.targetCalories - totalCalories).coerceAtLeast(0)
@@ -324,7 +329,11 @@ fun NutritionScreen(
                 contentPadding = PaddingValues(20.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = fuelMacroEggTrigger.onTap)
+                        .testTag("fuel_macro_summary_header"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -467,6 +476,11 @@ fun NutritionScreen(
                 contentPadding = PaddingValues(18.dp)
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = fuelMacroEggTrigger.onTap)
+                        .testTag("fuel_macro_plan_header"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {

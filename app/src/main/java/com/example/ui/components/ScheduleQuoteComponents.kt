@@ -382,7 +382,7 @@ fun ScheduleQuoteWhisper(
                         fontWeight = FontWeight.Normal
                     ),
                     color = vc.foreground.copy(alpha = if (vc.isDark) 0.86f else 0.82f),
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }

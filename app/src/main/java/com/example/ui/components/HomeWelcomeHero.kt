@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -339,6 +341,7 @@ fun CollapsingWelcomeHero(
     collapseProgressProvider: () -> Float,
     profilePhotoPath: String = "",
     topInsetDp: Dp = 60.dp,
+    onTapGreeting: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -451,7 +454,7 @@ fun CollapsingWelcomeHero(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = topInsetDp),
+                .padding(top = topInsetDp, bottom = 14.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Column(
@@ -470,6 +473,7 @@ fun CollapsingWelcomeHero(
                     },
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val greetingInteraction = remember { MutableInteractionSource() }
                 Text(
                     text = greetingTwoLine.replace("\n", " "),
                     style = MaterialTheme.typography.titleLarge.copy(
@@ -486,6 +490,17 @@ fun CollapsingWelcomeHero(
                             alpha = greetingReveal.value
                             translationY = (1f - greetingReveal.value) * slideDistancePx
                         }
+                        .then(
+                            if (onTapGreeting != null) {
+                                Modifier.clickable(
+                                    interactionSource = greetingInteraction,
+                                    indication = null,
+                                    onClick = onTapGreeting
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
                         .testTag("home_hero_greeting")
                 )
 
@@ -508,35 +523,41 @@ fun CollapsingWelcomeHero(
                         .testTag("home_workspace_title")
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
+                if (subtitleMotto.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.graphicsLayer {
-                        alpha = mottoReveal.value
-                        translationY = (1f - mottoReveal.value) * (slideDistancePx * 0.85f)
-                    }
-                ) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
-                            .width(20.dp)
-                            .height(2.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(vc.accent.copy(alpha = 0.88f))
-                    )
-                    Text(
-                        text = subtitleMotto,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
-                        color = mottoColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("home_workspace_motto")
-                    )
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = mottoReveal.value
+                                translationY = (1f - mottoReveal.value) * (slideDistancePx * 0.85f)
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(vc.accent.copy(alpha = 0.88f))
+                        )
+                        Text(
+                            text = subtitleMotto,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Normal
+                            ),
+                            color = mottoColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_workspace_motto")
+                        )
+                    }
                 }
             }
         }

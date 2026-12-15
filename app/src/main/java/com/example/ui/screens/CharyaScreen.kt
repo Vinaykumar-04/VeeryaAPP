@@ -104,6 +104,7 @@ import com.example.ui.components.SectionHeading
 import com.example.ui.components.StyledTextField
 import com.example.ui.components.TactileTickBadge
 import com.example.ui.components.UnifiedDisciplineHeatmap
+import com.example.ui.components.rememberMultiTapTrigger
 import com.example.ui.components.rememberTactileTickMotion
 import com.example.ui.components.triggerTactileTickHaptic
 import com.example.ui.haptics.LocalVeeryaHaptics
@@ -163,7 +164,8 @@ fun CharyaScreen(
     onCompleteCharyaDay: (habitId: String, dayNumber: Int) -> Unit = { _, _ -> },
     unifiedDisciplineDays: List<DailyDisciplineDay> = emptyList(),
     customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
-    isPro: Boolean = false
+    isPro: Boolean = false,
+    onDiscoverCharyaEasterEgg: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -317,6 +319,9 @@ fun CharyaScreen(
                 .testTag("charya_streak_hero_card")
         }
 
+        val charyaStreakEggTrigger = rememberMultiTapTrigger(requiredTaps = 5) {
+            onDiscoverCharyaEasterEgg()
+        }
         LumaBentoCard(
             modifier = streakCardModifier,
             accentHighlight = true,
@@ -337,7 +342,11 @@ fun CharyaScreen(
                 )
 
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = charyaStreakEggTrigger.onTap)
+                        .testTag("charya_streak_header_trigger"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (streakMilestone != null) {
@@ -346,6 +355,7 @@ fun CharyaScreen(
                                 platformHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 haptics.milestone()
                                 showMilestoneBanner = !showMilestoneBanner
+                                charyaStreakEggTrigger.onTap()
                             },
                             shape = RoundedCornerShape(999.dp),
                             color = PureOledBlack,

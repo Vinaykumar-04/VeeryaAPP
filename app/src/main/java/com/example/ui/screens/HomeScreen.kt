@@ -546,10 +546,10 @@ fun HomeScreen(
             trainedToday = quoteSignals.trainedToday
         )
     }
-    val workspaceMotto = remember(customization.customHomeMotto, customization.quotesEnabled, currentHour, currentMinute, todayKey, userScheduleContext) {
+    val workspaceMotto = remember(customization.customHomeMotto, customization.quotesEnabled, customization.humorLevel, currentHour, currentMinute, todayKey, userScheduleContext) {
         customization.customHomeMotto.ifBlank {
             if (!customization.quotesEnabled) {
-                "Steady rhythm, clear mind."
+                ""
             } else {
                 ScheduleWittyQuotes.heroMottoFor(
                     hourOfDay = currentHour,
@@ -595,6 +595,7 @@ fun HomeScreen(
                 collapseProgressProvider = { collapseProgress },
                 profilePhotoPath = profilePhotoPath,
                 topInsetDp = 56.dp,
+                onTapGreeting = handleGeometricEmblemTap,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
@@ -613,27 +614,25 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "home_hero_stage_spacer") {
-                    Box(
+                    Spacer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height((heroHeightDp - 10.dp).coerceAtLeast(156.dp))
-                    ) {
-                        if (timeWindowBadge != null) {
-                            TimeWindowEasterEggPill(
-                                badge = timeWindowBadge,
-                                expanded = timeWindowTooltipExpanded,
-                                onToggle = {
-                                    haptics.tap()
-                                    timeWindowTooltipExpanded = !timeWindowTooltipExpanded
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                                    .graphicsLayer {
-                                        alpha = (1f - collapseProgress * 1.45f).coerceIn(0f, 1f)
-                                    }
-                            )
-                        }
+                            .height((heroHeightDp - 8.dp).coerceAtLeast(164.dp))
+                    )
+                }
+
+                if (customization.quotesEnabled && timeWindowBadge != null) {
+                    item(key = "home_time_window_badge") {
+                        TimeWindowEasterEggPill(
+                            badge = timeWindowBadge,
+                            expanded = timeWindowTooltipExpanded,
+                            onToggle = {
+                                haptics.tap()
+                                timeWindowTooltipExpanded = !timeWindowTooltipExpanded
+                            },
+                            humorLevel = customization.humorLevel,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                     }
                 }
 

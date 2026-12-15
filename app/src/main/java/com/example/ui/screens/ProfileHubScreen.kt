@@ -114,7 +114,8 @@ fun ProfileHubScreen(
     onOpenPaywall: (String?) -> Unit = {},
     onUpdateBodyWeightKg: (Double) -> Unit = {},
     onUpdateBodyMetrics: (gender: String, ageYears: Int, heightCm: Double, weightKg: Double) -> Unit = { _, _, _, w -> onUpdateBodyWeightKg(w) },
-    onUpdateCustomization: ((AppCustomization) -> AppCustomization) -> Unit = {}
+    onUpdateCustomization: ((AppCustomization) -> AppCustomization) -> Unit = {},
+    onDiscoverVersionEasterEgg: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val context = LocalContext.current
@@ -125,7 +126,10 @@ fun ProfileHubScreen(
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     var showLogoCustomizerSheet by remember { mutableStateOf(false) }
     var showTelemetrySheet by remember { mutableStateOf(false) }
-    val telemetryTrigger = rememberSevenTapTelemetryTrigger { showTelemetrySheet = true }
+    val telemetryTrigger = rememberSevenTapTelemetryTrigger {
+        showTelemetrySheet = true
+        onDiscoverVersionEasterEgg()
+    }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val profile: UserProfile? = uiState.userProfile
     val displayName = profile?.displayName?.ifBlank { "Veerya Member" } ?: "Veerya Member"

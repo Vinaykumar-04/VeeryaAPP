@@ -63,6 +63,7 @@ import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgramBlueprint
 import com.example.domain.ProgressionEngine
 import com.example.ui.components.LocalVeeryaQuoteSignals
+import com.example.ui.components.rememberMultiTapTrigger
 import com.example.ui.components.LocalVeeryaUserName
 import com.example.ui.components.LumaBentoCard
 import com.example.ui.components.rememberLiveClockSnapshot
@@ -100,7 +101,8 @@ fun TrainHomeScreen(
     isEstimatingAiCalories: Boolean = false,
     todayCaloriesAiEstimated: Boolean = false,
     onOpenShareStudio: () -> Unit = {},
-    onEstimateTodayCaloriesWithAi: (() -> Unit)? = null
+    onEstimateTodayCaloriesWithAi: (() -> Unit)? = null,
+    onDiscoverTrainEasterEgg: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -833,14 +835,35 @@ fun TrainHomeScreen(
         }
 
         // ═══ HEATMAP — MUSCLE READINESS CARD WITH LIVE 3D ANATOMY PREVIEW ═══
+        val trainHeatmapEggTrigger = rememberMultiTapTrigger(requiredTaps = 5) {
+            onDiscoverTrainEasterEgg()
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "HEATMAP",
-                style = MaterialTheme.typography.labelMedium,
-                color = vc.muted,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = trainHeatmapEggTrigger.onTap)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .testTag("train_heatmap_section_header"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "HEATMAP",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = vc.muted,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                trainHeatmapEggTrigger.tapsRemainingHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = vc.accent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
 
             LumaBentoCard(
                 cornerRadius = vc.cardCornerRadius,
@@ -862,9 +885,11 @@ fun TrainHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
+                            onClick = trainHeatmapEggTrigger.onTap,
                             shape = RoundedCornerShape(999.dp),
                             color = vc.accentSoft,
-                            border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.35f))
+                            border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.35f)),
+                            modifier = Modifier.testTag("train_heatmap_recovered_badge")
                         ) {
                             Text(
                                 text = "$avgFreshness% RECOVERED",

@@ -36,8 +36,8 @@ data class UserScheduleContext(
     val bedtimeMinutes: Int? = null,
     val use24HourClock: Boolean = false,
     val displayName: String = "",
-    val quoteTone: String = AppCustomization.QUOTE_TONE_WITTY,
-    val humorLevel: String = AppCustomization.HUMOR_LEVEL_BALANCED,
+    val quoteTone: String = AppCustomization.QUOTE_TONE_FRIENDLY,
+    val humorLevel: String = AppCustomization.HUMOR_LEVEL_FRIENDLY,
     val quoteRoastEnabled: Boolean = false,
     val quotesEnabled: Boolean = true,
     val activeStreakDays: Int = 0,
@@ -112,9 +112,18 @@ object ScheduleWittyQuotes {
     }
 
     fun humorLevelLabel(level: String): String = when (level) {
-        AppCustomization.HUMOR_LEVEL_BASIC -> "Basic"
-        AppCustomization.HUMOR_LEVEL_ADVANCED -> "Advanced"
-        else -> "Balanced"
+        AppCustomization.HUMOR_LEVEL_POLITE, AppCustomization.HUMOR_LEVEL_BASIC -> "Polite"
+        AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST, AppCustomization.HUMOR_LEVEL_ADVANCED -> "Complete Roast"
+        else -> "Friendly"
+    }
+
+    fun humorLevelDescription(level: String): String = when (level) {
+        AppCustomization.HUMOR_LEVEL_POLITE, AppCustomization.HUMOR_LEVEL_BASIC ->
+            "Calm, encouraging, respectful coaching tone."
+        AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST, AppCustomization.HUMOR_LEVEL_ADVANCED ->
+            "Sharp, humorous gym & discipline roasts for skipped workouts, excuses, or late-night scrolling."
+        else ->
+            "Upbeat, supportive training-partner tone."
     }
 
     private fun cleanFirstName(displayName: String, fallback: String): String {
@@ -206,10 +215,18 @@ object ScheduleWittyQuotes {
             schedule = schedule,
             context = context
         )
-        val tone = if (schedule.quoteTone in AppCustomization.ALLOWED_QUOTE_TONES) {
+        val rawTone = if (schedule.quoteTone in AppCustomization.ALLOWED_QUOTE_TONES) {
             schedule.quoteTone
         } else {
-            AppCustomization.QUOTE_TONE_WITTY
+            AppCustomization.QUOTE_TONE_FRIENDLY
+        }
+        val tone = when (schedule.humorLevel) {
+            AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST -> AppCustomization.QUOTE_TONE_ROAST
+            AppCustomization.HUMOR_LEVEL_POLITE ->
+                if (rawTone == AppCustomization.QUOTE_TONE_FRIENDLY || rawTone == AppCustomization.QUOTE_TONE_ROAST) AppCustomization.QUOTE_TONE_POLITE else rawTone
+            AppCustomization.HUMOR_LEVEL_FRIENDLY ->
+                if (rawTone == AppCustomization.QUOTE_TONE_POLITE || rawTone == AppCustomization.QUOTE_TONE_ROAST) AppCustomization.QUOTE_TONE_FRIENDLY else rawTone
+            else -> rawTone
         }
         if (!schedule.quotesEnabled) {
             return ScheduleWittyQuote(
@@ -220,33 +237,46 @@ object ScheduleWittyQuotes {
                 isRoast = false
             )
         }
-        val level = if (schedule.humorLevel in AppCustomization.ALLOWED_HUMOR_LEVELS) {
-            schedule.humorLevel
-        } else {
-            AppCustomization.HUMOR_LEVEL_BALANCED
+        val rawLevel = schedule.humorLevel
+        val isCompleteRoastMode = rawLevel == AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST ||
+            tone == AppCustomization.QUOTE_TONE_ROAST
+        val isExplicitPoliteMode = rawLevel == AppCustomization.HUMOR_LEVEL_POLITE
+        val isExplicitFriendlyMode = rawLevel == AppCustomization.HUMOR_LEVEL_FRIENDLY
+        val level = when (rawLevel) {
+            AppCustomization.HUMOR_LEVEL_BASIC, AppCustomization.HUMOR_LEVEL_POLITE -> AppCustomization.HUMOR_LEVEL_BASIC
+            AppCustomization.HUMOR_LEVEL_ADVANCED, AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST -> AppCustomization.HUMOR_LEVEL_ADVANCED
+            else -> AppCustomization.HUMOR_LEVEL_BALANCED
+        }
+        val effectiveTone = when {
+            isCompleteRoastMode -> AppCustomization.QUOTE_TONE_ROAST
+            isExplicitPoliteMode && tone == AppCustomization.QUOTE_TONE_FRIENDLY -> AppCustomization.QUOTE_TONE_POLITE
+            isExplicitFriendlyMode && tone == AppCustomization.QUOTE_TONE_POLITE -> AppCustomization.QUOTE_TONE_FRIENDLY
+            else -> tone
         }
         val hourBlock = hourOfDay / 2
         val baseIndex = abs(dateKey.hashCode() * 31 + context.ordinal * 17 + slot.ordinal * 13 + hourBlock)
         val effectiveStep = baseIndex + abs(cycleOffset)
         val inQuietHours = schedule.isInQuietHours(hourOfDay)
 
-        val shouldInjectRoast = tone == AppCustomization.QUOTE_TONE_ROAST ||
-            (!inQuietHours && schedule.quoteRoastEnabled && effectiveStep % 3 == 2)
+        val shouldInjectRoast = !isExplicitPoliteMode && (
+            isCompleteRoastMode ||
+                (!inQuietHours && schedule.quoteRoastEnabled && effectiveStep % 3 == 2)
+            )
 
         val basePool = if (shouldInjectRoast) {
             roastPoolFor(slot, level)
         } else {
-            personaPoolFor(tone, level, context, slot)
+            personaPoolFor(effectiveTone, level, context, slot)
         }
         val contextualAdditions = contextualLinesFor(
-            tone = if (shouldInjectRoast) AppCustomization.QUOTE_TONE_ROAST else tone,
+            tone = if (shouldInjectRoast) AppCustomization.QUOTE_TONE_ROAST else effectiveTone,
             context = context,
             slot = slot,
             schedule = schedule
         )
         val pool = (contextualAdditions + basePool).distinct().ifEmpty { basePool }
         val rawLine = pool[effectiveStep % pool.size]
-        val fallbackName = when (tone) {
+        val fallbackName = when (effectiveTone) {
             AppCustomization.QUOTE_TONE_GURU -> "Seeker"
             AppCustomization.QUOTE_TONE_POLITE, AppCustomization.QUOTE_TONE_FRIENDLY -> "Friend"
             else -> "Champion"
@@ -255,8 +285,8 @@ object ScheduleWittyQuotes {
         val baseBadge = buildScheduleBadge(slot, context, hourOfDay, minuteOfDay, schedule, inQuietHours)
         val personaTag = when {
             shouldInjectRoast -> "ROAST"
-            tone == AppCustomization.QUOTE_TONE_WITTY -> ""
-            else -> personaDisplayName(tone).uppercase(Locale.US)
+            effectiveTone == AppCustomization.QUOTE_TONE_WITTY -> ""
+            else -> personaDisplayName(effectiveTone).uppercase(Locale.US)
         }
         val fullBadge = if (personaTag.isNotEmpty()) "$personaTag · $baseBadge" else baseBadge
 
@@ -264,7 +294,7 @@ object ScheduleWittyQuotes {
             slot = slot,
             scheduleBadge = fullBadge,
             text = finalLine,
-            personaLabel = personaDisplayName(if (shouldInjectRoast) AppCustomization.QUOTE_TONE_ROAST else tone),
+            personaLabel = personaDisplayName(if (shouldInjectRoast) AppCustomization.QUOTE_TONE_ROAST else effectiveTone),
             isRoast = shouldInjectRoast
         )
     }
@@ -277,10 +307,18 @@ object ScheduleWittyQuotes {
     ): String {
         if (!schedule.quotesEnabled) return "Steady rhythm, clear mind."
         val slot = resolveSlot(hourOfDay, minuteOfDay, schedule, QuoteScreenContext.HOME)
-        val tone = if (schedule.quoteTone in AppCustomization.ALLOWED_QUOTE_TONES) {
+        val rawTone = if (schedule.quoteTone in AppCustomization.ALLOWED_QUOTE_TONES) {
             schedule.quoteTone
         } else {
-            AppCustomization.QUOTE_TONE_WITTY
+            AppCustomization.QUOTE_TONE_FRIENDLY
+        }
+        val tone = when (schedule.humorLevel) {
+            AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST -> AppCustomization.QUOTE_TONE_ROAST
+            AppCustomization.HUMOR_LEVEL_POLITE ->
+                if (rawTone == AppCustomization.QUOTE_TONE_FRIENDLY || rawTone == AppCustomization.QUOTE_TONE_ROAST) AppCustomization.QUOTE_TONE_POLITE else rawTone
+            AppCustomization.HUMOR_LEVEL_FRIENDLY ->
+                if (rawTone == AppCustomization.QUOTE_TONE_POLITE || rawTone == AppCustomization.QUOTE_TONE_ROAST) AppCustomization.QUOTE_TONE_FRIENDLY else rawTone
+            else -> rawTone
         }
         val basePool = when (tone) {
             AppCustomization.QUOTE_TONE_GURU -> guruHeroMottos[slot] ?: defaultHeroMottos
@@ -1450,7 +1488,8 @@ object ScheduleWittyQuotes {
         ),
         ScheduleSlot.LATE_NIGHT to listOf(
             "Late-night cameo, {name}! Tomorrow's alarm is already warming up its loudest ringtone.",
-            "Seriously, go sleep — your muscles grow on the pillow, not in the settings menu!"
+            "Seriously, go sleep — your muscles grow on the pillow, not in the settings menu!",
+            "Doom-scrolling at midnight won't add a single kilo to your bench press, {name}. Lights out."
         )
     )
 
@@ -1550,6 +1589,11 @@ object ScheduleWittyQuotes {
                 extras += earlySessionPool(tone)
             } else if (isLateSlot) {
                 extras += lateSessionPool(tone)
+            } else if (tone == AppCustomization.QUOTE_TONE_ROAST) {
+                extras += listOf(
+                    "Your gym bag has been staring at you all day, {name} — 'tomorrow for sure' isn't a split.",
+                    "Skipping today's lift? Even the squat rack misses watching you pretend Set 4 wasn't heavy."
+                )
             }
         }
 

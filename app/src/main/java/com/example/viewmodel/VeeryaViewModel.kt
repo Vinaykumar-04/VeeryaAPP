@@ -25,6 +25,9 @@ import com.example.data.CustomExerciseItem
 import com.example.data.CustomWorkoutSplit
 import com.example.data.DateUtils
 import com.example.data.DefaultSupplements
+import com.example.data.EasterEggDeviceGuard
+import com.example.data.EasterEggManager
+import com.example.data.EasterEggSeal
 import com.example.data.FoodLog
 import com.example.data.Habit
 import com.example.data.HabitSchedule
@@ -183,6 +186,9 @@ data class VeeryaUiState(
     val todoTasks: List<TodoTask> = emptyList(),
     val todoXp: Int = 0,
     val tapasyaUnlocked: Boolean = false,
+    val discoveredEasterEggs: Set<Int> = emptySet(),
+    val easterEggClaimed: Boolean = false,
+    val showAllSealsCelebrationModal: Boolean = false,
     val lastChecklistClearBonusDate: String = "",
     val todoRemindersEnabled: Boolean = true,
     val habits: List<Habit> = emptyList(),
@@ -289,6 +295,7 @@ class VeeryaViewModel(
     private var observedCloudUid: String? = null
     private var optimisticTrialGuardUntilMs: Long = 0L
     private var vipProEmails: Set<String> = emptySet()
+    private val easterEggDeviceGuard by lazy { EasterEggDeviceGuard(appContext) }
 
     private val _uiState = MutableStateFlow(
         VeeryaUiState(
@@ -450,6 +457,18 @@ class VeeryaViewModel(
                 saved.customization
             }
 
+            val mergedDeviceSeals = EasterEggManager.sanitizeDiscoveredSeals(
+                saved.discoveredEasterEggs + easterEggDeviceGuard.loadDiscoveredSealsOnDevice() +
+                    if (saved.tapasyaUnlocked) listOf(EasterEggSeal.HOME_EMBLEM.id) else emptyList()
+            )
+            val mergedClaimed = saved.easterEggClaimed || easterEggDeviceGuard.isClaimedOnDevice()
+            if (mergedClaimed) {
+                easterEggDeviceGuard.markClaimedOnDevice()
+            }
+            if (mergedDeviceSeals.isNotEmpty()) {
+                easterEggDeviceGuard.saveDiscoveredSealsOnDevice(mergedDeviceSeals)
+            }
+
             _uiState.update {
                 it.copy(
                     theme = saved.theme,
@@ -460,7 +479,9 @@ class VeeryaViewModel(
                     completedTasks = saved.completedTasks,
                     todoTasks = saved.todoTasks,
                     todoXp = saved.todoXp,
-                    tapasyaUnlocked = saved.tapasyaUnlocked,
+                    tapasyaUnlocked = saved.tapasyaUnlocked || EasterEggSeal.HOME_EMBLEM.id in mergedDeviceSeals,
+                    discoveredEasterEggs = mergedDeviceSeals,
+                    easterEggClaimed = mergedClaimed,
                     lastChecklistClearBonusDate = saved.lastChecklistClearBonusDate,
                     todoRemindersEnabled = saved.todoRemindersEnabled,
                     workouts = saved.workouts,
@@ -994,6 +1015,14 @@ class VeeryaViewModel(
         val cloudExpiresMs = profile.proExpiresAt?.toDate()?.time
         val cloudPlan = ProfileConstraints.sanitizeProTier(profile.effectiveProPlan)
         if (profile.isEntitlementActiveNow()) {
+            val keepLocalExtended = local.isProActiveNow() &&
+                local.effectivePlan == ProEntitlementState.TIER_PRO_REWARD_15D &&
+                (local.proExpiresAtEpochMs ?: 0L) > (cloudExpiresMs ?: 0L) &&
+                cloudPlan != ProEntitlementState.TIER_LIFETIME &&
+                cloudPlan != ProEntitlementState.TIER_FOUNDER_LIFETIME
+            if (keepLocalExtended) {
+                return local.copy(trialUsed = mergedTrialUsed)
+            }
             return local.copy(
                 proActive = true,
                 trialUsed = mergedTrialUsed,
@@ -1577,6 +1606,8 @@ class VeeryaViewModel(
             todoTasks = state.todoTasks,
             todoXp = state.todoXp,
             tapasyaUnlocked = state.tapasyaUnlocked,
+            discoveredEasterEggs = EasterEggManager.sanitizeDiscoveredSeals(state.discoveredEasterEggs).sorted(),
+            easterEggClaimed = state.easterEggClaimed,
             lastChecklistClearBonusDate = state.lastChecklistClearBonusDate,
             todoRemindersEnabled = state.todoRemindersEnabled,
             workouts = state.workouts,
@@ -1962,6 +1993,12 @@ class VeeryaViewModel(
             )
         }
         persistCurrent()
+        val hit108or1148 = logsWithCalories.any {
+            EasterEggManager.isTrainSetEasterEggTrigger(it.weight, it.reps)
+        }
+        if (hit108or1148 && EasterEggSeal.TRAIN_HEATMAP.id !in _uiState.value.discoveredEasterEggs) {
+            triggerEasterEggSeal(EasterEggSeal.TRAIN_HEATMAP)
+        }
     }
 
     /**
@@ -2225,6 +2262,9 @@ class VeeryaViewModel(
         persistCurrent()
 
         if (markingComplete && totalAwarded > 0) {
+            if (clearedAllNow && EasterEggSeal.CHARYA_STREAK.id !in _uiState.value.discoveredEasterEggs) {
+                triggerEasterEggSeal(EasterEggSeal.CHARYA_STREAK)
+            }
             if (grantClearBonus) {
                 triggerCelebration(
                     title = "All Tasks Conquered · +$totalAwarded XP",
@@ -2602,6 +2642,9 @@ class VeeryaViewModel(
             }
             val allScheduledDoneNow = scheduledToday.isNotEmpty() && scheduledToday.all { today in it.completions }
             if (allScheduledDoneNow) {
+                if (EasterEggSeal.CHARYA_STREAK.id !in _uiState.value.discoveredEasterEggs) {
+                    triggerEasterEggSeal(EasterEggSeal.CHARYA_STREAK)
+                }
                 triggerCelebration(
                     title = "Charya Complete",
                     subtitle = "${scheduledToday.size} / ${scheduledToday.size} habits done today",
@@ -4386,8 +4429,19 @@ class VeeryaViewModel(
         _uiState.update { it.copy(foodLogs = listOf(log) + it.foodLogs) }
         persistCurrent()
 
+        val nextCals = prevCals + log.calories
+        if (
+            EasterEggSeal.FUEL_MACROS.id !in stateBefore.discoveredEasterEggs &&
+            EasterEggManager.isFuelMealEasterEggTrigger(
+                proteinGrams = log.protein,
+                mealCalories = log.calories,
+                dailyTotalCalories = nextCals
+            )
+        ) {
+            triggerEasterEggSeal(EasterEggSeal.FUEL_MACROS)
+        }
+
         if (goal != null) {
-            val nextCals = prevCals + log.calories
             val nextProtein = prevProtein + log.protein
             if (goal.targetProtein > 0 && prevProtein < goal.targetProtein && nextProtein >= goal.targetProtein) {
                 triggerCelebration(
@@ -4637,6 +4691,8 @@ class VeeryaViewModel(
             todoTasks = state.todoTasks,
             todoXp = state.todoXp,
             tapasyaUnlocked = state.tapasyaUnlocked,
+            discoveredEasterEggs = EasterEggManager.sanitizeDiscoveredSeals(state.discoveredEasterEggs).sorted(),
+            easterEggClaimed = state.easterEggClaimed,
             todoRemindersEnabled = state.todoRemindersEnabled,
             workouts = state.workouts,
             wellnessLogs = state.wellnessLogs,
@@ -4680,6 +4736,21 @@ class VeeryaViewModel(
                 if (restoredIcon != currentState.selectedAppIconBackground) {
                     AppIconManager.setAppIconBackground(appContext, restoredIcon)
                 }
+                val mergedClaimed = currentState.easterEggClaimed ||
+                    easterEggDeviceGuard.isClaimedOnDevice() ||
+                    imported.easterEggClaimed
+                val mergedSeals = EasterEggManager.sanitizeDiscoveredSeals(
+                    currentState.discoveredEasterEggs +
+                        imported.discoveredEasterEggs +
+                        easterEggDeviceGuard.loadDiscoveredSealsOnDevice() +
+                        if (currentState.tapasyaUnlocked || imported.tapasyaUnlocked) listOf(EasterEggSeal.HOME_EMBLEM.id) else emptyList()
+                )
+                if (mergedClaimed) {
+                    easterEggDeviceGuard.markClaimedOnDevice()
+                }
+                if (mergedSeals.isNotEmpty()) {
+                    easterEggDeviceGuard.saveDiscoveredSealsOnDevice(mergedSeals)
+                }
                 _uiState.update {
                     it.copy(
                         theme = imported.theme,
@@ -4690,7 +4761,9 @@ class VeeryaViewModel(
                         completedTasks = imported.completedTasks,
                         todoTasks = imported.todoTasks,
                         todoXp = imported.todoXp,
-                        tapasyaUnlocked = it.tapasyaUnlocked || imported.tapasyaUnlocked,
+                        tapasyaUnlocked = it.tapasyaUnlocked || imported.tapasyaUnlocked || EasterEggSeal.HOME_EMBLEM.id in mergedSeals,
+                        discoveredEasterEggs = mergedSeals,
+                        easterEggClaimed = mergedClaimed,
                         todoRemindersEnabled = imported.todoRemindersEnabled,
                         workouts = imported.workouts,
                         wellnessLogs = imported.wellnessLogs,
@@ -4736,19 +4809,68 @@ class VeeryaViewModel(
      */
     fun unlockTapasyaMode(): Boolean {
         val current = _uiState.value
-        if (current.tapasyaUnlocked) {
-            return false
+        val wasTapasyaUnlocked = current.tapasyaUnlocked
+        triggerEasterEggSeal(EasterEggSeal.HOME_EMBLEM)
+        return !wasTapasyaUnlocked
+    }
+
+    /**
+     * Records discovery of one of the 5 hidden v1.1 Easter egg seals.
+     * Grants a one-time 15-day Pro reward + celebration modal when all 5 seals are broken
+     * and [easterEggClaimed] is false (enforced across local storage, device prefs, and backup import).
+     */
+    fun triggerEasterEggSeal(seal: EasterEggSeal, showRepeatNotice: Boolean = true): Boolean {
+        val current = _uiState.value
+        val effectiveClaimed = current.easterEggClaimed || easterEggDeviceGuard.isClaimedOnDevice()
+        val evaluation = EasterEggManager.evaluateDiscovery(
+            currentSeals = current.discoveredEasterEggs,
+            seal = seal,
+            easterEggClaimed = effectiveClaimed
+        )
+
+        val bonusXp = if (seal == EasterEggSeal.HOME_EMBLEM && !current.tapasyaUnlocked) {
+            WarriorRewardRank.XP_TAPASYA_BONUS
+        } else {
+            0
         }
-        val bonusXp = WarriorRewardRank.XP_TAPASYA_BONUS
-        val nextXp = current.todoXp + bonusXp
-        _uiState.update {
-            it.copy(
-                todoXp = nextXp,
-                tapasyaUnlocked = true
+        val nextTapasya = current.tapasyaUnlocked || seal == EasterEggSeal.HOME_EMBLEM
+
+        val (nextPro, freshlyClaimed) = if (evaluation.shouldGrantProReward) {
+            EasterEggManager.applyFifteenDayProReward(
+                currentPro = current.proState,
+                easterEggClaimed = effectiveClaimed
+            )
+        } else {
+            current.proState to false
+        }
+        val finalClaimed = effectiveClaimed || freshlyClaimed
+
+        if (finalClaimed) {
+            easterEggDeviceGuard.markClaimedOnDevice()
+        }
+        easterEggDeviceGuard.saveDiscoveredSealsOnDevice(evaluation.discoveredSeals)
+
+        _uiState.update { state ->
+            state.copy(
+                todoXp = state.todoXp + bonusXp,
+                tapasyaUnlocked = nextTapasya,
+                discoveredEasterEggs = evaluation.discoveredSeals,
+                easterEggClaimed = finalClaimed,
+                proState = nextPro,
+                showAllSealsCelebrationModal = state.showAllSealsCelebrationModal || freshlyClaimed,
+                statusBanner = if (evaluation.isNewSeal || showRepeatNotice) {
+                    "${evaluation.statusMessage} (${evaluation.discoveredCount}/${evaluation.totalSeals} Seals Found)"
+                } else {
+                    state.statusBanner
+                }
             )
         }
         persistCurrent()
-        return true
+        return evaluation.isNewSeal
+    }
+
+    fun dismissAllSealsCelebrationModal() {
+        _uiState.update { it.copy(showAllSealsCelebrationModal = false) }
     }
 
     fun dismissCelebration() {
@@ -4782,13 +4904,19 @@ class VeeryaViewModel(
         val currentPro = _uiState.value.proState
         val currentIcon = _uiState.value.selectedAppIconBackground.key
         val currentMatchIcon = _uiState.value.matchAppIconToTheme
+        val preservedClaimed = _uiState.value.easterEggClaimed || easterEggDeviceGuard.isClaimedOnDevice()
+        val preservedSeals = EasterEggManager.sanitizeDiscoveredSeals(
+            _uiState.value.discoveredEasterEggs + easterEggDeviceGuard.loadDiscoveredSealsOnDevice()
+        ).sorted()
         viewModelScope.launch {
             val empty = repository.clearAllStorage(
                 currentTheme = currentTheme,
                 currentCustomization = currentCustom,
                 currentProState = currentPro,
                 currentAppIconBackground = currentIcon,
-                currentMatchAppIconToTheme = currentMatchIcon
+                currentMatchAppIconToTheme = currentMatchIcon,
+                currentEasterEggClaimed = preservedClaimed,
+                currentDiscoveredEasterEggs = preservedSeals
             )
             stepTracker.anchorManualSteps(0)
             _uiState.update {

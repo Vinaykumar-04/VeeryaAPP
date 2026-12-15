@@ -85,6 +85,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             todoTasks = workspace.todoTasks,
             todoXp = workspace.todoXp,
             tapasyaUnlocked = workspace.tapasyaUnlocked,
+            discoveredEasterEggs = EasterEggManager.sanitizeDiscoveredSeals(workspace.discoveredEasterEggs).sorted(),
+            easterEggClaimed = workspace.easterEggClaimed,
             todoRemindersEnabled = workspace.todoRemindersEnabled,
             workouts = workspace.workouts,
             customExercises = workspace.customExercises,
@@ -132,6 +134,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
                     todoTasks = payload.todoTasks,
                     todoXp = payload.todoXp,
                     tapasyaUnlocked = payload.tapasyaUnlocked,
+                    discoveredEasterEggs = EasterEggManager.sanitizeDiscoveredSeals(payload.discoveredEasterEggs).sorted(),
+                    easterEggClaimed = payload.easterEggClaimed,
                     todoRemindersEnabled = payload.todoRemindersEnabled ?: true,
                     workouts = payload.workouts,
                     customExercises = payload.customExercises,
@@ -164,14 +168,18 @@ class VeeryaRepository(context: Context, userId: String? = null) {
         currentCustomization: AppCustomization = AppCustomization(),
         currentProState: ProEntitlementState = ProEntitlementState(),
         currentAppIconBackground: String = AppIconBackground.OBSIDIAN.key,
-        currentMatchAppIconToTheme: Boolean = false
+        currentMatchAppIconToTheme: Boolean = false,
+        currentEasterEggClaimed: Boolean = false,
+        currentDiscoveredEasterEggs: List<Int> = emptyList()
     ): PersistedWorkspace {
         val empty = defaultWorkspace(
             theme = currentTheme,
             customization = currentCustomization,
             proState = currentProState,
             appIconBackground = currentAppIconBackground,
-            matchAppIconToTheme = currentMatchAppIconToTheme
+            matchAppIconToTheme = currentMatchAppIconToTheme,
+            easterEggClaimed = currentEasterEggClaimed,
+            discoveredEasterEggs = currentDiscoveredEasterEggs
         )
         saveWorkspace(empty)
         return empty
@@ -338,13 +346,17 @@ class VeeryaRepository(context: Context, userId: String? = null) {
         customization: AppCustomization = AppCustomization(),
         proState: ProEntitlementState = ProEntitlementState(),
         appIconBackground: String = AppIconBackground.OBSIDIAN.key,
-        matchAppIconToTheme: Boolean = false
+        matchAppIconToTheme: Boolean = false,
+        easterEggClaimed: Boolean = false,
+        discoveredEasterEggs: List<Int> = emptyList()
     ): PersistedWorkspace {
         return PersistedWorkspace(
             theme = theme,
             customization = customization,
             selectedAppIconBackground = AppIconBackground.fromKey(appIconBackground).key,
             matchAppIconToTheme = matchAppIconToTheme,
+            discoveredEasterEggs = EasterEggManager.sanitizeDiscoveredSeals(discoveredEasterEggs).sorted(),
+            easterEggClaimed = easterEggClaimed,
             stepLog = StepLog(date = DateUtils.localDateKey(), steps = 0, target = 10000),
             proState = proState
         )
@@ -569,6 +581,8 @@ class VeeryaRepository(context: Context, userId: String? = null) {
             theme = normalizedTheme,
             customization = normalizedCustom,
             selectedAppIconBackground = AppIconBackground.fromKey(workspace.selectedAppIconBackground).key,
+            discoveredEasterEggs = EasterEggManager.sanitizeDiscoveredSeals(workspace.discoveredEasterEggs).sorted(),
+            easterEggClaimed = workspace.easterEggClaimed,
             habits = normalizedHabits,
             todoTasks = normalizedTodos,
             todoXp = workspace.todoXp.coerceAtLeast(0),

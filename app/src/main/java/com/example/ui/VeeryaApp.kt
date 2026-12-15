@@ -58,10 +58,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.DateUtils
+import com.example.data.EasterEggManager
+import com.example.data.EasterEggSeal
 import com.example.data.ModuleName
 import com.example.data.TrainingIntelligence
 import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.AacharyaComingSoonSheet
+import com.example.ui.components.AllSealsBrokenCelebrationDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.ExploreHubSheet
@@ -704,7 +707,10 @@ fun VeeryaApp(
                                 onCompleteCharyaDay = viewModel::completeCharyaDay,
                                 unifiedDisciplineDays = unifiedDisciplineDays,
                                 customization = uiState.customization,
-                                isPro = uiState.isProEffective
+                                isPro = uiState.isProEffective,
+                                onDiscoverCharyaEasterEgg = {
+                                    viewModel.triggerEasterEggSeal(EasterEggSeal.CHARYA_STREAK)
+                                }
                             )
                         }
                     }
@@ -740,6 +746,9 @@ fun VeeryaApp(
                                         onUpdateSyncedCalories = viewModel::updateTodayWorkoutCaloriesBurned,
                                         onMessage = viewModel::showStatus
                                     )
+                                },
+                                onDiscoverTrainEasterEgg = {
+                                    viewModel.triggerEasterEggSeal(EasterEggSeal.TRAIN_HEATMAP)
                                 }
                             )
                         }
@@ -795,7 +804,10 @@ fun VeeryaApp(
                                 onDeleteSupplement = viewModel::deleteSupplement,
                                 onRestoreDefaultSupplements = viewModel::restoreDefaultSupplements,
                                 onUpdateSupplementReminder = viewModel::updateSupplementReminder,
-                                customization = uiState.customization
+                                customization = uiState.customization,
+                                onDiscoverFuelEasterEgg = {
+                                    viewModel.triggerEasterEggSeal(EasterEggSeal.FUEL_MACROS)
+                                }
                             )
                         }
                     }
@@ -885,7 +897,10 @@ fun VeeryaApp(
                                     onOpenPaywall = viewModel::openPaywall,
                                     onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
                                     onUpdateBodyMetrics = viewModel::updateBodyMetrics,
-                                    onUpdateCustomization = viewModel::updateCustomization
+                                    onUpdateCustomization = viewModel::updateCustomization,
+                                    onDiscoverVersionEasterEgg = {
+                                        viewModel.triggerEasterEggSeal(EasterEggSeal.SETTINGS_VERSION)
+                                    }
                                 )
                             } else {
                                 val targetModule = ModuleName.entries.firstOrNull { it.name == targetKey }
@@ -982,6 +997,9 @@ fun VeeryaApp(
                                         onSelectAppIconBackground = viewModel::selectAppIconBackground,
                                         onToggleMatchAppIconToTheme = viewModel::setMatchAppIconToTheme,
                                         onShowMessage = viewModel::showStatus,
+                                        onDiscoverVersionEasterEgg = {
+                                            viewModel.triggerEasterEggSeal(EasterEggSeal.SETTINGS_VERSION)
+                                        },
                                         backLabel = lastOriginLabel,
                                         onBack = navigateBackFromSubModule
                                     )
@@ -1090,7 +1108,10 @@ fun VeeryaApp(
                 TrainDestination.ANATOMY_HEATMAP -> MuscleAnatomyHeatmapScreen(
                     muscleReadiness = trainUiState.muscleReadiness,
                     onTrainMuscle = trainViewModel::startSessionForMuscle,
-                    onBack = trainViewModel::navigateBackToHome
+                    onBack = trainViewModel::navigateBackToHome,
+                    onDiscoverTrainEasterEgg = {
+                        viewModel.triggerEasterEggSeal(EasterEggSeal.TRAIN_HEATMAP)
+                    }
                 )
 
                 TrainDestination.EXERCISE_LIBRARY -> ExerciseLibraryScreen(
@@ -1138,7 +1159,22 @@ fun VeeryaApp(
                             onSelectSetIndex = trainViewModel::selectSetIndex,
                             onUpdateSetValues = trainViewModel::updateSetValues,
                             onToggleSetOneWarmUp = trainViewModel::toggleSetOneWarmUp,
-                            onCompleteSet = trainViewModel::completeSet,
+                            onCompleteSet = { slotId, setNumber ->
+                                val targetSet = liveDraft.exercises
+                                    .firstOrNull { it.slotId == slotId }
+                                    ?.sets
+                                    ?.firstOrNull { it.setNumber == setNumber }
+                                val completedPr = trainViewModel.completeSet(slotId, setNumber)
+                                if (
+                                    targetSet != null &&
+                                    targetSet.reps > 0 &&
+                                    EasterEggManager.isTrainSetEasterEggTrigger(targetSet.weightKg, targetSet.reps) &&
+                                    EasterEggSeal.TRAIN_HEATMAP.id !in uiState.discoveredEasterEggs
+                                ) {
+                                    viewModel.triggerEasterEggSeal(EasterEggSeal.TRAIN_HEATMAP)
+                                }
+                                completedPr
+                            },
                             onUncompleteSet = trainViewModel::uncompleteSet,
                             onAddSet = trainViewModel::addSet,
                             onRemoveLastSet = trainViewModel::removeLastSet,
@@ -1311,6 +1347,12 @@ fun VeeryaApp(
                 viewModel.openPaywall(uiState.smartLimitSourceLabel)
             },
             onDismiss = viewModel::dismissSmartLimitSheet
+        )
+    }
+
+    if (uiState.showAllSealsCelebrationModal) {
+        AllSealsBrokenCelebrationDialog(
+            onDismiss = viewModel::dismissAllSealsCelebrationModal
         )
     }
 

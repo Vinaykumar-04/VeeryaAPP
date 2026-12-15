@@ -76,6 +76,7 @@ import com.example.data.AnatomicalMuscle
 import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgressionEngine
 import com.example.ui.components.LumaBentoCard
+import com.example.ui.components.rememberMultiTapTrigger
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaColors
 import com.example.ui.theme.VeeryaTheme
@@ -114,7 +115,8 @@ internal fun muscleHeatColor(heat: Float, vc: VeeryaColors): Color {
 fun MuscleAnatomyHeatmapScreen(
     muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot>,
     onTrainMuscle: (AnatomicalMuscle) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onDiscoverTrainEasterEgg: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     val vc = VeeryaTheme.colors
@@ -216,7 +218,16 @@ fun MuscleAnatomyHeatmapScreen(
                         tint = vc.foreground
                     )
                 }
-                Column {
+                val heatmapHeaderEggTrigger = rememberMultiTapTrigger(requiredTaps = 5) {
+                    onDiscoverTrainEasterEgg()
+                }
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = heatmapHeaderEggTrigger.onTap)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("anatomy_heatmap_header_title")
+                ) {
                     Text(
                         text = "3D Anatomy Heatmap",
                         style = MaterialTheme.typography.titleLarge,
@@ -224,9 +235,11 @@ fun MuscleAnatomyHeatmapScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Tap any muscle to inspect recovery & volume",
+                        text = heatmapHeaderEggTrigger.tapsRemainingHint?.let {
+                            "Tap any muscle · $it"
+                        } ?: "Tap any muscle to inspect recovery & volume",
                         style = MaterialTheme.typography.bodySmall,
-                        color = vc.muted
+                        color = if (heatmapHeaderEggTrigger.tapsRemainingHint != null) vc.accent else vc.muted
                     )
                 }
             }

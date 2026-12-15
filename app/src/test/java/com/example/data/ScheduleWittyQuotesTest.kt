@@ -302,4 +302,45 @@ class ScheduleWittyQuotesTest {
         assertEquals("Steady rhythm, clear mind.", offQuote.text)
         assertEquals("Steady rhythm, clear mind.", ScheduleWittyQuotes.heroMottoFor(12, 0, "2026-12-14", offSchedule))
     }
+
+    @Test
+    fun `three humor modes polite friendly and complete roast behave distinctly and sanitize cleanly`() {
+        val polite = defaultSchedule.copy(
+            displayName = "Vinay",
+            quoteTone = AppCustomization.QUOTE_TONE_FRIENDLY,
+            humorLevel = AppCustomization.HUMOR_LEVEL_POLITE
+        )
+        val friendly = defaultSchedule.copy(
+            displayName = "Vinay",
+            quoteTone = AppCustomization.QUOTE_TONE_FRIENDLY,
+            humorLevel = AppCustomization.HUMOR_LEVEL_FRIENDLY
+        )
+        val roast = defaultSchedule.copy(
+            displayName = "Vinay",
+            quoteTone = AppCustomization.QUOTE_TONE_FRIENDLY,
+            humorLevel = AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST
+        )
+
+        val politeQuote = ScheduleWittyQuotes.quoteFor(QuoteScreenContext.HOME, 23, 30, "2026-12-14", polite)
+        val friendlyQuote = ScheduleWittyQuotes.quoteFor(QuoteScreenContext.HOME, 23, 30, "2026-12-14", friendly)
+        val roastQuote = ScheduleWittyQuotes.quoteFor(QuoteScreenContext.HOME, 23, 30, "2026-12-14", roast)
+
+        assertFalse(politeQuote.isRoast)
+        assertFalse(friendlyQuote.isRoast)
+        assertTrue(roastQuote.isRoast)
+        assertNotEquals(politeQuote.text, roastQuote.text)
+
+        assertEquals(
+            AppCustomization.HUMOR_LEVEL_POLITE,
+            AppCustomization.normalizeHumorLevel(AppCustomization.HUMOR_LEVEL_BASIC)
+        )
+        assertEquals(
+            AppCustomization.HUMOR_LEVEL_FRIENDLY,
+            AppCustomization.normalizeHumorLevel(AppCustomization.HUMOR_LEVEL_BALANCED)
+        )
+        assertEquals(
+            AppCustomization.HUMOR_LEVEL_COMPLETE_ROAST,
+            AppCustomization.normalizeHumorLevel(AppCustomization.HUMOR_LEVEL_ADVANCED)
+        )
+    }
 }
