@@ -16,7 +16,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const INSTALL_STEPS = [
-  "Click Download APK Now below to save VeeryaCharya-v1.0.0.apk (7.04 MB).",
+  "Click Download APK Now above to save VeeryaCharya-v1.0.0.apk (7.04 MB).",
   "Open the downloaded file from your browser Downloads or notification shade.",
   "If Android prompts, allow \"Install unknown apps\" for your browser and tap Install.",
 ];
@@ -47,27 +47,23 @@ export function DownloadPageClient() {
           <span>Back to Home</span>
         </Link>
 
-        {/* Thank You + Primary Download Card */}
-        <section className="mt-8 rounded-3xl border border-crimson/45 bg-surface p-7 sm:p-11">
-          <div className="flex flex-col items-start gap-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
-              <img
-                src={withBasePath("/assets/logo.png")}
-                alt="Veerya Charya emblem"
-                className="h-14 w-14 rounded-2xl object-contain"
-              />
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-crimson-bright tabular-nums">
-                  THANK YOU &bull; v1.0.0 IS LIVE
-                </p>
-                <h1 className="mt-1 font-display text-3xl uppercase tracking-tight text-white sm:text-5xl">
-                  THANK YOU FOR DOWNLOADING
-                </h1>
-              </div>
-            </div>
+        {/* Thank You + Primary Download Section */}
+        <section className="mt-10 text-center">
+          <div className="flex flex-col items-center">
+            <img
+              src={withBasePath("/assets/logo.png")}
+              alt="Veerya Charya emblem"
+              className="h-14 w-14 rounded-2xl object-contain"
+            />
+            <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-crimson-bright tabular-nums">
+              THANK YOU &bull; v1.0.0 IS LIVE
+            </p>
+            <h1 className="mt-1.5 font-display text-3xl uppercase tracking-tight text-white sm:text-5xl">
+              THANK YOU FOR DOWNLOADING
+            </h1>
           </div>
 
-          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/75 sm:text-base">
+          <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-white/75 sm:text-base">
             Thank you for choosing{" "}
             <strong className="text-white">Veerya Charya</strong>. Your signed{" "}
             <span className="font-mono text-white/90">{APK_FILENAME}</span>{" "}
@@ -75,14 +71,14 @@ export function DownloadPageClient() {
             module unlocked out of the box.
           </p>
 
-          <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+          <div className="mt-8 flex flex-col items-center gap-3">
             <a
               href={LINKS.directApk}
               download={APK_FILENAME}
               onClick={() => setDownloadStarted(true)}
               className={cn(
                 buttonVariants({ variant: "primary", size: "lg" }),
-                "h-12 gap-2.5 px-8 text-xs font-semibold uppercase tracking-wider tabular-nums sm:w-auto"
+                "h-12 w-full max-w-xs gap-2.5 px-8 text-xs font-semibold uppercase tracking-wider tabular-nums"
               )}
             >
               <Download className="h-4 w-4" aria-hidden="true" />
@@ -94,46 +90,46 @@ export function DownloadPageClient() {
               target="_blank"
               rel="noopener noreferrer"
               className={cn(
-                buttonVariants({ variant: "glass", size: "lg" }),
-                "h-12 gap-1.5 px-6 text-xs font-semibold uppercase tracking-wider sm:w-auto"
+                buttonVariants({ variant: "glass", size: "md" }),
+                "h-10 gap-1.5 px-6 text-xs font-semibold uppercase tracking-wider"
               )}
             >
               <span>Release Notes</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
+
+            {downloadStarted ? (
+              <p
+                role="status"
+                className="mt-1 inline-flex items-center gap-2 rounded-full border border-crimson-bright/45 bg-crimson/15 px-4 py-1.5 text-xs font-medium text-white"
+              >
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-crimson-bright"
+                  aria-hidden="true"
+                />
+                <span>
+                  Downloading <span className="font-mono">{APK_FILENAME}</span>{" "}
+                  (7.04 MB) &mdash; check your browser Downloads to install.
+                </span>
+              </p>
+            ) : null}
           </div>
 
-          {downloadStarted ? (
-            <p
-              role="status"
-              className="mt-4 inline-flex items-center gap-2 rounded-full border border-crimson-bright/45 bg-crimson/15 px-4 py-1.5 text-xs font-medium text-white"
-            >
-              <CheckCircle2
-                className="h-4 w-4 shrink-0 text-crimson-bright"
-                aria-hidden="true"
-              />
-              <span>
-                Downloading <span className="font-mono">{APK_FILENAME}</span>{" "}
-                (7.04 MB) &mdash; check your browser Downloads to install.
-              </span>
-            </p>
-          ) : null}
-
-          <div className="mt-8 border-t border-white/12 pt-6">
+          <div className="mx-auto mt-10 max-w-2xl border-t border-white/12 pt-7 text-left">
             <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/80">
               <ShieldCheck className="h-4 w-4 text-crimson-bright" aria-hidden="true" />
               <span>Quick Android Install Steps</span>
             </p>
-            <ol className="grid grid-cols-1 gap-3 text-xs leading-relaxed text-white/70 sm:grid-cols-3">
+            <ol className="divide-y divide-white/10 text-sm leading-relaxed text-white/75">
               {INSTALL_STEPS.map((step, idx) => (
                 <li
                   key={step}
-                  className="rounded-xl border border-white/10 bg-black/60 p-4"
+                  className="flex items-start gap-4 py-3.5"
                 >
-                  <span className="font-mono text-[11px] font-bold text-crimson-bright">
+                  <span className="mt-0.5 shrink-0 font-mono text-xs font-bold text-crimson-bright tabular-nums">
                     0{idx + 1}
                   </span>
-                  <p className="mt-1.5">{step}</p>
+                  <p>{step}</p>
                 </li>
               ))}
             </ol>

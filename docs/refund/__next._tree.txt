@@ -1,4 +1,4 @@
-:HL["/VeeryaAPP/_next/static/css/f85f54573ce2ba3d.css","style"]
+:HL["/VeeryaAPP/_next/static/css/538b0d1e2962aea1.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"refund","h":96,"c":"$Q2"}]]
-0:{"b":"Po06zjzqJyr4I7EPmtt8C","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"nRZh8Zhk190Mdl6Vj6IqY","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
