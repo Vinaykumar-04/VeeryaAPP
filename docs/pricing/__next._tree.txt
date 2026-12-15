@@ -1,4 +1,4 @@
-:HL["/VeeryaAPP/_next/static/css/33b1658a0569b250.css","style"]
+:HL["/VeeryaAPP/_next/static/css/f85f54573ce2ba3d.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"pricing","h":96,"c":"$Q2"}]]
-0:{"b":"vNVrNtuDXpe7OXQ2p8W8E","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"Po06zjzqJyr4I7EPmtt8C","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

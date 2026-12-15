@@ -1,14 +1,13 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import { Download, ArrowUpRight, Clock, CheckCircle2 } from "lucide-react";
-import { APK_FILENAME, LINKS, withBasePath } from "@/lib/assets";
-import { ApkDownloadLink } from "@/components/ui/apk-download-link";
+import { Download, ArrowUpRight, Clock } from "lucide-react";
+import { LINKS, withBasePath } from "@/lib/assets";
 
 export function HeroSection() {
   const [mounted, setMounted] = React.useState(false);
-  const [downloadClicked, setDownloadClicked] = React.useState(false);
   const systemReducedMotion = useReducedMotion();
 
   React.useEffect(() => {
@@ -53,28 +52,17 @@ export function HeroSection() {
           }
           className="relative z-10 mt-9 flex w-full max-w-md flex-col items-center"
         >
-          <ApkDownloadLink
-            source="hero"
-            onClick={() => setDownloadClicked(true)}
+          <Link
+            href="/download"
             className="inline-flex h-12 w-full max-w-xs items-center justify-center gap-2.5 rounded-full border border-crimson-bright bg-crimson px-7 text-xs font-semibold uppercase tracking-wider text-white tabular-nums transition-colors hover:bg-crimson-bright active:scale-[0.98]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>Download APK (v1.0.0 &bull; 7.0 MB)</span>
-          </ApkDownloadLink>
+          </Link>
 
-          {downloadClicked ? (
-            <p
-              role="status"
-              className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-crimson-bright/45 bg-crimson/15 px-3.5 py-1 text-xs font-medium text-white"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 text-crimson-bright" aria-hidden="true" />
-              <span>Download started &mdash; open {APK_FILENAME} in Downloads to install.</span>
-            </p>
-          ) : (
-            <p className="mt-3 text-xs font-medium tracking-wide text-white/70 tabular-nums">
-              Released Now &bull; Direct Signed Android APK &bull; Free Download
-            </p>
-          )}
+          <p className="mt-3 text-xs font-medium tracking-wide text-white/70 tabular-nums">
+            Released Now &bull; Direct Signed Android APK &bull; Free Download
+          </p>
 
           <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-surface px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-white/65">

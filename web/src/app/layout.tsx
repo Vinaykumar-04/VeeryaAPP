@@ -3,7 +3,6 @@ import { Anton, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { Navbar } from "@/components/sections/Navbar";
 import { SiteFooter } from "@/components/sections/SiteFooter";
 import { CookieBanner } from "@/components/compliance/CookieBanner";
-import { DownloadFeedbackNotice } from "@/components/compliance/DownloadFeedbackNotice";
 import "./globals.css";
 
 const anton = Anton({
@@ -53,7 +52,6 @@ export default function RootLayout({
         <Navbar />
         <div className="flex-1">{children}</div>
         <SiteFooter />
-        <DownloadFeedbackNotice />
         <CookieBanner />
       </body>
     </html>

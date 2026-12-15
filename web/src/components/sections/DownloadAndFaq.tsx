@@ -1,12 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Check, CheckCircle2 } from "lucide-react";
-import { APK_FILENAME } from "@/lib/assets";
-import { LINKS } from "@/lib/assets";
+import Link from "next/link";
+import { Check } from "lucide-react";
+import { APK_FILENAME, LINKS } from "@/lib/assets";
 import { buttonVariants } from "@/components/ui/button";
 import { AccordionItem } from "@/components/ui/accordion";
-import { ApkDownloadLink } from "@/components/ui/apk-download-link";
 import { cn } from "@/lib/utils";
 
 const FAQS = [
@@ -38,8 +37,6 @@ const FAQS = [
 ];
 
 export function DownloadAndFaq() {
-  const [downloadStarted, setDownloadStarted] = React.useState(false);
-
   return (
     <section
       id="download"
@@ -91,28 +88,15 @@ export function DownloadAndFaq() {
           </div>
 
           <div className="mt-8 space-y-3">
-            <ApkDownloadLink
-              source="download-card"
-              onClick={() => setDownloadStarted(true)}
+            <Link
+              href="/download"
               className={cn(
                 buttonVariants({ variant: "primary", size: "lg" }),
                 "w-full font-semibold uppercase tracking-wider"
               )}
             >
               Download APK Now (v1.0.0 &bull; 7.0 MB)
-            </ApkDownloadLink>
-            {downloadStarted ? (
-              <p
-                role="status"
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-crimson-bright/40 bg-crimson/10 px-3 py-2 text-center text-xs text-white/90"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-crimson-bright" aria-hidden="true" />
-                <span>
-                  Download started &mdash; open{" "}
-                  <span className="font-mono">{APK_FILENAME}</span> to install.
-                </span>
-              </p>
-            ) : null}
+            </Link>
             <a
               href={LINKS.githubReleases}
               target="_blank"

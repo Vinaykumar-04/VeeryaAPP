@@ -1,6 +1,6 @@
+import Link from "next/link";
 import { LINKS } from "@/lib/assets";
 import { buttonVariants } from "@/components/ui/button";
-import { ApkDownloadLink } from "@/components/ui/apk-download-link";
 import { cn } from "@/lib/utils";
 
 export function FooterCta() {
@@ -20,12 +20,12 @@ export function FooterCta() {
           </p>
 
           <div className="mx-auto mt-8 grid max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
-            <ApkDownloadLink
-              source="footer-cta"
+            <Link
+              href="/download"
               className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full font-medium")}
             >
               Download v1.0.0 &mdash; Out Now
-            </ApkDownloadLink>
+            </Link>
             <a
               href={LINKS.githubReleases}
               target="_blank"
