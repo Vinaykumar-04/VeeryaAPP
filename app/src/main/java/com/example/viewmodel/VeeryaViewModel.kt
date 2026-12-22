@@ -18,6 +18,7 @@ import com.example.data.ActiveSetLogDraft
 import com.example.data.AppCustomization
 import com.example.data.AppIconBackground
 import com.example.data.AppIconManager
+import com.example.data.BodyWeightEntry
 import com.example.data.CharyaChecklistItem
 import com.example.data.CharyaDayPlan
 import com.example.data.CuratedExercise
@@ -795,7 +796,8 @@ class VeeryaViewModel(
         weightUnit: String,
         primaryGoal: String,
         dailyStepTarget: Int,
-        dailyWaterTargetLiters: Double
+        dailyWaterTargetLiters: Double,
+        targetWeightKg: Double? = null
     ) {
         val currentState = _uiState.value
         val safeName = ProfileConstraints.sanitizeDisplayName(
@@ -812,6 +814,10 @@ class VeeryaViewModel(
             ?.takeIf { it.isFinite() && it in WorkoutConstraints.MIN_BODY_WEIGHT_KG..WorkoutConstraints.MAX_BODY_WEIGHT_KG }
             ?.let { kotlin.math.round(it * 10.0) / 10.0 }
             ?: currentState.customization.bodyWeightKg
+        val safeTargetWeight = targetWeightKg
+            ?.takeIf { it.isFinite() && it in WorkoutConstraints.MIN_BODY_WEIGHT_KG..WorkoutConstraints.MAX_BODY_WEIGHT_KG }
+            ?.let { kotlin.math.round(it * 10.0) / 10.0 }
+            ?: currentState.customization.targetWeightKg
         val safeWeightUnit = if (weightUnit == "lbs") "lbs" else "kg"
         val safeStepTarget = dailyStepTarget.coerceIn(
             ProfileConstraints.MIN_STEP_TARGET,
@@ -829,11 +835,18 @@ class VeeryaViewModel(
 
         _uiState.update { state ->
             val baseProfile = state.userProfile ?: UserProfile(id = activeUserId, uid = activeUserId)
+            val todayWeightKey = DateUtils.localDateKey()
+            val updatedWeightHistory = (state.customization.weightHistory.filterNot { it.dateKey == todayWeightKey } +
+                BodyWeightEntry(dateKey = todayWeightKey, weightKg = safeWeight))
+                .sortedBy { it.dateKey }
+                .takeLast(120)
             val updatedCustomization = state.customization.copy(
                 gender = safeGender,
                 ageYears = safeAge,
                 heightCm = safeHeight,
                 bodyWeightKg = safeWeight,
+                targetWeightKg = safeTargetWeight,
+                weightHistory = updatedWeightHistory,
                 weightUnit = safeWeightUnit,
                 dailyWaterTargetLiters = safeWaterTarget,
                 firstLoginWelcomeCompleted = true
@@ -2671,14 +2684,33 @@ class VeeryaViewModel(
     }
 
     fun updateBodyWeightKg(weightKg: Double) {
+        logBodyWeight(weightKg = weightKg, targetWeightKg = null)
+    }
+
+    fun logBodyWeight(weightKg: Double, targetWeightKg: Double? = null) {
         val safeWeight = if (weightKg.isFinite()) {
             weightKg.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
         } else {
             return
         }
         val rounded = kotlin.math.round(safeWeight * 10.0) / 10.0
-        updateCustomization { it.copy(bodyWeightKg = rounded) }
-        showStatus("Weight: ${if (rounded % 1.0 == 0.0) rounded.toInt() else rounded} kg")
+        val roundedTarget = targetWeightKg
+            ?.takeIf { it.isFinite() && it in WorkoutConstraints.MIN_BODY_WEIGHT_KG..WorkoutConstraints.MAX_BODY_WEIGHT_KG }
+            ?.let { kotlin.math.round(it * 10.0) / 10.0 }
+        val todayKey = DateUtils.localDateKey()
+        updateCustomization { cur ->
+            val nextHistory = (cur.weightHistory.filterNot { it.dateKey == todayKey } +
+                BodyWeightEntry(dateKey = todayKey, weightKg = rounded))
+                .sortedBy { it.dateKey }
+                .takeLast(120)
+            cur.copy(
+                bodyWeightKg = rounded,
+                targetWeightKg = roundedTarget ?: cur.targetWeightKg,
+                weightHistory = nextHistory
+            )
+        }
+        val displayStr = if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
+        showStatus("Logged $displayStr kg")
     }
 
     fun updateBodyMetrics(

@@ -89,7 +89,7 @@ import kotlin.math.cos
 import kotlin.math.sign
 import kotlin.math.sin
 
-private val RevealObsidian = Color(0xFF030303)
+private val RevealObsidian = com.example.ui.theme.StudioPalette.DeepVoid
 private val StageEasing = CubicBezierEasing(0.16f, 0.94f, 0.25f, 1.0f)
 
 /**
@@ -331,7 +331,7 @@ fun VeeryaLaunchRevealOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(com.example.ui.theme.PureOledBlack)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -384,7 +384,7 @@ fun VeeryaLaunchRevealOverlay(
                     modifier = Modifier
                         .width(88.dp)
                         .height(1.5.dp)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(com.example.ui.theme.ObsidianForeground.copy(alpha = 0.08f))
                 ) {
                     Box(
                         modifier = Modifier
@@ -409,7 +409,7 @@ fun VeeryaLaunchRevealOverlay(
                     fontStyle = FontStyle.Italic,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
-                    color = Color.White.copy(alpha = 0.46f * logoAlpha.value),
+                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.46f * logoAlpha.value),
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -664,7 +664,7 @@ fun VeeryaFullScreen3DStage(
                 fontWeight = FontWeight.Medium,
                 fontSize = 15.sp,
                 letterSpacing = 5.5.sp,
-                color = Color(0xFFEAEAE4),
+                color = com.example.ui.theme.StudioPalette.BrandIvory,
                 maxLines = 1,
                 modifier = Modifier.graphicsLayer {
                     translationX = -liveRotY * 0.22f
@@ -767,8 +767,8 @@ private fun VeeryaBrandSculpture3D(
                 top = baseDropY + clampedPitch * 0.28f
             )
         }) {
-            drawPath(vPath, color = Color.Black.copy(alpha = 0.72f))
-            drawPath(wingPath, color = Color.Black.copy(alpha = 0.68f))
+            drawPath(vPath, color = com.example.ui.theme.PureOledBlack.copy(alpha = 0.72f))
+            drawPath(wingPath, color = com.example.ui.theme.PureOledBlack.copy(alpha = 0.68f))
         }
 
         // 3. 16-layer precision 3D metallic depth extrusion
@@ -799,9 +799,9 @@ private fun VeeryaBrandSculpture3D(
         // 4. Front brushed off-white ivory-titanium V blade face
         val vFaceBrush = Brush.linearGradient(
             colors = listOf(
-                Color(0xFFF6F5F0),
-                Color(0xFFE3E2DB),
-                Color(0xFFF9F8F4)
+                com.example.ui.theme.StudioPalette.BrandIvoryLight,
+                com.example.ui.theme.StudioPalette.BrandIvoryMid,
+                com.example.ui.theme.StudioPalette.BrandIvoryPeak
             ),
             start = Offset(w * (0.12f + lightBias * 0.26f), h * 0.08f),
             end = Offset(w * 0.64f, h * 0.92f)
@@ -812,14 +812,14 @@ private fun VeeryaBrandSculpture3D(
         clipPath(vPath) {
             drawPath(
                 path = vBevelRight,
-                color = Color.Black.copy(alpha = (0.14f - lightBias * 0.07f).coerceIn(0.05f, 0.22f))
+                color = com.example.ui.theme.PureOledBlack.copy(alpha = (0.14f - lightBias * 0.07f).coerceIn(0.05f, 0.22f))
             )
             // Sweeping razor metallic specular glint
             val bandX = w * sheenProgress
             val glintBrush = Brush.linearGradient(
                 colors = listOf(
                     Color.Transparent,
-                    Color.White.copy(alpha = if (isInteracting) 0.55f else 0.38f),
+                    com.example.ui.theme.ObsidianForeground.copy(alpha = if (isInteracting) 0.55f else 0.38f),
                     Color.Transparent
                 ),
                 start = Offset(bandX - w * 0.20f, 0f),
@@ -830,16 +830,16 @@ private fun VeeryaBrandSculpture3D(
 
         drawPath(
             path = vPath,
-            color = Color.White.copy(alpha = 0.55f),
+            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.55f),
             style = Stroke(width = 0.9.dp.toPx(), join = StrokeJoin.Miter)
         )
 
         // 5. Front sculpted crimson right wing
         val wingBrush = Brush.linearGradient(
             colors = listOf(
-                Color(0xFFE31B36),
-                Color(0xFFC8102E),
-                Color(0xFF960A1E)
+                com.example.ui.theme.StudioPalette.BrandCrimsonLight,
+                com.example.ui.theme.StudioPalette.BrandCrimsonMid,
+                com.example.ui.theme.StudioPalette.BrandCrimsonDeep
             ),
             start = Offset(w * (0.58f + lightBias * 0.14f), h * 0.12f),
             end = Offset(w * 0.88f, h * 0.42f)
@@ -851,7 +851,7 @@ private fun VeeryaBrandSculpture3D(
             val wingGlint = Brush.linearGradient(
                 colors = listOf(
                     Color.Transparent,
-                    Color.White.copy(alpha = 0.42f),
+                    com.example.ui.theme.ObsidianForeground.copy(alpha = 0.42f),
                     Color.Transparent
                 ),
                 start = Offset(bandX - w * 0.18f, 0f),
@@ -954,7 +954,7 @@ private fun DrawScope.drawFullScreen3DSpace(
         rotate(degrees = -14f + rotY * 0.25f, pivot = Offset.Zero)
     }) {
         drawOval(
-            color = Color.White.copy(alpha = if (isInteracting) 0.14f else 0.07f),
+            color = com.example.ui.theme.ObsidianForeground.copy(alpha = if (isInteracting) 0.14f else 0.07f),
             topLeft = Offset(-ring1Rx, -ring1Ry),
             size = androidx.compose.ui.geometry.Size(ring1Rx * 2f, ring1Ry * 2f),
             style = Stroke(width = 1.dp.toPx())
@@ -989,7 +989,7 @@ private fun DrawScope.drawFullScreen3DSpace(
         val px2 = cos(-orbitPhase * 0.7f + 1.4f) * ring2Rx
         val py2 = sin(-orbitPhase * 0.7f + 1.4f) * ring2Ry
         drawCircle(
-            color = Color.White.copy(alpha = 0.65f),
+            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.65f),
             radius = 2.2.dp.toPx(),
             center = Offset(px2, py2)
         )
@@ -1002,7 +1002,7 @@ private fun DrawScope.drawFullScreen3DSpace(
         val radius = size.width * (0.18f + (i % 7) * 0.085f)
         val x = cx + cos(seedAngle) * radius + shiftX * depth
         val y = cy + sin(seedAngle) * radius * 1.15f + shiftY * depth
-        val dotColor = if (i % 4 == 0) CrimsonAccentBright else Color.White
+        val dotColor = if (i % 4 == 0) CrimsonAccentBright else com.example.ui.theme.ObsidianForeground
         drawCircle(
             color = dotColor.copy(alpha = 0.14f + depth * 0.22f),
             radius = (1.1f + depth * 1.3f).dp.toPx(),

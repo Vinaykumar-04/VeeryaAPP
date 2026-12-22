@@ -2,10 +2,15 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -142,11 +148,11 @@ private data class AccentOptionItem(
 )
 
 private val submenuAccentOptions = listOf(
-    AccentOptionItem(AppCustomization.ACCENT_CRIMSON, "Crimson", CrimsonAccent, Color.White),
-    AccentOptionItem(AppCustomization.ACCENT_AMBER, "Amber", Color(0xFFF59E0B), Color.Black),
-    AccentOptionItem(AppCustomization.ACCENT_CYAN, "Cyan", Color(0xFF06B6D4), Color.Black),
-    AccentOptionItem(AppCustomization.ACCENT_EMERALD, "Emerald", Color(0xFF10B981), Color.Black),
-    AccentOptionItem(AppCustomization.ACCENT_PLATINUM, "Platinum", Color(0xFFE4E4EC), Color.Black)
+    AccentOptionItem(AppCustomization.ACCENT_CRIMSON, "Crimson", CrimsonAccent, com.example.ui.theme.ObsidianForeground),
+    AccentOptionItem(AppCustomization.ACCENT_AMBER, "Amber", com.example.ui.theme.SwatchAmber, com.example.ui.theme.PureOledBlack),
+    AccentOptionItem(AppCustomization.ACCENT_CYAN, "Cyan", com.example.ui.theme.SwatchCyan, com.example.ui.theme.PureOledBlack),
+    AccentOptionItem(AppCustomization.ACCENT_EMERALD, "Emerald", com.example.ui.theme.SwatchEmerald, com.example.ui.theme.PureOledBlack),
+    AccentOptionItem(AppCustomization.ACCENT_PLATINUM, "Platinum", com.example.ui.theme.SwatchPlatinum, com.example.ui.theme.PureOledBlack)
 )
 
 /**
@@ -165,11 +171,29 @@ internal fun CompactSettingsMenuRow(
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "settings_row_press_scale"
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1056,7 +1080,7 @@ internal fun WorkspaceLayoutSubmenuContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = vc.onMedia,
                             uncheckedTrackColor = vc.surfaceField,
                             uncheckedBorderColor = Color.Transparent
                         )
@@ -1105,7 +1129,7 @@ internal fun WorkspaceLayoutSubmenuContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = vc.onMedia,
                             uncheckedTrackColor = vc.surfaceField,
                             uncheckedBorderColor = Color.Transparent
                         )
@@ -1260,7 +1284,7 @@ internal fun AppearanceThemeSubmenuContent(
                                 .border(
                                     BorderStroke(
                                         width = if (selected) 2.5.dp else 1.dp,
-                                        color = if (selected) vc.foreground else Color.White.copy(alpha = 0.25f)
+                                        color = if (selected) vc.foreground else vc.onMedia.copy(alpha = 0.25f)
                                     ),
                                     CircleShape
                                 )
@@ -1422,7 +1446,7 @@ internal fun AppearanceThemeSubmenuContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = vc.onMedia,
                             uncheckedTrackColor = vc.surfaceField,
                             uncheckedBorderColor = Color.Transparent
                         )
@@ -1445,7 +1469,7 @@ internal fun AppearanceThemeSubmenuContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = vc.onMedia,
                             uncheckedTrackColor = vc.surfaceField,
                             uncheckedBorderColor = Color.Transparent
                         )
@@ -1468,7 +1492,7 @@ internal fun AppearanceThemeSubmenuContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = vc.onMedia,
                             uncheckedTrackColor = vc.surfaceField,
                             uncheckedBorderColor = Color.Transparent
                         )
@@ -1482,6 +1506,11 @@ internal fun AppearanceThemeSubmenuContent(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val activeHapticLabel = when (customization.effectiveHapticLevel()) {
+                    AppCustomization.HAPTIC_SUBTLE -> "Subtle"
+                    AppCustomization.HAPTIC_OFF -> "Off"
+                    else -> "Crisp"
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1499,25 +1528,15 @@ internal fun AppearanceThemeSubmenuContent(
                         color = vc.foreground,
                         modifier = Modifier.weight(1f)
                     )
-                    val activeHapticLabel = when (customization.effectiveHapticLevel()) {
-                        AppCustomization.HAPTIC_SUBTLE -> "Subtle"
-                        AppCustomization.HAPTIC_OFF -> "Off"
-                        else -> "Crisp"
-                    }
                     Text(
                         text = activeHapticLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = vc.accent
+                        color = readableAccentText(vc.accent, vc.isDark)
                     )
-                }
-                val activeHapticOption = when (customization.effectiveHapticLevel()) {
-                    AppCustomization.HAPTIC_SUBTLE -> "Subtle"
-                    AppCustomization.HAPTIC_OFF -> "Off"
-                    else -> "Crisp"
                 }
                 IosSegmentedControl(
                     options = listOf("Crisp", "Subtle", "Off"),
-                    selectedOption = activeHapticOption,
+                    selectedOption = activeHapticLabel,
                     onSelect = { label ->
                         val nextLevel = when (label) {
                             "Subtle" -> AppCustomization.HAPTIC_SUBTLE
@@ -1639,7 +1658,7 @@ internal fun HealthDataSubmenuContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = vc.onMedia,
                             uncheckedTrackColor = vc.surfaceField,
                             uncheckedBorderColor = Color.Transparent
                         )
@@ -1985,10 +2004,11 @@ private fun QuotesPersonaStudioCard(
                         onUpdateCustomization { it.copy(quotesEnabled = enabled) }
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
+                        checkedThumbColor = vc.onAccent,
                         checkedTrackColor = vc.accent,
-                        uncheckedThumbColor = vc.muted,
-                        uncheckedTrackColor = vc.surfaceField
+                        uncheckedThumbColor = vc.onMedia,
+                        uncheckedTrackColor = vc.surfaceField,
+                        uncheckedBorderColor = Color.Transparent
                     ),
                     modifier = Modifier.testTag("settings_quotes_enabled_switch")
                 )
@@ -2042,7 +2062,7 @@ private fun QuotesPersonaStudioCard(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) Color.White else vc.foreground,
+                                    color = if (selected) (if (isRoastMode) vc.onBrightSemantic else vc.onAccent) else vc.foreground,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
                             }
@@ -2094,14 +2114,16 @@ private fun QuotesPersonaStudioCard(
                             shape = RoundedCornerShape(999.dp),
                             color = vc.surfaceField,
                             border = BorderStroke(1.dp, vc.border),
-                            modifier = Modifier.testTag("settings_quote_next_sample")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("settings_quote_next_sample")
                         ) {
                             Text(
                                 text = "Next Sample",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = vc.foreground,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }

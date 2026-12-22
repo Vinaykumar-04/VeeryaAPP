@@ -27,8 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -63,6 +66,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -96,7 +102,6 @@ import com.example.ui.components.SectionHeading
 import com.example.ui.components.SmartQuotaChip
 import com.example.ui.components.StyledTextField
 import com.example.ui.components.formatCompactBodyChip
-import com.example.ui.components.rememberMultiTapTrigger
 import com.example.ui.components.sanitizeDecimalInput
 import com.example.ui.components.sanitizeIntInput
 import com.example.ui.haptics.LocalVeeryaHaptics
@@ -154,7 +159,11 @@ fun NutritionScreen(
     onRestoreDefaultSupplements: () -> Unit = {},
     onUpdateSupplementReminder: (supplementId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> },
     customization: com.example.data.AppCustomization = com.example.data.AppCustomization(),
-    onDiscoverFuelEasterEgg: () -> Unit = {}
+    localFoods: List<com.example.data.core.LocalFoodItem> = emptyList(),
+    savedRecipes: List<com.example.data.SavedMealRecipe> = emptyList(),
+    onSaveRecipe: (com.example.data.SavedMealRecipe) -> Unit = {},
+    onDeleteRecipe: (String) -> Unit = {},
+    onStatusMessage: (String) -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
@@ -187,8 +196,16 @@ fun NutritionScreen(
     var proteinText by remember { mutableStateOf("") }
     var carbsText by remember { mutableStateOf("") }
     var fatsText by remember { mutableStateOf("") }
+    var offlineMealResult by remember { mutableStateOf<com.example.domain.LocalMealParseResult?>(null) }
     var showPlanSheet by remember { mutableStateOf(false) }
     var showBodyMetricsSheet by remember { mutableStateOf(false) }
+    var showRecipesSheet by remember { mutableStateOf(false) }
+    val yesterdayKey = remember(dayEpoch) {
+        DateUtils.localDateKey(DateUtils.addDays(DateUtils.todayCalendar(), -1))
+    }
+    val hasYesterdayMeals = remember(foodLogs, yesterdayKey) {
+        foodLogs.any { it.date == yesterdayKey }
+    }
 
     // Ordered strictly: Breakfast -> Lunch -> Snack -> Dinner -> any user-created custom meals
     val orderedMealTypes = remember(foodLogs, customMealSlots) {
@@ -218,7 +235,19 @@ fun NutritionScreen(
     val totalFats = todaysLogs.sumOf { it.fats }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(vc.accent.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(size.width * 0.85f, 28.dp.toPx()),
+                        radius = size.width * 0.62f
+                    ),
+                    radius = size.width * 0.62f,
+                    center = Offset(size.width * 0.85f, 28.dp.toPx())
+                )
+            },
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         IosLargeTitleHeader(
@@ -316,9 +345,6 @@ fun NutritionScreen(
         }
 
         // LUMA FUEL HERO RING + MACRO BARS CARD
-        val fuelMacroEggTrigger = rememberMultiTapTrigger(requiredTaps = 5) {
-            onDiscoverFuelEasterEgg()
-        }
         if (nutritionGoal != null) {
             val calProgress = min(totalCalories.toFloat() / nutritionGoal.targetCalories.coerceAtLeast(1).toFloat(), 1f)
             val remainingCal = (nutritionGoal.targetCalories - totalCalories).coerceAtLeast(0)
@@ -329,11 +355,7 @@ fun NutritionScreen(
                 contentPadding = PaddingValues(20.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = fuelMacroEggTrigger.onTap)
-                        .testTag("fuel_macro_summary_header"),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -476,11 +498,6 @@ fun NutritionScreen(
                 contentPadding = PaddingValues(18.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = fuelMacroEggTrigger.onTap)
-                        .testTag("fuel_macro_plan_header"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -673,16 +690,205 @@ fun NutritionScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-                StyledTextField(
-                    value = foodName,
-                    onValueChange = { foodName = it.take(60) },
-                    label = "Meal",
-                    placeholder = "e.g. 2 boiled eggs, grilled chicken, rice",
-                    modifier = Modifier.testTag("nutrition_food_name_input")
-                )
+                Spacer(modifier = Modifier.height(12.dp))
+                // Fast daily logging helpers: 1-tap Copy Yesterday + Saved Custom Recipes
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = {
+                            val result = com.example.data.CustomRecipeStore.resolveCopyYesterdayMeals(
+                                allLogs = foodLogs,
+                                yesterdayKey = yesterdayKey,
+                                activeMealType = activeMeal
+                            )
+                            if (result.logs.isEmpty()) {
+                                haptics.warning()
+                                onStatusMessage("No meals logged yesterday to copy.")
+                            } else {
+                                haptics.success()
+                                result.logs.forEach { log ->
+                                    onAddFood(
+                                        log.name,
+                                        log.calories,
+                                        log.protein,
+                                        log.carbs,
+                                        log.fats,
+                                        if (result.matchedActiveMealOnly) activeMeal else log.mealType
+                                    )
+                                }
+                                val scopeLabel = if (result.matchedActiveMealOnly) activeMeal else "yesterday"
+                                onStatusMessage("Copied ${result.logs.size} item(s) from $scopeLabel.")
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (hasYesterdayMeals) vc.accentSoft else vc.surfaceField,
+                        border = BorderStroke(1.dp, if (hasYesterdayMeals) vc.accent.copy(alpha = 0.45f) else vc.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("nutrition_copy_yesterday_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = "Copy yesterday meals",
+                                tint = if (hasYesterdayMeals) vc.accent else vc.muted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Copy Yesterday",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (hasYesterdayMeals) vc.foreground else vc.muted,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            haptics.tap()
+                            showRecipesSheet = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = vc.surfaceField,
+                        border = BorderStroke(1.dp, vc.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("nutrition_open_recipes_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (savedRecipes.isNotEmpty()) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = "Open saved recipes",
+                                tint = vc.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (savedRecipes.isNotEmpty()) "Recipes (${savedRecipes.size})" else "Recipes",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = vc.foreground,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // 1-tap Favorites / Saved Recipes quick-add strip
+                if (savedRecipes.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("nutrition_favorites_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        savedRecipes.take(12).forEach { recipe ->
+                            Surface(
+                                onClick = {
+                                    haptics.success()
+                                    onAddFood(
+                                        recipe.name,
+                                        recipe.calories,
+                                        recipe.protein,
+                                        recipe.carbs,
+                                        recipe.fats,
+                                        activeMeal
+                                    )
+                                    onStatusMessage("Added ${recipe.name} to $activeMeal.")
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = vc.accentSoft,
+                                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.40f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("nutrition_favorite_chip_${recipe.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = "Quick add ${recipe.name}",
+                                        tint = vc.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = recipe.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = vc.foreground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${recipe.calories} kcal · P${recipe.protein}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = vc.muted
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = foodName,
+                    onValueChange = { next ->
+                        foodName = next.take(com.example.domain.LocalMealParser.MAX_INPUT_CHARS)
+                        offlineMealResult = null
+                    },
+                    label = { Text("Meal (unlimited items)") },
+                    placeholder = { Text("e.g. 2 boiled eggs, 150g grilled chicken, 1 bowl dal tadka, 2 rotis, 1 banana") },
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = vc.accent,
+                        unfocusedBorderColor = vc.border,
+                        focusedTextColor = vc.foreground,
+                        unfocusedTextColor = vc.foreground,
+                        focusedLabelColor = vc.accent,
+                        unfocusedLabelColor = vc.muted
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("nutrition_food_name_input")
+                )
+                Text(
+                    text = "${foodName.length}/${com.example.domain.LocalMealParser.MAX_INPUT_CHARS}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = vc.muted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
                 val isCalculatingAi = aiFoodState is AiFoodState.Loading
                 val freeEstimatesExhausted = !isPro && remainingSmartUsesToday <= 0
                 if (freeEstimatesExhausted) {
@@ -704,12 +910,82 @@ fun NutritionScreen(
                         enabled = foodName.trim().isNotEmpty() && !isCalculatingAi,
                         onClick = {
                             haptics.tap()
+                            if (localFoods.isNotEmpty()) {
+                                val parsed = com.example.domain.LocalMealParser.parse(foodName, localFoods)
+                                if (parsed.hasMatches) {
+                                    offlineMealResult = parsed
+                                    caloriesText = parsed.totalCalories.toString()
+                                    proteinText = parsed.totalProteinG.toInt().toString()
+                                    carbsText = parsed.totalCarbsG.toInt().toString()
+                                    fatsText = parsed.totalFatG.toInt().toString()
+                                    haptics.success()
+                                    // Silently invoke AI only if nothing was matched locally
+                                    return@IosSecondaryButton
+                                }
+                            }
+                            offlineMealResult = null
                             onCalculateFoodAi(foodName, activeMeal)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("nutrition_ai_calculate_button")
                     )
+                }
+
+                val localParsed = offlineMealResult
+                if (localParsed != null && localParsed.hasMatches) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(vc.accentSoft)
+                            .border(BorderStroke(1.dp, vc.accent.copy(alpha = 0.35f)), RoundedCornerShape(16.dp))
+                            .padding(12.dp)
+                            .testTag("nutrition_offline_estimate_banner"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Offline Estimate",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = vc.accent
+                            )
+                            Text(
+                                text = "${localParsed.totalCalories} kcal · ${localParsed.totalProteinG.toInt()}g P",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = vc.foreground
+                            )
+                        }
+                        Text(
+                            text = localParsed.summaryLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.muted
+                        )
+                        if (localParsed.unmatchedSegments.isNotEmpty() && !freeEstimatesExhausted) {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    offlineMealResult = null
+                                    onCalculateFoodAi(foodName, activeMeal)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("nutrition_refine_with_ai_button")
+                            ) {
+                                Text(
+                                    text = "Refine ${localParsed.unmatchedSegments.size} unmatched item(s) with AI",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = vc.accent
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (isCalculatingAi) {
@@ -952,12 +1228,133 @@ fun NutritionScreen(
                         proteinText = ""
                         carbsText = ""
                         fatsText = ""
+                        offlineMealResult = null
                         onClearAiFoodState()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("nutrition_add_food_button")
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                IosSecondaryButton(
+                    text = "Save as Recipe",
+                    icon = Icons.Filled.BookmarkBorder,
+                    enabled = canAdd,
+                    onClick = {
+                        val trimmed = foodName.trim()
+                        if (trimmed.isEmpty()) return@IosSecondaryButton
+                        val recipe = com.example.data.SavedMealRecipe(
+                            id = java.util.UUID.randomUUID().toString(),
+                            name = trimmed,
+                            calories = (parsedCalories ?: 0).coerceIn(0, 5000),
+                            protein = (parsedProtein ?: 0).coerceIn(0, 300),
+                            carbs = (parsedCarbs ?: 0).coerceIn(0, 600),
+                            fats = (parsedFats ?: 0).coerceIn(0, 250),
+                            servingNote = offlineMealResult?.summaryLabel.orEmpty(),
+                            mealType = activeMeal
+                        )
+                        haptics.success()
+                        onSaveRecipe(recipe)
+                        onStatusMessage("Saved \"$trimmed\" to Recipes.")
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("nutrition_save_recipe_button")
+                )
+            }
+        }
+
+        if (showRecipesSheet) {
+            IosBottomSheet(
+                onDismissRequest = { showRecipesSheet = false },
+                title = "Saved Recipes",
+                subtitle = "1-tap reusable meals logged into $activeMeal"
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (savedRecipes.isEmpty()) {
+                        Text(
+                            text = "No saved recipes yet. Enter any meal or run an Offline Estimate, then tap \"Save as Recipe\" for 1-tap logging.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = vc.muted
+                        )
+                    } else {
+                        savedRecipes.forEach { recipe ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(vc.surfaceField)
+                                    .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = recipe.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = vc.foreground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${recipe.calories} kcal · ${recipe.protein}g P · ${recipe.carbs}g C · ${recipe.fats}g F",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = vc.muted
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        haptics.success()
+                                        onAddFood(
+                                            recipe.name,
+                                            recipe.calories,
+                                            recipe.protein,
+                                            recipe.carbs,
+                                            recipe.fats,
+                                            activeMeal
+                                        )
+                                        onStatusMessage("Logged \"${recipe.name}\" to $activeMeal.")
+                                        showRecipesSheet = false
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = vc.accent,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("recipe_log_${recipe.id}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                                        Text(
+                                            text = "Log",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = vc.onAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        haptics.warning()
+                                        onDeleteRecipe(recipe.id)
+                                    },
+                                    modifier = Modifier.testTag("recipe_delete_${recipe.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Delete ${recipe.name}",
+                                        tint = vc.muted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -974,6 +1371,31 @@ fun NutritionScreen(
                 MealSectionCard(
                     meal = meal,
                     logs = mealLogs,
+                    savedRecipes = savedRecipes,
+                    onToggleFavorite = { log ->
+                        val existing = savedRecipes.firstOrNull {
+                            it.name.equals(log.name, ignoreCase = true) && it.calories == log.calories
+                        }
+                        if (existing != null) {
+                            haptics.tap()
+                            onDeleteRecipe(existing.id)
+                            onStatusMessage("Removed ${log.name} from favorites.")
+                        } else {
+                            haptics.success()
+                            onSaveRecipe(
+                                com.example.data.SavedMealRecipe(
+                                    id = "fav_${java.util.UUID.randomUUID()}",
+                                    name = log.name,
+                                    calories = log.calories,
+                                    protein = log.protein,
+                                    carbs = log.carbs,
+                                    fats = log.fats,
+                                    mealType = log.mealType
+                                )
+                            )
+                            onStatusMessage("Saved ${log.name} to favorites.")
+                        }
+                    },
                     onDelete = { id ->
                         haptics.warning()
                         onDeleteFood(id)
@@ -1125,6 +1547,8 @@ private fun MacroBarColumn(
 private fun MealSectionCard(
     meal: String,
     logs: List<FoodLog>,
+    savedRecipes: List<com.example.data.SavedMealRecipe> = emptyList(),
+    onToggleFavorite: (FoodLog) -> Unit = {},
     onDelete: (String) -> Unit
 ) {
     val vc = VeeryaTheme.colors
@@ -1207,6 +1631,21 @@ private fun MealSectionCard(
                                 text = "${log.calories} kcal · P:${log.protein}g C:${log.carbs}g F:${log.fats}g",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = vc.muted
+                            )
+                        }
+                        val isSavedFavorite = savedRecipes.any {
+                            it.name.equals(log.name, ignoreCase = true) && it.calories == log.calories
+                        }
+                        IconButton(
+                            onClick = { onToggleFavorite(log) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("meal_favorite_toggle_${log.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isSavedFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = if (isSavedFavorite) "Remove ${log.name} from favorites" else "Save ${log.name} to favorites",
+                                tint = if (isSavedFavorite) vc.accent else vc.muted
                             )
                         }
                         IconButton(

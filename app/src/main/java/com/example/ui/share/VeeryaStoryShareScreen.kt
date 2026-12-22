@@ -287,7 +287,7 @@ fun VeeryaStoryShareScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF050507))
+            .background(vc.mediaCanvas)
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("veerya_story_share_screen")
@@ -312,21 +312,21 @@ fun VeeryaStoryShareScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(vc.onMedia.copy(alpha = 0.08f))
                         .testTag("story_share_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close Story Share",
-                        tint = Color.White
+                        tint = vc.onMedia
                     )
                 }
 
                 // Segmented Backdrop Toggle: Default vs Choose Photo
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    color = vc.onMedia.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.14f))
                 ) {
                     Row(
                         modifier = Modifier.padding(3.dp),
@@ -472,8 +472,8 @@ fun VeeryaStoryShareScreen(
                     onClick = { handleExportAndShare(SocialTarget.SNAPCHAT) },
                     enabled = !isExporting,
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+                    color = vc.onMedia.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.20f)),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 52.dp)
@@ -489,7 +489,7 @@ fun VeeryaStoryShareScreen(
                         Icon(
                             imageVector = Icons.Filled.CameraAlt,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = vc.onMedia,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -497,7 +497,7 @@ fun VeeryaStoryShareScreen(
                             text = "Snapchat",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = vc.onMedia,
                             maxLines = 1
                         )
                     }
@@ -508,8 +508,8 @@ fun VeeryaStoryShareScreen(
                     onClick = handleDownloadToGallery,
                     enabled = !isExporting,
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+                    color = vc.onMedia.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.20f)),
                     modifier = Modifier
                         .size(52.dp)
                         .minimumInteractiveComponentSize()
@@ -519,7 +519,7 @@ fun VeeryaStoryShareScreen(
                         Icon(
                             imageVector = Icons.Filled.Download,
                             contentDescription = "Download PNG to Gallery",
-                            tint = Color.White,
+                            tint = vc.onMedia,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -530,8 +530,8 @@ fun VeeryaStoryShareScreen(
                     onClick = { handleExportAndShare(SocialTarget.GENERAL) },
                     enabled = !isExporting,
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    color = vc.onMedia.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.18f)),
                     modifier = Modifier
                         .size(52.dp)
                         .minimumInteractiveComponentSize()
@@ -541,7 +541,7 @@ fun VeeryaStoryShareScreen(
                         Icon(
                             imageVector = Icons.Filled.Share,
                             contentDescription = "Share via other apps",
-                            tint = Color.White,
+                            tint = vc.onMedia,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -561,6 +561,7 @@ private fun BackdropTogglePill(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val vc = VeeryaTheme.colors
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
@@ -577,14 +578,14 @@ private fun BackdropTogglePill(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) onAccentColor else Color.White.copy(alpha = 0.78f),
+                tint = if (selected) onAccentColor else vc.onMedia.copy(alpha = 0.78f),
                 modifier = Modifier.size(14.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) onAccentColor else Color.White.copy(alpha = 0.82f),
+                color = if (selected) onAccentColor else vc.onMedia.copy(alpha = 0.82f),
                 maxLines = 1
             )
         }
@@ -602,7 +603,7 @@ private fun StoryCardArtwork(
     photoBitmap: Bitmap?
 ) {
     val vc = VeeryaTheme.colors
-    val accentGlow = remember(vc.accent) { lerp(vc.accent, Color.White, 0.34f) }
+    val accentGlow = remember(vc.accent, vc.onMedia) { lerp(vc.accent, vc.onMedia, 0.34f) }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
     val formattedTime = remember(data.workoutMinutes) {
@@ -645,10 +646,10 @@ private fun StoryCardArtwork(
                             .background(
                                 Brush.verticalGradient(
                                     colorStops = arrayOf(
-                                        0.0f to Color.Black.copy(alpha = 0.54f),
-                                        0.32f to Color.Black.copy(alpha = 0.18f),
-                                        0.62f to Color.Black.copy(alpha = 0.36f),
-                                        1.0f to Color.Black.copy(alpha = 0.84f)
+                                        0.0f to vc.mediaScrim.copy(alpha = 0.54f),
+                                        0.32f to vc.mediaScrim.copy(alpha = 0.18f),
+                                        0.62f to vc.mediaScrim.copy(alpha = 0.36f),
+                                        1.0f to vc.mediaScrim.copy(alpha = 0.84f)
                                     )
                                 )
                             )
@@ -664,8 +665,8 @@ private fun StoryCardArtwork(
                                 colorStops = arrayOf(
                                     0.0f to vc.accent.copy(alpha = 0.52f),
                                     0.28f to vc.accent.copy(alpha = 0.22f),
-                                    0.64f to Color(0xFF0A0A0D),
-                                    1.0f to Color(0xFF000000)
+                                    0.64f to com.example.ui.theme.StudioPalette.StageCharcoal,
+                                    1.0f to vc.mediaScrim
                                 )
                             )
                         )
@@ -730,7 +731,7 @@ private fun StoryCardArtwork(
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.4.sp,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = vc.onMedia.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -740,7 +741,7 @@ private fun StoryCardArtwork(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.2.sp,
-                    color = Color.White
+                    color = vc.onMedia
                 )
                 Box(
                     modifier = Modifier
@@ -785,7 +786,7 @@ private fun StoryCardArtwork(
                                 fontSize = 42.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = (-1.2).sp,
-                                color = Color.White,
+                                color = vc.onMedia,
                                 lineHeight = 42.sp
                             )
                             Text(
@@ -794,7 +795,7 @@ private fun StoryCardArtwork(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = vc.onMedia.copy(alpha = 0.72f),
                                 modifier = Modifier.padding(bottom = 6.dp)
                             )
                         }
@@ -810,7 +811,7 @@ private fun StoryCardArtwork(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.3.sp,
-                            color = Color.White.copy(alpha = 0.68f)
+                            color = vc.onMedia.copy(alpha = 0.68f)
                         )
                         Text(
                             text = formattedTime,
@@ -818,7 +819,7 @@ private fun StoryCardArtwork(
                             fontSize = 28.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp,
-                            color = Color.White
+                            color = vc.onMedia
                         )
                     }
                 }
@@ -832,7 +833,7 @@ private fun StoryCardArtwork(
                             Brush.horizontalGradient(
                                 colors = listOf(
                                     vc.accent.copy(alpha = 0.55f),
-                                    Color.White.copy(alpha = 0.16f),
+                                    vc.onMedia.copy(alpha = 0.16f),
                                     Color.Transparent
                                 )
                             )
@@ -856,7 +857,7 @@ private fun StoryCardArtwork(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp,
-                            color = Color.White.copy(alpha = 0.74f)
+                            color = vc.onMedia.copy(alpha = 0.74f)
                         )
                         Box(
                             modifier = Modifier.size(86.dp),
@@ -867,7 +868,7 @@ private fun StoryCardArtwork(
                                 val inset = strokePx / 2f
                                 val arcSize = Size(size.width - strokePx, size.height - strokePx)
                                 drawArc(
-                                    color = Color.White.copy(alpha = 0.14f),
+                                    color = vc.onMedia.copy(alpha = 0.14f),
                                     startAngle = -90f,
                                     sweepAngle = 360f,
                                     useCenter = false,
@@ -877,7 +878,7 @@ private fun StoryCardArtwork(
                                 )
                                 drawArc(
                                     brush = Brush.sweepGradient(
-                                        colors = listOf(vc.accent, accentGlow, Color.White, vc.accent)
+                                        colors = listOf(vc.accent, accentGlow, vc.onMedia, vc.accent)
                                     ),
                                     startAngle = -90f,
                                     sweepAngle = (360f * proteinFraction).coerceAtLeast(if (data.proteinGrams > 0) 14f else 0f),
@@ -893,7 +894,7 @@ private fun StoryCardArtwork(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = Color.White
+                                    color = vc.onMedia
                                 )
                                 Text(
                                     text = "$proteinPercent%",
@@ -926,7 +927,7 @@ private fun StoryCardArtwork(
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Black,
-                                color = Color.White
+                                color = vc.onMedia
                             )
                             Text(
                                 text = "DAY STREAK",
@@ -934,7 +935,7 @@ private fun StoryCardArtwork(
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.1.sp,
-                                color = Color.White.copy(alpha = 0.74f)
+                                color = vc.onMedia.copy(alpha = 0.74f)
                             )
                         }
 
@@ -958,12 +959,12 @@ private fun StoryCardArtwork(
                                             intensity >= 0.85f -> vc.accent
                                             intensity >= 0.55f -> vc.accent.copy(alpha = 0.72f)
                                             intensity >= 0.20f -> vc.accent.copy(alpha = 0.40f)
-                                            else -> Color.White.copy(alpha = 0.12f)
+                                            else -> vc.onMedia.copy(alpha = 0.12f)
                                         }
                                         val tileBorder = if (intensity >= 0.85f) {
-                                            Color.White.copy(alpha = 0.32f)
+                                            vc.onMedia.copy(alpha = 0.32f)
                                         } else {
-                                            Color.White.copy(alpha = 0.06f)
+                                            vc.onMedia.copy(alpha = 0.06f)
                                         }
                                         Box(
                                             modifier = Modifier
@@ -1001,7 +1002,7 @@ private fun StoryCardArtwork(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.6.sp,
-                        color = Color.White.copy(alpha = 0.84f)
+                        color = vc.onMedia.copy(alpha = 0.84f)
                     )
                 }
             }
@@ -1019,17 +1020,18 @@ private fun CompactGradientVEmblem(
     accentGlow: Color,
     modifier: Modifier = Modifier
 ) {
+    val vc = VeeryaTheme.colors
     Box(
         modifier = modifier
             .size(40.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.42f))
+            .background(vc.mediaScrim.copy(alpha = 0.42f))
             .border(
                 BorderStroke(
                     1.dp,
                     Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.34f),
+                            vc.onMedia.copy(alpha = 0.34f),
                             accentColor.copy(alpha = 0.80f)
                         )
                     )
@@ -1047,7 +1049,7 @@ private fun CompactGradientVEmblem(
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithCache {
                     val gradient = Brush.linearGradient(
-                        colors = listOf(Color.White, accentGlow, accentColor)
+                        colors = listOf(vc.onMedia, accentGlow, accentColor)
                     )
                     onDrawWithContent {
                         drawContent()

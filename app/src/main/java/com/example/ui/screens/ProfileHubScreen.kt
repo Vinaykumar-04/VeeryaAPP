@@ -47,6 +47,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -204,14 +206,48 @@ fun ProfileHubScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                ProfileAvatar(
-                    photoPath = uiState.customization.profilePhotoPath,
-                    displayName = displayName,
-                    size = 56.dp,
-                    isPro = uiState.isProEffective,
-                    showProCrest = uiState.isProEffective,
-                    contentDescription = if (uiState.isProEffective) "Your Pro Pass profile picture" else "Your profile picture"
-                )
+                var telemetryTapCount by remember { mutableIntStateOf(0) }
+                var lastTelemetryTapMs by remember { mutableLongStateOf(0L) }
+                var showTelemetrySheet by remember { mutableStateOf(false) }
+
+                Box(
+                    modifier = Modifier.clickable(
+                        indication = null,
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    ) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastTelemetryTapMs > 1800L) {
+                            telemetryTapCount = 1
+                        } else {
+                            telemetryTapCount += 1
+                        }
+                        lastTelemetryTapMs = now
+                        if (telemetryTapCount >= 7) {
+                            telemetryTapCount = 0
+                            haptics.success()
+                            showTelemetrySheet = true
+                        }
+                    }
+                    .testTag("profile_telemetry_tap_target")
+                ) {
+                    ProfileAvatar(
+                        photoPath = uiState.customization.profilePhotoPath,
+                        displayName = displayName,
+                        size = 56.dp,
+                        isPro = uiState.isProEffective,
+                        showProCrest = uiState.isProEffective,
+                        contentDescription = if (uiState.isProEffective) "Your Pro Pass profile picture" else "Your profile picture"
+                    )
+                }
+
+                if (showTelemetrySheet) {
+                    com.example.ui.components.AppTelemetrySheet(
+                        weightUnit = uiState.customization.weightUnit,
+                        themeMode = uiState.theme,
+                        quoteTone = uiState.customization.quoteTone,
+                        onDismiss = { showTelemetrySheet = false }
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayName,
@@ -222,7 +258,7 @@ fun ProfileHubScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = subtitle,
+                        text = if (telemetryTapCount in 4..6) "${7 - telemetryTapCount} more taps for telemetry" else subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = vc.muted,
                         maxLines = 1,
@@ -372,9 +408,9 @@ fun ProfileHubScreen(
                             },
                             modifier = Modifier.testTag("more_dark_mode_switch"),
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
+                                checkedThumbColor = vc.onMedia,
                                 checkedTrackColor = vc.accent,
-                                uncheckedThumbColor = Color.White,
+                                uncheckedThumbColor = vc.onMedia,
                                 uncheckedTrackColor = vc.surfaceField,
                                 uncheckedBorderColor = Color.Transparent
                             )
@@ -441,7 +477,7 @@ fun ProfileHubScreen(
                 .fillMaxWidth()
                 .height(176.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color.Black)
+                .background(vc.mediaScrim)
                 .border(
                     BorderStroke(1.dp, profileLogoPalette.rimColor.copy(alpha = 0.32f)),
                     RoundedCornerShape(22.dp)
@@ -483,7 +519,7 @@ fun ProfileHubScreen(
                         text = profileLogoPalette.activeSourceLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = vc.onMedia.copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -496,8 +532,8 @@ fun ProfileHubScreen(
                     showLogoCustomizerSheet = true
                 },
                 shape = RoundedCornerShape(999.dp),
-                color = Color.White.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                color = vc.onMedia.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.16f)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .minimumInteractiveComponentSize()
@@ -511,14 +547,14 @@ fun ProfileHubScreen(
                     Icon(
                         imageVector = Icons.Filled.Palette,
                         contentDescription = "Customize brand logo",
-                        tint = Color.White.copy(alpha = 0.88f),
+                        tint = vc.onMedia.copy(alpha = 0.88f),
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = "Customize",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.90f)
+                        color = vc.onMedia.copy(alpha = 0.90f)
                     )
                 }
             }

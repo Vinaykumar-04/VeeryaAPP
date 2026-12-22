@@ -15,8 +15,8 @@ android {
         applicationId = "com.aistudio.veeryacharya.kvnrqt"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         // Distribution channel switch: pass -Pdistribution=playStore for Google Play builds
         // or omit / pass -Pdistribution=direct for Indus Appstore, Samsung Galaxy Store & direct APK.
@@ -85,6 +85,7 @@ android {
 configurations.all {
     resolutionStrategy {
         force("com.google.firebase:firebase-auth:24.0.1")
+        force("com.google.firebase:firebase-analytics:22.4.0")
     }
 }
 
@@ -114,6 +115,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.ai)
+    implementation(libs.firebase.analytics)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.config)
     implementation(libs.firebase.firestore)

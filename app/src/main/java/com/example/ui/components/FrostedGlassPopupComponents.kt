@@ -66,26 +66,26 @@ fun FrostedGlassPopupSurface(
     val frostedBaseBrush = if (vc.isDark) {
         Brush.linearGradient(
             colors = listOf(
-                Color(0xCC232732),
-                Color(0xBA141720),
-                Color(0xCC1B1F29)
+                com.example.ui.theme.StudioPalette.FrostDarkTop,
+                com.example.ui.theme.StudioPalette.FrostDarkMid,
+                com.example.ui.theme.StudioPalette.FrostDarkBottom
             )
         )
     } else {
         Brush.linearGradient(
             colors = listOf(
-                Color(0xE8FFFFFF),
-                Color(0xD8F2F4F8),
-                Color(0xE0F7F9FC)
+                com.example.ui.theme.StudioPalette.FrostLightTop,
+                com.example.ui.theme.StudioPalette.FrostLightMid,
+                com.example.ui.theme.StudioPalette.FrostLightBottom
             )
         )
     }
 
     val specularRimBrush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = if (vc.isDark) 0.52f else 0.92f),
+            vc.onMedia.copy(alpha = if (vc.isDark) 0.52f else 0.92f),
             accentColor.copy(alpha = if (vc.isDark) 0.48f else 0.36f),
-            Color.White.copy(alpha = if (vc.isDark) 0.16f else 0.55f)
+            vc.onMedia.copy(alpha = if (vc.isDark) 0.16f else 0.55f)
         )
     )
 
@@ -106,7 +106,7 @@ fun FrostedGlassPopupSurface(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (vc.isDark) 0.22f else 0.55f),
+                            vc.onMedia.copy(alpha = if (vc.isDark) 0.22f else 0.55f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.18f, size.height * 0.10f),
@@ -138,9 +138,9 @@ fun FrostedGlassPopupSurface(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (vc.isDark) 0.12f else 0.32f),
+                            vc.onMedia.copy(alpha = if (vc.isDark) 0.12f else 0.32f),
                             Color.Transparent,
-                            Color.Black.copy(alpha = if (vc.isDark) 0.14f else 0.03f)
+                            vc.mediaScrim.copy(alpha = if (vc.isDark) 0.14f else 0.03f)
                         )
                     )
                 )
@@ -223,7 +223,7 @@ fun FrostedBonusSessionDialog(
                         fontFamily = ClaudeSerifFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = if (vc.isDark) Color.White else vc.foreground,
+                    color = if (vc.isDark) vc.onMedia else vc.foreground,
                     textAlign = TextAlign.Center
                 )
 
@@ -232,7 +232,7 @@ fun FrostedBonusSessionDialog(
                 Text(
                     text = "Recovery builds strength. Would you like to unlock Day $nextDayNumber ($nextDayTitle) early as a bonus session today?",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (vc.isDark) Color.White.copy(alpha = 0.78f) else vc.muted,
+                    color = if (vc.isDark) vc.onMedia.copy(alpha = 0.78f) else vc.muted,
                     textAlign = TextAlign.Center
                 )
 
@@ -248,10 +248,10 @@ fun FrostedBonusSessionDialog(
                             onStayRested()
                         },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (vc.isDark) Color.White.copy(alpha = 0.10f) else vc.surfaceField,
+                        color = if (vc.isDark) vc.onMedia.copy(alpha = 0.10f) else vc.surfaceField,
                         border = BorderStroke(
                             1.dp,
-                            if (vc.isDark) Color.White.copy(alpha = 0.24f) else vc.border
+                            if (vc.isDark) vc.onMedia.copy(alpha = 0.24f) else vc.border
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -264,7 +264,7 @@ fun FrostedBonusSessionDialog(
                                 text = "Stay Rested",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (vc.isDark) Color.White else vc.foreground
+                                color = if (vc.isDark) vc.onMedia else vc.foreground
                             )
                         }
                     }

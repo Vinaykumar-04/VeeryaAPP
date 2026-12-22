@@ -128,7 +128,7 @@ fun Exercise2DAnimation(
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color.Black.copy(alpha = 0.84f))
+                    .background(com.example.ui.theme.StudioPalette.StageObsidian.copy(alpha = 0.84f))
                     .border(BorderStroke(1.dp, AnatomicalCardBorder), RoundedCornerShape(999.dp))
                     .padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,7 +139,7 @@ fun Exercise2DAnimation(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(
-                            if (!isPlaying) Color(0xFF71717A)
+                            if (!isPlaying) com.example.ui.theme.StudioPalette.TextMutedZinc
                             else if (kinematics.isConcentric) AnatomicalCrimsonPeak
                             else AnatomicalCrimson
                         )
@@ -149,7 +149,7 @@ fun Exercise2DAnimation(
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = com.example.ui.theme.ObsidianForeground
                 )
             }
         }
@@ -169,7 +169,7 @@ fun Exercise2DAnimation(
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFF4D58)
+                    color = com.example.ui.theme.StudioPalette.MannequinCrimsonBright
                 )
             }
         }
@@ -189,7 +189,7 @@ fun Exercise2DAnimation(
                     .align(Alignment.BottomStart)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color.Black.copy(alpha = 0.84f))
+                    .background(com.example.ui.theme.StudioPalette.StageObsidian.copy(alpha = 0.84f))
                     .border(BorderStroke(1.dp, AnatomicalCardBorder), RoundedCornerShape(999.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
@@ -198,7 +198,7 @@ fun Exercise2DAnimation(
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFD4D6DC)
+                    color = com.example.ui.theme.StudioPalette.TextSilver
                 )
             }
             Box(
@@ -206,7 +206,7 @@ fun Exercise2DAnimation(
                     .align(Alignment.BottomEnd)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color.Black.copy(alpha = 0.84f))
+                    .background(com.example.ui.theme.StudioPalette.StageObsidian.copy(alpha = 0.84f))
                     .border(BorderStroke(1.dp, AnatomicalCardBorder), RoundedCornerShape(999.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
@@ -215,7 +215,7 @@ fun Exercise2DAnimation(
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFA1A1AA)
+                    color = com.example.ui.theme.StudioPalette.TextMutedSoft
                 )
             }
         }
@@ -265,14 +265,14 @@ fun Exercise2DPlaybackControls(
                 Icon(
                     imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (isPlaying) "Pause demonstration" else "Play demonstration",
-                    tint = if (isPlaying) Color.White else AnatomicalCrimson,
+                    tint = if (isPlaying) com.example.ui.theme.ObsidianForeground else AnatomicalCrimson,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = if (isPlaying) "Pause" else "Play",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = com.example.ui.theme.ObsidianForeground
                 )
             }
         }
@@ -307,7 +307,7 @@ fun Exercise2DPlaybackControls(
                         text = "1x Normal",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (!isSlowMo) FontWeight.Bold else FontWeight.Medium,
-                        color = if (!isSlowMo) Color.White else Color(0xFFA1A1AA)
+                        color = if (!isSlowMo) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedSoft
                     )
                 }
             }
@@ -334,14 +334,14 @@ fun Exercise2DPlaybackControls(
                     Icon(
                         imageVector = Icons.Filled.Speed,
                         contentDescription = null,
-                        tint = if (isSlowMo) Color.White else Color(0xFFA1A1AA),
+                        tint = if (isSlowMo) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedSoft,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = " 0.5x Slow-Mo",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSlowMo) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSlowMo) Color.White else Color(0xFFA1A1AA)
+                        color = if (isSlowMo) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedSoft
                     )
                 }
             }

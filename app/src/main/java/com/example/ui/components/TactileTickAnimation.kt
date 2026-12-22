@@ -35,6 +35,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.haptics.VeeryaHapticEngine
+import com.example.ui.theme.VeeryaTheme
 import kotlinx.coroutines.launch
 
 @Stable
@@ -208,9 +209,9 @@ fun TactileTickBadge(
     uncheckedContainerColor: Color,
     checkedBorderColor: Color,
     uncheckedBorderColor: Color,
-    checkedIconTint: Color = Color.White,
+    checkedIconTint: Color = Color.Unspecified,
     uncheckedIcon: ImageVector? = null,
-    uncheckedIconTint: Color = Color.White.copy(alpha = 0.65f),
+    uncheckedIconTint: Color = Color.Unspecified,
     showCheckWhenUnchecked: Boolean = false,
     badgeSize: Dp = 32.dp,
     haloContainerSize: Dp = 46.dp,
@@ -220,6 +221,9 @@ fun TactileTickBadge(
     contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val vc = VeeryaTheme.colors
+    val resolvedCheckedIconTint = if (checkedIconTint == Color.Unspecified) vc.onMedia else checkedIconTint
+    val resolvedUncheckedIconTint = if (uncheckedIconTint == Color.Unspecified) vc.foreground.copy(alpha = 0.65f) else uncheckedIconTint
     val containerColor by animateColorAsState(
         targetValue = if (checked) checkedContainerColor else uncheckedContainerColor,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -285,7 +289,7 @@ fun TactileTickBadge(
                 Icon(
                     imageVector = uncheckedIcon,
                     contentDescription = if (!checked) contentDescription else null,
-                    tint = uncheckedIconTint,
+                    tint = resolvedUncheckedIconTint,
                     modifier = Modifier
                         .size(iconSize)
                         .graphicsLayer {
@@ -299,7 +303,7 @@ fun TactileTickBadge(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = if (!checked) contentDescription else null,
-                    tint = uncheckedIconTint,
+                    tint = resolvedUncheckedIconTint,
                     modifier = Modifier
                         .size(iconSize)
                         .graphicsLayer {
@@ -313,7 +317,7 @@ fun TactileTickBadge(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = if (checked) contentDescription else null,
-                    tint = checkedIconTint,
+                    tint = resolvedCheckedIconTint,
                     modifier = Modifier
                         .size(iconSize)
                         .graphicsLayer {

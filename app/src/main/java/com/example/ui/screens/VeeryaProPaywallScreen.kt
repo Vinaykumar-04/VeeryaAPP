@@ -565,9 +565,9 @@ fun VeeryaProPaywallScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = vc.green,
-                                    contentColor = Color(0xFF04140E),
+                                    contentColor = vc.onBrightSemantic,
                                     disabledContainerColor = vc.green.copy(alpha = 0.50f),
-                                    disabledContentColor = Color(0xFF04140E)
+                                    disabledContentColor = vc.onBrightSemantic
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -578,7 +578,7 @@ fun VeeryaProPaywallScreen(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
-                                        color = Color(0xFF04140E)
+                                        color = vc.onBrightSemantic
                                     )
                                     Spacer(modifier = Modifier.size(8.dp))
                                     Text(

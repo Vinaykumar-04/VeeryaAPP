@@ -202,12 +202,12 @@ fun TargetCelebrationOverlay(
             CelebrationBadge.CHECK -> Icons.Filled.Check
         }
 
-        val palette = listOf(accentTint, vc.accent, vc.cyan, vc.amber, Color.White)
+        val palette = listOf(accentTint, vc.accent, vc.cyan, vc.amber, vc.onMedia)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.34f))
+                .background(vc.mediaScrim.copy(alpha = 0.34f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

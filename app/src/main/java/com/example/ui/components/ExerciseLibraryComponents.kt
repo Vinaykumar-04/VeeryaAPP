@@ -150,8 +150,8 @@ fun HowToDoExerciseSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF101114))
-                .border(BorderStroke(1.dp, Color(0xFF232429)), RoundedCornerShape(12.dp))
+                .background(com.example.ui.theme.StudioPalette.StageSurfaceAlt)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderStage), RoundedCornerShape(12.dp))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -163,7 +163,7 @@ fun HowToDoExerciseSheet(
                         studioMode = mode
                     },
                     shape = RoundedCornerShape(9.dp),
-                    color = if (chosen) Color(0xFFE50914) else Color.Transparent,
+                    color = if (chosen) com.example.ui.theme.CrimsonAccent else Color.Transparent,
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
@@ -173,7 +173,7 @@ fun HowToDoExerciseSheet(
                             text = mode,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (chosen) Color.White else Color(0xFF9A9CA2)
+                            color = if (chosen) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedCool
                         )
                     }
                 }
@@ -602,10 +602,10 @@ fun ExerciseLibraryTabContent(
                             show3DStudio = !show3DStudio
                         },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (show3DStudio) Color(0xFFE50914) else Color(0xFF17181B),
+                        color = if (show3DStudio) com.example.ui.theme.CrimsonAccent else com.example.ui.theme.StudioPalette.StageSlatePill,
                         border = BorderStroke(
                             1.dp,
-                            if (show3DStudio) Color(0xFFFF4D58) else Color(0xFF2B2D33)
+                            if (show3DStudio) com.example.ui.theme.StudioPalette.MannequinCrimsonBright else com.example.ui.theme.StudioPalette.StageFootDark
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -619,14 +619,14 @@ fun ExerciseLibraryTabContent(
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
                                 contentDescription = "Toggle interactive 3D anatomy viewer",
-                                tint = Color.White,
+                                tint = com.example.ui.theme.ObsidianForeground,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "3D View",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = com.example.ui.theme.ObsidianForeground
                             )
                         }
                     }
@@ -667,10 +667,10 @@ fun ExerciseLibraryTabContent(
                         studioTargetYaw = defaultYawForCategory(selectedMuscle)
                     },
                     shape = RoundedCornerShape(999.dp),
-                    color = if (allGroupSelected) Color(0xFFE50914) else Color(0xFF141519),
+                    color = if (allGroupSelected) com.example.ui.theme.CrimsonAccent else com.example.ui.theme.StudioPalette.StageSurfaceChip,
                     border = BorderStroke(
                         1.dp,
-                        if (allGroupSelected) Color(0xFFFF5C66) else Color(0xFF26282E)
+                        if (allGroupSelected) com.example.ui.theme.StudioPalette.MannequinCrimsonSoft else com.example.ui.theme.StudioPalette.BorderPill
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -680,7 +680,7 @@ fun ExerciseLibraryTabContent(
                         text = "All $selectedMuscle",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (allGroupSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (allGroupSelected) Color.White else Color(0xFFA1A1AA),
+                        color = if (allGroupSelected) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedSoft,
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
                     )
                 }
@@ -698,10 +698,10 @@ fun ExerciseLibraryTabContent(
                             }
                         },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (chosen) Color(0xFFE50914) else Color(0xFF141519),
+                        color = if (chosen) com.example.ui.theme.CrimsonAccent else com.example.ui.theme.StudioPalette.StageSurfaceChip,
                         border = BorderStroke(
                             1.dp,
-                            if (chosen) Color(0xFFFF5C66) else Color(0xFF26282E)
+                            if (chosen) com.example.ui.theme.StudioPalette.MannequinCrimsonSoft else com.example.ui.theme.StudioPalette.BorderPill
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -711,7 +711,7 @@ fun ExerciseLibraryTabContent(
                             text = subRegion.displayLabel(),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-                            color = if (chosen) Color.White else Color(0xFFD4D6DC),
+                            color = if (chosen) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextSilver,
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
                         )
                     }
@@ -797,8 +797,8 @@ fun ExerciseLibraryTabContent(
                     if (isPro) showAddCustomSheet = true else onOpenPaywall("Custom Exercise Builder")
                 },
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF1A0A0B),
-                border = BorderStroke(1.dp, Color(0xFFE50914).copy(alpha = 0.55f)),
+                color = com.example.ui.theme.StudioPalette.StageCardEmber,
+                border = BorderStroke(1.dp, com.example.ui.theme.CrimsonAccent.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .heightIn(min = 52.dp)
                     .testTag("library_add_custom_button")
@@ -811,14 +811,14 @@ fun ExerciseLibraryTabContent(
                     Icon(
                         imageVector = if (isPro) Icons.Filled.Add else Icons.Filled.Lock,
                         contentDescription = "Add custom exercise",
-                        tint = Color(0xFFE50914),
+                        tint = com.example.ui.theme.CrimsonAccent,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Custom",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFE50914)
+                        color = com.example.ui.theme.CrimsonAccent
                     )
                 }
             }
@@ -839,10 +839,10 @@ fun ExerciseLibraryTabContent(
                         selectedFilterChip = chip
                     },
                     shape = RoundedCornerShape(999.dp),
-                    color = if (chosen) Color(0xFFE50914).copy(alpha = 0.18f) else Color(0xFF121316),
+                    color = if (chosen) com.example.ui.theme.CrimsonAccent.copy(alpha = 0.18f) else com.example.ui.theme.StudioPalette.StageSurfaceLight,
                     border = BorderStroke(
                         1.dp,
-                        if (chosen) Color(0xFFE50914) else Color(0xFF232429)
+                        if (chosen) com.example.ui.theme.CrimsonAccent else com.example.ui.theme.StudioPalette.BorderStage
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -852,7 +852,7 @@ fun ExerciseLibraryTabContent(
                         text = chip,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-                        color = if (chosen) Color.White else Color(0xFF9A9CA2),
+                        color = if (chosen) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedCool,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
@@ -873,14 +873,14 @@ fun ExerciseLibraryTabContent(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF8E9098),
+                color = com.example.ui.theme.StudioPalette.TextMutedSlate,
                 letterSpacing = 0.8.sp
             )
             Text(
                 text = "${filteredEntries.size} exercises",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFD4D6DC)
+                color = com.example.ui.theme.StudioPalette.TextSilver
             )
         }
 
@@ -1003,11 +1003,11 @@ private fun Exercise3DLibraryCard(
                 scaleY = tickMotion.rowScale
             }
             .clip(cardShape)
-            .background(Color(0xFF0D0E10))
+            .background(com.example.ui.theme.StudioPalette.StagePillBase)
             .border(
                 BorderStroke(
                     1.dp,
-                    if (isDoneToday) vc.green.copy(alpha = 0.45f) else Color(0xFF1F2025)
+                    if (isDoneToday) vc.green.copy(alpha = 0.45f) else com.example.ui.theme.StudioPalette.StageCardBorderDark
                 ),
                 cardShape
             )
@@ -1025,10 +1025,10 @@ private fun Exercise3DLibraryCard(
                 .clip(thumbShape)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color(0xFF1B1C20), Color(0xFF101114))
+                        colors = listOf(com.example.ui.theme.StudioPalette.StageCardSlate, com.example.ui.theme.StudioPalette.StageSurfaceAlt)
                     )
                 )
-                .border(BorderStroke(1.dp, Color(0xFF282A30)), thumbShape)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderRaised), thumbShape)
                 .testTag("library_thumb_${entry.id}"),
             contentAlignment = Alignment.Center
         ) {
@@ -1059,7 +1059,7 @@ private fun Exercise3DLibraryCard(
                     text = entry.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (locked) vc.muted else Color.White,
+                    color = if (locked) vc.muted else com.example.ui.theme.ObsidianForeground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -1074,7 +1074,7 @@ private fun Exercise3DLibraryCard(
             Text(
                 text = "${entry.primaryMuscleLabel} · ${entry.equipmentLabel}",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF9A9CA2),
+                color = com.example.ui.theme.StudioPalette.TextMutedCool,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1086,9 +1086,9 @@ private fun Exercise3DLibraryCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFFE50914).copy(alpha = 0.14f))
+                        .background(com.example.ui.theme.CrimsonAccent.copy(alpha = 0.14f))
                         .border(
-                            BorderStroke(1.dp, Color(0xFFE50914).copy(alpha = 0.45f)),
+                            BorderStroke(1.dp, com.example.ui.theme.CrimsonAccent.copy(alpha = 0.45f)),
                             RoundedCornerShape(6.dp)
                         )
                         .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1098,15 +1098,15 @@ private fun Exercise3DLibraryCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFF4D58)
+                        color = com.example.ui.theme.StudioPalette.MannequinCrimsonBright
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF17181C))
-                        .border(BorderStroke(1.dp, Color(0xFF282A30)), RoundedCornerShape(6.dp))
+                        .background(com.example.ui.theme.StudioPalette.StageSlatePill)
+                        .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderRaised), RoundedCornerShape(6.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
@@ -1114,7 +1114,7 @@ private fun Exercise3DLibraryCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFD4D6DC)
+                        color = com.example.ui.theme.StudioPalette.TextSilver
                     )
                 }
             }
@@ -1159,12 +1159,12 @@ private fun Exercise3DLibraryCard(
                 checked = isDoneToday,
                 motion = tickMotion,
                 checkedContainerColor = vc.green,
-                uncheckedContainerColor = Color(0xFF1A0A0B),
+                uncheckedContainerColor = com.example.ui.theme.StudioPalette.StageCardEmber,
                 checkedBorderColor = vc.green,
-                uncheckedBorderColor = Color(0xFFE50914).copy(alpha = 0.55f),
+                uncheckedBorderColor = com.example.ui.theme.CrimsonAccent.copy(alpha = 0.55f),
                 checkedIconTint = vc.onAccent,
                 showCheckWhenUnchecked = true,
-                uncheckedIconTint = Color(0xFFE50914),
+                uncheckedIconTint = com.example.ui.theme.CrimsonAccent,
                 badgeSize = 36.dp,
                 haloContainerSize = 46.dp,
                 iconSize = 17.dp,
@@ -1214,8 +1214,8 @@ private fun AddCustomExerciseSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF101114))
-                .border(BorderStroke(1.dp, Color(0xFF232429)), RoundedCornerShape(16.dp))
+                .background(com.example.ui.theme.StudioPalette.StageSurfaceAlt)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderStage), RoundedCornerShape(16.dp))
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1232,19 +1232,19 @@ private fun AddCustomExerciseSheet(
                     text = name.ifBlank { "Custom 3D Movement" },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = com.example.ui.theme.ObsidianForeground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "$primaryMuscle · $equipment",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF9A9CA2)
+                    color = com.example.ui.theme.StudioPalette.TextMutedCool
                 )
                 Text(
                     text = "${setsText.ifBlank { "3" }} sets × ${repsText.ifBlank { "10" }} reps · $discipline",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFFF4D58)
+                    color = com.example.ui.theme.StudioPalette.MannequinCrimsonBright
                 )
             }
         }

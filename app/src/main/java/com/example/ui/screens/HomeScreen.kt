@@ -75,11 +75,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -103,7 +107,9 @@ import com.example.data.WellnessLog
 import com.example.data.WorkoutLog
 import com.example.firebase.UserProfile
 import com.example.ui.components.AppUpdateBannerCard
+import com.example.ui.components.BodyWeightProgressCard
 import com.example.ui.components.ChecklistCard
+import com.example.ui.components.QuickWeighInSheet
 import com.example.ui.components.CollapsingWelcomeHero
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.HomeCharyaMiniHeatmapCard
@@ -115,6 +121,7 @@ import com.example.ui.components.HomeUtilityTopBar
 import com.example.ui.components.HomeWorkoutSpotlightCard
 import com.example.ui.components.InteractiveWeekCalendarPager
 import com.example.ui.components.buildTodayFirstDatePills
+import com.example.ui.components.coachmarkTarget
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconTile
 import com.example.ui.components.LinearAccentProgress
@@ -208,6 +215,7 @@ fun HomeScreen(
     trainingProfile: TrainingProfile = TrainingProfile(),
     onToggleHabit: (String) -> Unit = {},
     onLogWaterPour: (Double) -> Unit = {},
+    onLogBodyWeight: (weightKg: Double, targetWeightKg: Double) -> Unit = { _, _ -> },
     unifiedDisciplineDays: List<DailyDisciplineDay> = emptyList()
 ) {
     val vc = VeeryaTheme.colors
@@ -230,6 +238,7 @@ fun HomeScreen(
     var charyaMomentumExpanded by remember { mutableStateOf(false) }
     var checklistExpanded by remember { mutableStateOf(false) }
     var pulseBentoExpanded by remember { mutableStateOf(false) }
+    var showWeighInSheet by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -300,10 +309,44 @@ fun HomeScreen(
 
     val stepFraction = min(stepLog.steps.toFloat() / stepLog.target.coerceAtLeast(1).toFloat(), 1f)
     val baseActivityScore = ((taskFraction * 0.45f + habitFraction * 0.30f + stepFraction * 0.25f) * 100f).roundToInt().coerceIn(0, 100)
-    val useBiometricReadiness = isPro && dailyReadiness != null && dailyReadiness.isBiometricBacked
-    val readinessScore = if (useBiometricReadiness) dailyReadiness!!.score else baseActivityScore
-
     val todaysLogs = remember(foodLogs, todayKey) { foodLogs.filter { it.date == todayKey } }
+    val latestWellness = wellnessLogs.firstOrNull()
+    val todayWellness = remember(wellnessLogs, todayKey) {
+        wellnessLogs.firstOrNull { it.date == todayKey }
+    }
+    val unifiedReadiness = remember(
+        todayWellness,
+        latestWellness,
+        workouts,
+        todaysLogs,
+        nutritionGoal,
+        customization.sleepTargetHours,
+        todayKey
+    ) {
+        com.example.domain.RecoveryCalculator.calculateDailyReadiness(
+            com.example.domain.UnifiedReadinessHelper.buildInput(
+                todayWellness = todayWellness,
+                latestWellness = latestWellness,
+                workouts = workouts,
+                todayFoodLogs = todaysLogs,
+                nutritionGoal = nutritionGoal,
+                sleepTargetHours = customization.sleepTargetHours,
+                referenceDateKey = todayKey
+            )
+        )
+    }
+    val isHealthConnectBacked = remember(todayWellness, latestWellness) {
+        com.example.domain.UnifiedReadinessHelper.isHealthConnectBacked(todayWellness ?: latestWellness)
+    }
+    val useBiometricReadiness = dailyReadiness != null && dailyReadiness.isBiometricBacked && isHealthConnectBacked
+    val readinessScore = if (unifiedReadiness.availableSignals > 0) {
+        unifiedReadiness.score
+    } else if (useBiometricReadiness) {
+        dailyReadiness!!.score
+    } else {
+        baseActivityScore
+    }
+
     val todaysCalories = todaysLogs.sumOf { it.calories }
     val todayCaloriesBurned = remember(workouts, todayKey, customization.bodyWeightKg) {
         workouts
@@ -317,11 +360,6 @@ fun HomeScreen(
     val proteinTarget = nutritionGoal?.targetProtein ?: 160
     val carbsTarget = nutritionGoal?.targetCarbs ?: 220
     val fatsTarget = nutritionGoal?.targetFats ?: 65
-
-    val latestWellness = wellnessLogs.firstOrNull()
-    val todayWellness = remember(wellnessLogs, todayKey) {
-        wellnessLogs.firstOrNull { it.date == todayKey }
-    }
     val completedGoals = goals.count { it.completed }
 
     // Derived live Command Deck metrics
@@ -525,7 +563,9 @@ fun HomeScreen(
         }
     }
 
-    val statusLabel = if (useBiometricReadiness) {
+    val statusLabel = if (unifiedReadiness.availableSignals > 0) {
+        unifiedReadiness.band.label
+    } else if (useBiometricReadiness) {
         dailyReadiness!!.band
     } else when {
         readinessScore >= 80 -> "Optimal"
@@ -584,7 +624,21 @@ fun HomeScreen(
             derivedStateOf { (heroScrollOffsetPx / heroHeightPx).coerceIn(0f, 1f) }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(vc.accent.copy(alpha = 0.14f), Color.Transparent),
+                            center = Offset(size.width * 0.5f, 70.dp.toPx()),
+                            radius = size.width * 0.78f
+                        ),
+                        radius = size.width * 0.78f,
+                        center = Offset(size.width * 0.5f, 70.dp.toPx())
+                    )
+                }
+        ) {
             // 1. FIXED-HEIGHT HERO LAYER (GPU-accelerated graphicsLayer transforms only)
             CollapsingWelcomeHero(
                 greetingTwoLine = greetingTwoLine,
@@ -754,6 +808,7 @@ fun HomeScreen(
                                             },
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .coachmarkTarget(com.example.ui.components.CoachmarkStep.FUEL)
                                                 .testTag("calendar_quick_meal")
                                         )
                                         CalendarQuickChip(
@@ -872,7 +927,8 @@ fun HomeScreen(
                         fuelLabel = "${numberFmt.format(todaysCalories)} kcal",
                         stepsProgress = stepFraction,
                         stepsLabel = numberFmt.format(stepLog.steps),
-                        onNavigate = onNavigate
+                        onNavigate = onNavigate,
+                        modifier = Modifier.coachmarkTarget(com.example.ui.components.CoachmarkStep.CHARYA)
                     )
                 }
 
@@ -882,7 +938,8 @@ fun HomeScreen(
                         trainingProfile = trainingProfile,
                         todayWorkoutSets = todayWorkoutSets,
                         todayKey = todayKey,
-                        onOpenTrain = { onNavigate(ModuleName.Train) }
+                        onOpenTrain = { onNavigate(ModuleName.Train) },
+                        modifier = Modifier.coachmarkTarget(com.example.ui.components.CoachmarkStep.TRAIN)
                     )
                 }
 
@@ -894,7 +951,21 @@ fun HomeScreen(
                         readinessScore = readinessScore,
                         sleepHours = todayWellness?.sleepHours ?: latestWellness?.sleepHours,
                         onLogWaterPour = onLogWaterPour,
-                        onOpenWellness = { onNavigate(ModuleName.Wellness) }
+                        onOpenWellness = { onNavigate(ModuleName.Wellness) },
+                        readinessBandLabel = if (isHealthConnectBacked) "$statusLabel · HC" else statusLabel,
+                        readinessSignalSummary = unifiedReadiness.activeWeightSummary,
+                        modifier = Modifier.coachmarkTarget(com.example.ui.components.CoachmarkStep.SHARE)
+                    )
+                }
+
+                // 4b. BODY WEIGHT & TARGET PROGRESS (Live Bezier trend + Quick Weigh-In tape)
+                item(key = "home_body_weight_progress") {
+                    BodyWeightProgressCard(
+                        currentWeightKg = customization.bodyWeightKg,
+                        targetWeightKg = customization.targetWeightKg,
+                        weightHistory = customization.weightHistory,
+                        weightUnit = customization.weightUnit,
+                        onOpenWeighIn = { showWeighInSheet = true }
                     )
                 }
 
@@ -1159,14 +1230,14 @@ fun HomeScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = if (useBiometricReadiness) "BIOMETRIC READINESS" else "READINESS",
+                                    text = if (isHealthConnectBacked) "READINESS · HEALTH CONNECT" else "READINESS",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = vc.muted
                                 )
                             }
                             PillBadge(
-                                text = if (useBiometricReadiness) "$statusLabel · ${dailyReadiness!!.signalCount}/${dailyReadiness.maxSignals}" else statusLabel,
-                                accentColor = if (readinessScore >= 80) vc.green else vc.accent
+                                text = "$statusLabel · ${unifiedReadiness.availableSignals}/4",
+                                accentColor = if (readinessScore >= 80) vc.green else if (readinessScore >= 40) vc.accent else vc.red
                             )
                         }
 
@@ -1179,11 +1250,21 @@ fun HomeScreen(
                             LumaArcGauge(
                                 progressFraction = readinessScore / 100f,
                                 scoreText = "$readinessScore",
-                                caption = if (useBiometricReadiness) dailyReadiness!!.guidance else "Score",
+                                caption = unifiedReadiness.suggestion,
                                 accentColor = vc.accent,
                                 size = 180.dp
                             )
                         }
+                        Text(
+                            text = unifiedReadiness.activeWeightSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vc.muted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .testTag("home_readiness_signal_summary")
+                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1554,6 +1635,18 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showWeighInSheet) {
+        QuickWeighInSheet(
+            initialWeightKg = customization.bodyWeightKg,
+            initialTargetWeightKg = customization.targetWeightKg,
+            weightUnit = customization.weightUnit,
+            onSave = { weightKg, targetKg ->
+                onLogBodyWeight(weightKg, targetKg)
+            },
+            onDismiss = { showWeighInSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -1674,13 +1767,13 @@ private fun HeroActionPill(
 ) {
     val vc = VeeryaTheme.colors
     val container = when {
-        invertedWhite && vc.isDark -> Color.White
-        invertedWhite && !vc.isDark -> Color(0xFF0A0A0C)
+        invertedWhite && vc.isDark -> vc.foreground
+        invertedWhite && !vc.isDark -> vc.foreground
         else -> vc.accent
     }
     val content = when {
-        invertedWhite && vc.isDark -> Color.Black
-        else -> Color.White
+        invertedWhite -> vc.background
+        else -> vc.onAccent
     }
 
     Surface(

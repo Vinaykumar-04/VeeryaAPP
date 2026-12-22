@@ -130,17 +130,18 @@ fun AacharyaEmblem(
             }
         }
 
+        val vc = VeeryaTheme.colors
         val rimBrush = Brush.linearGradient(
             colors = if (zenMode) {
                 listOf(
                     accentColor.copy(alpha = 0.45f),
-                    Color.White.copy(alpha = 0.16f)
+                    vc.onMedia.copy(alpha = 0.16f)
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.45f),
+                    vc.onMedia.copy(alpha = 0.45f),
                     accentColor.copy(alpha = 0.58f + 0.22f * effectiveBreath),
-                    Color.White.copy(alpha = 0.18f)
+                    vc.onMedia.copy(alpha = 0.18f)
                 )
             }
         )
@@ -149,7 +150,7 @@ fun AacharyaEmblem(
             modifier = Modifier
                 .size(badgeSize)
                 .clip(CircleShape)
-                .background(Color(0xFF07070A))
+                .background(com.example.ui.theme.StudioPalette.StagePanel)
                 .border(BorderStroke(borderWidth, rimBrush), CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -167,7 +168,7 @@ fun AacharyaEmblem(
                         Brush.radialGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.28f)
+                                vc.mediaScrim.copy(alpha = 0.28f)
                             )
                         )
                     )
@@ -190,7 +191,7 @@ fun AacharyaHeaderPill(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = if (vc.zenMode) vc.surfaceElevated else Color(0xFF101016).copy(alpha = if (vc.isDark) 0.88f else 0.94f),
+        color = if (vc.zenMode) vc.surfaceElevated else com.example.ui.theme.StudioPalette.StageSurfaceSoft.copy(alpha = if (vc.isDark) 0.88f else 0.94f),
         border = BorderStroke(
             width = 1.dp,
             color = if (isJoined) vc.accent.copy(alpha = 0.65f) else vc.border
@@ -213,7 +214,7 @@ fun AacharyaHeaderPill(
                 text = "Aacharya",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (vc.zenMode) vc.foreground else Color.White,
+                color = if (vc.zenMode) vc.foreground else vc.onMedia,
                 maxLines = 1
             )
         }
@@ -305,10 +306,10 @@ fun AacharyaComingSoonSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.Black,
-        contentColor = Color.White,
+        containerColor = vc.mediaScrim,
+        contentColor = vc.onMedia,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        scrimColor = Color.Black.copy(alpha = 0.78f),
+        scrimColor = vc.mediaScrim.copy(alpha = 0.78f),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -316,7 +317,7 @@ fun AacharyaComingSoonSheet(
                     .width(40.dp)
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f))
+                    .background(vc.onMedia.copy(alpha = 0.24f))
             )
         }
     ) {
@@ -373,13 +374,13 @@ fun AacharyaComingSoonSheet(
                     text = "Meet Aacharya",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = vc.onMedia
                 )
 
                 Text(
                     text = "Your context-aware personal discipline & fitness strategist — built around your readiness, macros, workouts, and Charya streaks.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = vc.onMedia.copy(alpha = 0.65f),
                     textAlign = TextAlign.Center
                 )
             }
@@ -392,7 +393,7 @@ fun AacharyaComingSoonSheet(
                 Text(
                     text = "TACTICAL PREVIEW PROMPTS",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.52f),
+                    color = vc.onMedia.copy(alpha = 0.52f),
                     letterSpacing = 0.8.sp,
                     modifier = Modifier.padding(start = 4.dp)
                 )
@@ -400,8 +401,8 @@ fun AacharyaComingSoonSheet(
                 aacharyaPreviewPrompts.forEachIndexed { idx, item ->
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF13131B),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+                        color = com.example.ui.theme.StudioPalette.StageSurfaceMid,
+                        border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.09f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("aacharya_preview_prompt_$idx")
@@ -432,12 +433,12 @@ fun AacharyaComingSoonSheet(
                                     text = "\"${item.prompt}\"",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color.White
+                                    color = vc.onMedia
                                 )
                                 Text(
                                     text = item.tag,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.55f)
+                                    color = vc.onMedia.copy(alpha = 0.55f)
                                 )
                             }
                         }
@@ -476,7 +477,7 @@ fun AacharyaComingSoonSheet(
                             text = "You're on the Early Access list",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            color = vc.onMedia
                         )
                     }
                 }

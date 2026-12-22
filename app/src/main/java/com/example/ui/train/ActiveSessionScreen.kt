@@ -5,14 +5,21 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -48,6 +55,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
@@ -63,6 +71,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,8 +85,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -97,10 +109,12 @@ import com.example.data.ActiveSessionDraft
 import com.example.data.AnatomicalMuscle
 import com.example.data.TrainCatalog36
 import com.example.data.WorkoutLog
+import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgressionEngine
 import com.example.domain.SetMilestoneCelebration
 import com.example.ui.components.LumaBentoCard
 import com.example.ui.haptics.LocalVeeryaHaptics
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.VeeryaTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -216,12 +230,52 @@ fun ActiveSessionScreen(
     }
 
     val remainingRestSec = draft.remainingRestSeconds(nowMs)
+    var maxRestWindowSec by remember(draft.restEndEpochMs) {
+        mutableIntStateOf(remainingRestSec.coerceAtLeast(60))
+    }
+    if (remainingRestSec > maxRestWindowSec) maxRestWindowSec = remainingRestSec
+
+    val ambientInfinite = rememberInfiniteTransition(label = "active_stage_ambient")
+    val ambientGlowAlpha by ambientInfinite.animateFloat(
+        initialValue = if (vc.isDark) 0.14f else 0.06f,
+        targetValue = if (vc.isDark) 0.26f else 0.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient_glow_alpha"
+    )
+    val restUrgentPulse by ambientInfinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 460, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rest_urgent_pulse"
+    )
+
+    val miniMuscleReadiness = remember(primaryMuscle) {
+        mapOf(
+            primaryMuscle to MuscleReadinessSnapshot(
+                muscle = primaryMuscle,
+                freshnessPercent = 100,
+                fatigue = 0.9f,
+                recoveryHoursRemaining = 0,
+                weeklyWorkingSets = 0,
+                trainedToday = true,
+                primaryToday = true,
+                involvementPercent = 100
+            )
+        )
+    }
 
     var showAnimationSheet by remember { mutableStateOf(false) }
     var showVariationSheet by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
     var showMinSetsPrompt by remember { mutableStateOf(false) }
     var showNumericDialog by remember { mutableStateOf<String?>(null) } // "WEIGHT" or "REPS"
+    var showPlateCalcSheet by remember { mutableStateOf(false) }
 
     // Lively 3D card-deck swipe physics state (>35% card-width commit threshold with haptic detent)
     val swipeScope = rememberCoroutineScope()
@@ -350,10 +404,24 @@ fun ActiveSessionScreen(
         )
     }
 
-    // ═══ ZERO-CHROME FULL-SCREEN CANVAS ═══
+    // ═══ LIVELY OBSIDIAN FULL-SCREEN STAGE ═══
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(vc.background)
+            .drawBehind {
+                val glowBoost = if (confirmationOverlayAlpha.value > 0.05f) 0.14f else 0f
+                val alpha = (ambientGlowAlpha + glowBoost).coerceAtMost(0.42f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(vc.accent.copy(alpha = alpha), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.36f),
+                        radius = size.width * 0.92f
+                    ),
+                    radius = size.width * 0.92f,
+                    center = Offset(size.width * 0.5f, size.height * 0.36f)
+                )
+            }
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -388,7 +456,7 @@ fun ActiveSessionScreen(
                 }
             }
 
-            // Center: Conditional Rest / HIIT pill inline so centered card never shifts vertically
+            // Center: Exercise progress dots + HIIT badge when in HIIT mode
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -425,6 +493,7 @@ fun ActiveSessionScreen(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable { hiitPaused = !hiitPaused }
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -432,59 +501,36 @@ fun ActiveSessionScreen(
                         }
                     }
                 } else {
-                    AnimatedVisibility(
-                        visible = remainingRestSec > 0,
-                        enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.90f),
-                        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.90f)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = vc.accentSoft,
-                            border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
-                            modifier = Modifier.testTag("active_session_rest_pill")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = formatClock(remainingRestSec),
-                                    color = vc.accent,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.5.sp
-                                )
-                                Text(
-                                    text = "+15s",
-                                    color = vc.foreground,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(vc.surfaceElevated)
-                                        .clickable { onAdjustRestSeconds(15) }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        .testTag("rest_plus_15_button")
-                                )
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(vc.accent)
-                                        .clickable(onClick = onSkipRest)
-                                        .testTag("rest_skip_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SkipNext,
-                                        contentDescription = "Skip rest timer",
-                                        tint = vc.onAccent,
-                                        modifier = Modifier.size(15.dp)
+                        val dotCount = draft.exercises.size.coerceAtMost(8)
+                        repeat(dotCount) { idx ->
+                            val isActiveDot = idx == safeExIndex
+                            val isDoneDot = idx < safeExIndex
+                            Box(
+                                modifier = Modifier
+                                    .height(6.dp)
+                                    .width(if (isActiveDot) 20.dp else 6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isActiveDot -> vc.accent
+                                            isDoneDot -> vc.accent.copy(alpha = 0.55f)
+                                            else -> vc.border
+                                        }
                                     )
-                                }
-                            }
+                            )
                         }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${safeExIndex + 1} / ${draft.exercises.size}",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = vc.muted
+                        )
                     }
                 }
             }
@@ -869,23 +915,44 @@ fun ActiveSessionScreen(
                                     .padding(horizontal = 22.dp, vertical = 22.dp),
                                 verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                // 1. Header: Exercise Name + Minimal Swap & Play Icon Buttons
+                                // 1. Header: Inline mini muscle silhouette + Exercise Name + Swap & Play
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top,
+                                    verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
+                                    // Live compact muscle focus silhouette
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 44.dp, height = 68.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(vc.surfaceField)
+                                            .padding(2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AnatomyFigureCanvas(
+                                            isBackView = primaryMuscle.isPosterior,
+                                            muscleReadiness = miniMuscleReadiness,
+                                            selectedMuscle = primaryMuscle,
+                                            onSelectMuscle = {},
+                                            interactive = false,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(end = 12.dp),
+                                            .padding(end = 8.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
                                             text = currentExercise.displayName,
                                             style = MaterialTheme.typography.headlineSmall.copy(
                                                 fontWeight = FontWeight.ExtraBold,
-                                                letterSpacing = (-0.4).sp
+                                                letterSpacing = (-0.5).sp
                                             ),
                                             color = vc.foreground,
                                             maxLines = 2,
@@ -893,32 +960,32 @@ fun ActiveSessionScreen(
                                             modifier = Modifier.testTag("active_exercise_name")
                                         )
 
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = primaryMuscle.label,
-                                            color = vc.accent,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (lastHistoryEntry != null) {
-                                            val lastWtText = ProgressionEngine.formatWeight(lastHistoryEntry.weight, weightUnit)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
                                             Text(
-                                                text = "· Last $lastWtText × ${lastHistoryEntry.reps}",
-                                                color = vc.muted,
+                                                text = primaryMuscle.label,
+                                                color = vc.accent,
                                                 fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
+                                                fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.testTag("active_last_session_chip")
+                                                overflow = TextOverflow.Ellipsis
                                             )
+                                            if (lastHistoryEntry != null) {
+                                                val lastWtText = ProgressionEngine.formatWeight(lastHistoryEntry.weight, weightUnit)
+                                                Text(
+                                                    text = "· Last $lastWtText × ${lastHistoryEntry.reps}",
+                                                    color = vc.muted,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.testTag("active_last_session_chip")
+                                                )
+                                            }
                                         }
                                     }
-                                }
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1101,9 +1168,13 @@ fun ActiveSessionScreen(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable { onToggleSetOneWarmUp(currentExercise.slotId) }
-                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .clickable {
+                                                haptics.select()
+                                                onToggleSetOneWarmUp(currentExercise.slotId)
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 6.dp)
                                             .testTag("set_one_warmup_toggle")
                                     )
                                 }
@@ -1163,6 +1234,187 @@ fun ActiveSessionScreen(
                                     testTagPrefix = "reps",
                                     modifier = Modifier.weight(1f)
                                 )
+                            }
+
+                            // Compact Barbell Plate Calculator trigger pill
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        haptics.tap()
+                                        showPlateCalcSheet = true
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = vc.surfaceElevated,
+                                    border = BorderStroke(1.dp, vc.border),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("plate_calc_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FitnessCenter,
+                                            contentDescription = "Open plate calculator",
+                                            tint = vc.accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Plates",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = vc.foreground
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 4. Inline Animated Circular Rest Countdown Ring (only when resting)
+                            AnimatedVisibility(
+                                visible = !draft.isHiitMode && remainingRestSec > 0,
+                                enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                                exit = shrinkVertically(tween(180)) + fadeOut(tween(160))
+                            ) {
+                                val targetProgress = (remainingRestSec.toFloat() / maxRestWindowSec.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                                val animSweep by animateFloatAsState(
+                                    targetValue = targetProgress,
+                                    animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+                                    label = "rest_ring_sweep"
+                                )
+                                val isFinalFive = remainingRestSec in 1..5
+                                val ringAccent = if (isFinalFive) vc.red else vc.accent
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = vc.accentSoft,
+                                    border = BorderStroke(1.dp, ringAccent.copy(alpha = 0.40f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("active_session_rest_pill")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(58.dp)
+                                                    .graphicsLayer {
+                                                        val s = if (isFinalFive) restUrgentPulse else 1f
+                                                        scaleX = s
+                                                        scaleY = s
+                                                    }
+                                            ) {
+                                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                                    val strokePx = 5.dp.toPx()
+                                                    val inset = strokePx / 2f
+                                                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                                    drawArc(
+                                                        color = vc.surfaceElevated.copy(alpha = 0.72f),
+                                                        startAngle = 0f,
+                                                        sweepAngle = 360f,
+                                                        useCenter = false,
+                                                        topLeft = Offset(inset, inset),
+                                                        size = arcSize,
+                                                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                                    )
+                                                    drawArc(
+                                                        color = ringAccent,
+                                                        startAngle = -90f,
+                                                        sweepAngle = 360f * animSweep,
+                                                        useCenter = false,
+                                                        topLeft = Offset(inset, inset),
+                                                        size = arcSize,
+                                                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = formatClock(remainingRestSec),
+                                                    fontFamily = PlusJakartaSansFontFamily,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = ringAccent
+                                                )
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = if (isFinalFive) "Get Ready" else "Recover",
+                                                    fontFamily = PlusJakartaSansFontFamily,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = vc.foreground
+                                                )
+                                                Text(
+                                                    text = "Rest timer active",
+                                                    fontSize = 11.sp,
+                                                    color = vc.muted
+                                                )
+                                            }
+                                        }
+
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Surface(
+                                                onClick = {
+                                                    haptics.select()
+                                                    onAdjustRestSeconds(15)
+                                                },
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = vc.surfaceElevated,
+                                                border = BorderStroke(1.dp, vc.border),
+                                                modifier = Modifier
+                                                    .height(48.dp)
+                                                    .testTag("rest_plus_15_button")
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "+15s",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = vc.foreground
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                onClick = {
+                                                    haptics.tap()
+                                                    onSkipRest()
+                                                },
+                                                shape = CircleShape,
+                                                color = vc.accent,
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("rest_skip_button")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.SkipNext,
+                                                        contentDescription = "Skip rest timer",
+                                                        tint = vc.onAccent,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1585,6 +1837,23 @@ fun ActiveSessionScreen(
         )
     }
 
+    // Barbell Plate Calculator Sheet
+    if (showPlateCalcSheet) {
+        PlateCalculatorSheet(
+            initialWeightKg = currentSet.weightKg,
+            weightUnit = weightUnit,
+            onApplyWeightKg = { nextKg ->
+                onUpdateSetValues(
+                    currentExercise.slotId,
+                    currentSet.setNumber,
+                    nextKg,
+                    currentSet.reps
+                )
+            },
+            onDismiss = { showPlateCalcSheet = false }
+        )
+    }
+
     // Finish Session Confirmation
     if (showFinishDialog) {
         AlertDialog(
@@ -1658,7 +1927,7 @@ private fun FocusedMetricStepper(
                     color = vc.surfaceElevated,
                     border = BorderStroke(1.dp, vc.border),
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onDecrement)
                         .testTag("${testTagPrefix}_decrement_button")
@@ -1668,7 +1937,7 @@ private fun FocusedMetricStepper(
                             imageVector = Icons.Rounded.Remove,
                             contentDescription = "Decrease $label",
                             tint = vc.foreground,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1677,15 +1946,17 @@ private fun FocusedMetricStepper(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onTapValue)
                         .testTag("${testTagPrefix}_value_input")
                 ) {
                     Text(
                         text = valueText,
+                        fontFamily = PlusJakartaSansFontFamily,
                         color = if (isMutedPlaceholder) vc.muted else vc.foreground,
-                        fontSize = 24.sp,
+                        fontSize = 32.sp,
+                        letterSpacing = (-1.0).sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
@@ -1696,7 +1967,7 @@ private fun FocusedMetricStepper(
                     color = vc.surfaceElevated,
                     border = BorderStroke(1.dp, vc.border),
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onIncrement)
                         .testTag("${testTagPrefix}_increment_button")
@@ -1706,7 +1977,7 @@ private fun FocusedMetricStepper(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Increase $label",
                             tint = vc.foreground,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

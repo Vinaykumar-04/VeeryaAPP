@@ -60,6 +60,10 @@ import com.example.data.ScheduleWittyQuotes
 import com.example.data.UserScheduleContext
 import com.example.data.WellnessLog
 import com.example.ui.haptics.LocalVeeryaHaptics
+import com.example.ui.theme.GoldBurnished
+import com.example.ui.theme.GoldDeepText
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.GoldSunlit
 import com.example.ui.theme.TapasyaGold
 import com.example.ui.theme.VeeryaTheme
 import java.util.Calendar
@@ -68,11 +72,11 @@ import java.util.Calendar
  * Luxury metallic gold gradient palette reserved for active Veerya Pro Pass profile rings.
  */
 object ProGoldRingTokens {
-    val ChampagneHighlight = Color(0xFFFFF3C4)
-    val SunlitGold = Color(0xFFF2C94C)
-    val RoyalGold = TapasyaGold // #D4AF37
-    val BurnishedGold = Color(0xFFB5821A)
-    val DeepGoldText = Color(0xFF9E6F0C)
+    val ChampagneHighlight = GoldHighlight
+    val SunlitGold = GoldSunlit
+    val RoyalGold = TapasyaGold
+    val BurnishedGold = GoldBurnished
+    val DeepGoldText = GoldDeepText
 
     fun sweepBrush(): Brush = Brush.sweepGradient(
         0.00f to ChampagneHighlight,
@@ -165,7 +169,7 @@ fun ProGoldRingFrame(
                     Icon(
                         imageVector = Icons.Rounded.WorkspacePremium,
                         contentDescription = "Pro Pass active",
-                        tint = Color(0xFF1C1400),
+                        tint = vc.onGold,
                         modifier = Modifier.size(11.dp)
                     )
                 }

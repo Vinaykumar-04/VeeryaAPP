@@ -92,7 +92,30 @@ data class VeeryaColors(
     val orange: Color = SemanticOrange,
     val indigo: Color = SemanticIndigo,
     val cyan: Color = SemanticCyan,
-    val rose: Color = SemanticRose
+    val rose: Color = SemanticRose,
+    val onMedia: Color = ObsidianForeground,
+    val mediaScrim: Color = ObsidianBackground,
+    val mediaCanvas: Color = Color(0xFF050507),
+    val shadow: Color = PureOledBlack,
+    val gold: Color = TapasyaGold,
+    val goldSoft: Color = TapasyaGold.copy(alpha = 0.16f),
+    val meshDark: Color = Color(0xFF0E0E14),
+    val meshLight: Color = Color(0xFFCBD5E1),
+    val surfaceNeutralLight: Color = Color(0xFFE5E5EA),
+    val surfaceNeutralDark: Color = Color(0xFF1C1C24),
+    val cardAlt: Color = Color(0xFF131316),
+    val hairline: Color = Color(0xFF1F1F24),
+    val neutralBadgeBg: Color = Color(0xFF1F1F24),
+    val onBrightSemantic: Color = Color(0xFF04140E),
+    val goldHighlight: Color = Color(0xFFFFF3C4),
+    val goldSunlit: Color = Color(0xFFF2C94C),
+    val goldBurnished: Color = Color(0xFFB5821A),
+    val goldDeepText: Color = Color(0xFF9E6F0C),
+    val onGold: Color = Color(0xFF1C1400),
+    val mannequinCapsuleTop: Color = Color(0xFF25262A),
+    val mannequinCapsuleBottom: Color = Color(0xFF17181B),
+    val mannequinCapsuleBorder: Color = Color(0xFF34363C),
+    val mannequinInactiveLabel: Color = Color(0xFF96989E)
 )
 
 fun parseHexColorOrNull(hex: String?): Color? {
@@ -225,7 +248,10 @@ fun resolveVeeryaColors(
             customAccentHex = customization.customAccentHex,
             dangerBg = Color(0x26FF5A5F),
             dangerBorder = Color(0x66FF5A5F),
-            dangerText = Color(0xFFFFB4B8)
+            dangerText = Color(0xFFFFB4B8),
+            cardAlt = Color(0xFF131316),
+            hairline = Color(0xFF1F1F24),
+            neutralBadgeBg = Color(0xFF1F1F24)
         )
     } else {
         val isPaper = customization.themePresetKey == AppCustomization.PRESET_MONOCHROME_PAPER
@@ -271,7 +297,10 @@ fun resolveVeeryaColors(
             customAccentHex = customization.customAccentHex,
             dangerBg = Color(0x14DC2626),
             dangerBorder = Color(0x33DC2626),
-            dangerText = Color(0xFFB91C1C)
+            dangerText = Color(0xFFB91C1C),
+            cardAlt = Color(0xFFF7F7FA),
+            hairline = Color(0xFFE2E2E6),
+            neutralBadgeBg = Color(0xFFECECF1)
         )
     }
 }

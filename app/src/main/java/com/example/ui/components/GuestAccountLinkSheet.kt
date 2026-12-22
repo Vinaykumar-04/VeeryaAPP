@@ -390,6 +390,12 @@ fun GuestAccountLinkSheet(
                             )
                         }
 
+                        Text(
+                            text = "SMS/OTP verification is on the way. Google and Email linking are active now.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.muted
+                        )
+
                         PrimaryAccentButton(
                             text = if (isLoading) "Sending OTP…" else "Send Verification Code",
                             icon = Icons.Filled.PhoneAndroid,

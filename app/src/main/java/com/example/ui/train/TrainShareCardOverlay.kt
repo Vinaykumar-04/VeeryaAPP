@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +18,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +49,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -58,9 +63,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,29 +75,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.AnatomicalMuscle
 import com.example.data.TrainCatalog36
 import com.example.data.WorkoutLog
@@ -98,6 +113,8 @@ import com.example.domain.DailyDisciplineDay
 import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgressionEngine
 import com.example.ui.haptics.LocalVeeryaHaptics
+import com.example.ui.share.ShareCardPalette
+import com.example.ui.share.ShareCardPaletteExtractor
 import com.example.ui.share.SocialStorySharer
 import com.example.ui.share.SocialTarget
 import com.example.ui.share.StoryShareResult
@@ -299,10 +316,81 @@ fun TrainShareCardOverlay(
     val cardGraphicsLayer = rememberGraphicsLayer()
 
     var customPhotoBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var extractedPalette by remember { mutableStateOf<ShareCardPalette?>(null) }
+    var photoScale by remember { mutableFloatStateOf(1f) }
+    var photoOffsetX by remember { mutableFloatStateOf(0f) }
+    var photoOffsetY by remember { mutableFloatStateOf(0f) }
+    var isPhotoGesturing by remember { mutableStateOf(false) }
+    var cardFrameSize by remember { mutableStateOf(IntSize.Zero) }
+
     var isExporting by remember { mutableStateOf(false) }
     var inlineStatus by remember { mutableStateOf<String?>(null) }
     var showCustomizeDrawer by remember { mutableStateOf(false) }
     var showManualKcalDialog by remember { mutableStateOf(false) }
+
+    // Auto-extract cohesive dark-scrim palette whenever a gallery photo is selected
+    LaunchedEffect(customPhotoBitmap, vc.accent, vc.mediaScrim, vc.onMedia) {
+        val bmp = customPhotoBitmap
+        if (bmp == null) {
+            extractedPalette = null
+        } else {
+            extractedPalette = ShareCardPaletteExtractor.extract(
+                bitmap = bmp,
+                fallbackAccent = vc.accent,
+                fallbackScrim = vc.mediaScrim,
+                fallbackOnMedia = vc.onMedia
+            )
+        }
+    }
+
+    val activeAccent by animateColorAsState(
+        targetValue = extractedPalette?.accent ?: vc.accent,
+        animationSpec = tween(360),
+        label = "share_palette_accent"
+    )
+    val activeHighlight by animateColorAsState(
+        targetValue = extractedPalette?.accentHighlight ?: vc.accent.copy(alpha = 0.90f),
+        animationSpec = tween(360),
+        label = "share_palette_highlight"
+    )
+    val activeScrim by animateColorAsState(
+        targetValue = extractedPalette?.scrimDark ?: vc.mediaScrim,
+        animationSpec = tween(360),
+        label = "share_palette_scrim"
+    )
+    val activeGlassFill by animateColorAsState(
+        targetValue = extractedPalette?.glassSurface ?: vc.onMedia.copy(alpha = 0.08f),
+        animationSpec = tween(360),
+        label = "share_palette_glass_fill"
+    )
+    val activeGlassBorder by animateColorAsState(
+        targetValue = extractedPalette?.glassBorder ?: vc.onMedia.copy(alpha = 0.15f),
+        animationSpec = tween(360),
+        label = "share_palette_glass_border"
+    )
+
+    val clampPhotoOffsets: (Float, Float, Float) -> Pair<Float, Float> = { rawX, rawY, scale ->
+        val bmp = customPhotoBitmap
+        val fw = cardFrameSize.width.toFloat()
+        val fh = cardFrameSize.height.toFloat()
+        if (bmp == null || fw <= 0f || fh <= 0f || bmp.width <= 0 || bmp.height <= 0) {
+            0f to 0f
+        } else {
+            val imgAspect = bmp.width.toFloat() / bmp.height.toFloat()
+            val frameAspect = fw / fh
+            val baseW = if (imgAspect > frameAspect) fh * imgAspect else fw
+            val baseH = if (imgAspect > frameAspect) fh else fw / imgAspect
+            val maxX = ((baseW * scale - fw) / 2f).coerceAtLeast(0f)
+            val maxY = ((baseH * scale - fh) / 2f).coerceAtLeast(0f)
+            rawX.coerceIn(-maxX, maxX) to rawY.coerceIn(-maxY, maxY)
+        }
+    }
+
+    val resetPhotoFrame: () -> Unit = {
+        photoScale = 1f
+        photoOffsetX = 0f
+        photoOffsetY = 0f
+    }
 
     // Selective Input Toggles
     var showCalories by remember { mutableStateOf(true) }
@@ -338,6 +426,7 @@ fun TrainShareCardOverlay(
                     SocialStorySharer.decodePickedPhotoBitmap(context, uri)
                 }
                 if (decoded != null) {
+                    resetPhotoFrame()
                     customPhotoBitmap = decoded
                     haptics.select()
                 } else {
@@ -411,7 +500,7 @@ fun TrainShareCardOverlay(
         }
     }
 
-    val stageObsidian = lerp(vc.background, Color.Black, if (vc.isDark) 0.92f else 0.96f)
+    val stageObsidian = lerp(vc.background, vc.mediaScrim, if (vc.isDark) 0.92f else 0.96f)
 
     Box(
         modifier = Modifier
@@ -452,6 +541,40 @@ fun TrainShareCardOverlay(
                         if (isWidthLimited) Modifier.clip(RoundedCornerShape(20.dp))
                         else Modifier
                     )
+                    .onSizeChanged { cardFrameSize = it }
+                    .then(
+                        if (customPhotoBitmap != null) {
+                            Modifier
+                                .pointerInput(customPhotoBitmap) {
+                                    detectTapGestures(
+                                        onDoubleTap = {
+                                            haptics.select()
+                                            if (photoScale > 1.05f || photoOffsetX != 0f || photoOffsetY != 0f) {
+                                                resetPhotoFrame()
+                                            } else {
+                                                photoScale = 1.9f
+                                            }
+                                        }
+                                    )
+                                }
+                                .pointerInput(customPhotoBitmap, cardFrameSize) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        isPhotoGesturing = true
+                                        val nextScale = (photoScale * zoom).coerceIn(1f, 4f)
+                                        val (cx, cy) = clampPhotoOffsets(
+                                            photoOffsetX + pan.x,
+                                            photoOffsetY + pan.y,
+                                            nextScale
+                                        )
+                                        photoScale = nextScale
+                                        photoOffsetX = cx
+                                        photoOffsetY = cy
+                                    }
+                                }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Box(
                     modifier = Modifier
@@ -467,6 +590,14 @@ fun TrainShareCardOverlay(
                     EditorialStoryCardCanvas(
                         data = effectiveData,
                         customPhotoBitmap = customPhotoBitmap,
+                        photoScale = photoScale,
+                        photoOffsetX = photoOffsetX,
+                        photoOffsetY = photoOffsetY,
+                        activeAccent = activeAccent,
+                        activeHighlight = activeHighlight,
+                        activeScrim = activeScrim,
+                        activeGlassFill = activeGlassFill,
+                        activeGlassBorder = activeGlassBorder,
                         showCalories = showCalories,
                         showTime = showTime,
                         showSteps = showSteps,
@@ -477,6 +608,22 @@ fun TrainShareCardOverlay(
                         topSafePaddingDp = topInsetDp,
                         bottomSafePaddingDp = bottomInsetDp
                     )
+                }
+
+                // Subtle rule-of-thirds crop guide shown ONLY while actively panning/zooming (excluded from export!)
+                if (customPhotoBitmap != null && isPhotoGesturing) {
+                    LaunchedEffect(photoScale, photoOffsetX, photoOffsetY) {
+                        delay(700L)
+                        isPhotoGesturing = false
+                    }
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val lineColor = vc.onMedia.copy(alpha = 0.28f)
+                        val strokeW = 1.dp.toPx()
+                        drawLine(lineColor, Offset(size.width / 3f, 0f), Offset(size.width / 3f, size.height), strokeW)
+                        drawLine(lineColor, Offset(size.width * 2f / 3f, 0f), Offset(size.width * 2f / 3f, size.height), strokeW)
+                        drawLine(lineColor, Offset(0f, size.height / 3f), Offset(size.width, size.height / 3f), strokeW)
+                        drawLine(lineColor, Offset(0f, size.height * 2f / 3f), Offset(size.width, size.height * 2f / 3f), strokeW)
+                    }
                 }
             }
         }
@@ -493,10 +640,10 @@ fun TrainShareCardOverlay(
         ) {
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                color = vc.onMedia.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.16f)),
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onDismiss)
                     .testTag("train_share_back_button")
@@ -505,7 +652,7 @@ fun TrainShareCardOverlay(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = "Back",
-                        tint = Color.White,
+                        tint = vc.onMedia,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -513,7 +660,7 @@ fun TrainShareCardOverlay(
 
             Text(
                 text = "SHARE TO STORY",
-                color = Color.White.copy(alpha = 0.88f),
+                color = vc.onMedia.copy(alpha = 0.88f),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.8.sp
@@ -521,10 +668,10 @@ fun TrainShareCardOverlay(
 
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                color = vc.onMedia.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.16f)),
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onDismiss)
                     .testTag("train_share_close_button")
@@ -533,7 +680,7 @@ fun TrainShareCardOverlay(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close share studio",
-                        tint = Color.White,
+                        tint = vc.onMedia,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -557,7 +704,7 @@ fun TrainShareCardOverlay(
             ) {
                 Text(
                     text = inlineStatus.orEmpty(),
-                    color = Color.White,
+                    color = vc.onMedia,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -584,7 +731,7 @@ fun TrainShareCardOverlay(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = stageObsidian.copy(alpha = 0.90f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.14f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("train_share_customize_drawer")
@@ -603,7 +750,7 @@ fun TrainShareCardOverlay(
                         ) {
                             Text(
                                 text = "GRAPHIC",
-                                color = Color.White.copy(alpha = 0.56f),
+                                color = vc.onMedia.copy(alpha = 0.56f),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(end = 4.dp)
@@ -634,7 +781,7 @@ fun TrainShareCardOverlay(
                         ) {
                             Text(
                                 text = "STATS",
-                                color = Color.White.copy(alpha = 0.56f),
+                                color = vc.onMedia.copy(alpha = 0.56f),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(end = 4.dp)
@@ -728,7 +875,7 @@ fun TrainShareCardOverlay(
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = stageObsidian.copy(alpha = 0.84f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.16f)),
                 modifier = Modifier.testTag("train_share_backdrop_bar")
             ) {
                 Row(
@@ -739,8 +886,9 @@ fun TrainShareCardOverlay(
                     val isPhotoActive = customPhotoBitmap != null
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isPhotoActive) vc.accent else Color.Transparent,
+                        color = if (isPhotoActive) activeAccent else Color.Transparent,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .height(38.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable {
@@ -759,27 +907,64 @@ fun TrainShareCardOverlay(
                             Icon(
                                 imageVector = Icons.Rounded.Image,
                                 contentDescription = "Choose custom photo backdrop",
-                                tint = if (isPhotoActive) vc.onAccent else Color.White.copy(alpha = 0.90f),
+                                tint = if (isPhotoActive) vc.onAccent else vc.onMedia.copy(alpha = 0.90f),
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Choose Photo",
-                                color = if (isPhotoActive) vc.onAccent else Color.White.copy(alpha = 0.92f),
+                                text = if (isPhotoActive) "Change" else "Choose Photo",
+                                color = if (isPhotoActive) vc.onAccent else vc.onMedia.copy(alpha = 0.92f),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
 
+                    if (isPhotoActive && (photoScale > 1.04f || photoOffsetX != 0f || photoOffsetY != 0f)) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = vc.onMedia.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
+                                    haptics.select()
+                                    resetPhotoFrame()
+                                }
+                                .testTag("train_share_reset_crop_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RestartAlt,
+                                    contentDescription = "Reset photo crop",
+                                    tint = vc.onMedia,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Reset",
+                                    color = vc.onMedia,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (!isPhotoActive) vc.accent else Color.Transparent,
+                        color = if (!isPhotoActive) activeAccent else Color.Transparent,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .height(38.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable {
                                 haptics.select()
                                 customPhotoBitmap = null
+                                resetPhotoFrame()
                             }
                             .testTag("train_share_style_button")
                     ) {
@@ -789,7 +974,7 @@ fun TrainShareCardOverlay(
                         ) {
                             Text(
                                 text = "Default",
-                                color = if (!isPhotoActive) vc.onAccent else Color.White.copy(alpha = 0.84f),
+                                color = if (!isPhotoActive) vc.onAccent else vc.onMedia.copy(alpha = 0.84f),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -798,8 +983,9 @@ fun TrainShareCardOverlay(
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (showCustomizeDrawer) Color.White.copy(alpha = 0.18f) else Color.Transparent,
+                        color = if (showCustomizeDrawer) vc.onMedia.copy(alpha = 0.18f) else Color.Transparent,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .height(38.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable {
@@ -816,12 +1002,12 @@ fun TrainShareCardOverlay(
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = "Customize story stats and visuals",
-                                tint = Color.White,
+                                tint = vc.onMedia,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Edit",
-                                color = Color.White,
+                                color = vc.onMedia,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -841,7 +1027,7 @@ fun TrainShareCardOverlay(
                     enabled = !isExporting,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = vc.accent,
+                        containerColor = activeAccent,
                         contentColor = vc.onAccent
                     ),
                     modifier = Modifier
@@ -875,8 +1061,8 @@ fun TrainShareCardOverlay(
                 // Compact Small Share Button (System Share Sheet)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    color = vc.onMedia.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.18f)),
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(16.dp))
@@ -887,7 +1073,7 @@ fun TrainShareCardOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = "Share story card to other apps",
-                            tint = Color.White,
+                            tint = vc.onMedia,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -896,8 +1082,8 @@ fun TrainShareCardOverlay(
                 // Compact Download Button (Gallery)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    color = vc.onMedia.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.18f)),
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(16.dp))
@@ -908,7 +1094,7 @@ fun TrainShareCardOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Download,
                             contentDescription = "Save story card to gallery",
-                            tint = Color.White,
+                            tint = vc.onMedia,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -935,6 +1121,14 @@ fun TrainShareCardOverlay(
 private fun EditorialStoryCardCanvas(
     data: TrainShareCardData,
     customPhotoBitmap: Bitmap?,
+    photoScale: Float,
+    photoOffsetX: Float,
+    photoOffsetY: Float,
+    activeAccent: Color,
+    activeHighlight: Color,
+    activeScrim: Color,
+    activeGlassFill: Color,
+    activeGlassBorder: Color,
     showCalories: Boolean,
     showTime: Boolean,
     showSteps: Boolean,
@@ -947,25 +1141,32 @@ private fun EditorialStoryCardCanvas(
 ) {
     val vc = VeeryaTheme.colors
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
-    val obsidian = Color.Black
-    val cardGlassFill = Color.White.copy(alpha = 0.08f)
-    val cardGlassBorder = Color.White.copy(alpha = 0.15f)
+    val obsidian = activeScrim
+    val cardGlassFill = activeGlassFill
+    val cardGlassBorder = activeGlassBorder
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(obsidian)
     ) {
-        // ═══ 1. DYNAMIC ATMOSPHERIC BACKDROP OR CHOSEN PHOTO ═══
+        // ═══ 1. DYNAMIC ATMOSPHERIC BACKDROP OR DRAGGABLE/ZOOMABLE PHOTO ═══
         if (customPhotoBitmap != null) {
             val img = remember(customPhotoBitmap) { customPhotoBitmap.asImageBitmap() }
             Image(
                 bitmap = img,
                 contentDescription = "Custom story background photo",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = photoScale
+                        scaleY = photoScale
+                        translationX = photoOffsetX
+                        translationY = photoOffsetY
+                    }
             )
-            // Legibility gradient scrim so editorial summary pops cleanly over any photo
+            // Legibility gradient scrim tinted by the photo's extracted dark hue
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -973,24 +1174,39 @@ private fun EditorialStoryCardCanvas(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.0f to obsidian.copy(alpha = 0.28f),
-                                0.38f to obsidian.copy(alpha = 0.18f),
+                                0.38f to obsidian.copy(alpha = 0.16f),
                                 0.62f to obsidian.copy(alpha = 0.72f),
                                 1.0f to obsidian.copy(alpha = 0.96f)
                             )
                         )
                     )
             )
-        } else {
-            // Dynamic Active Theme Accent Spotlight Glow matching the reference mockup
+            // Soft ambient bloom matching the photo's extracted highlight hue
             Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(color = obsidian)
-                // Primary top-left radiant spotlight in active theme accent
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            vc.accent.copy(alpha = 0.92f),
-                            vc.accent.copy(alpha = 0.48f),
-                            vc.accent.copy(alpha = 0.14f),
+                            activeAccent.copy(alpha = 0.26f),
+                            activeHighlight.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.88f, size.height * 0.12f),
+                        radius = size.width * 0.72f
+                    ),
+                    radius = size.width * 0.72f,
+                    center = Offset(size.width * 0.88f, size.height * 0.12f)
+                )
+            }
+        } else {
+            // Dynamic Active Theme Accent Spotlight Glow
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(color = obsidian)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            activeAccent.copy(alpha = 0.92f),
+                            activeAccent.copy(alpha = 0.48f),
+                            activeAccent.copy(alpha = 0.14f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.12f, size.height * 0.08f),
@@ -999,12 +1215,11 @@ private fun EditorialStoryCardCanvas(
                     radius = size.width * 1.15f,
                     center = Offset(size.width * 0.12f, size.height * 0.08f)
                 )
-                // Mid-left warm atmospheric bloom
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            vc.accent.copy(alpha = 0.42f),
-                            vc.accent.copy(alpha = 0.12f),
+                            activeAccent.copy(alpha = 0.42f),
+                            activeAccent.copy(alpha = 0.12f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.08f, size.height * 0.40f),
@@ -1013,12 +1228,11 @@ private fun EditorialStoryCardCanvas(
                     radius = size.width * 0.82f,
                     center = Offset(size.width * 0.08f, size.height * 0.40f)
                 )
-                // Subtle mid-right crimson/accent rim glow
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            vc.accent.copy(alpha = 0.34f),
-                            vc.accent.copy(alpha = 0.08f),
+                            activeAccent.copy(alpha = 0.34f),
+                            activeAccent.copy(alpha = 0.08f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.96f, size.height * 0.48f),
@@ -1030,7 +1244,7 @@ private fun EditorialStoryCardCanvas(
             }
         }
 
-        // ═══ 2. TOP-RIGHT STYLIZED 'V' VEERYACHARYA MONOGRAM ═══
+        // ═══ 2. TOP-RIGHT ORIGINAL VEERYA V APP SYMBOL ═══
         Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -1040,12 +1254,14 @@ private fun EditorialStoryCardCanvas(
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             VeeryaStoryMonogramV(
-                accent = vc.accent,
-                modifier = Modifier.size(width = 58.dp, height = 52.dp)
+                accent = activeAccent,
+                highlight = activeHighlight,
+                onMedia = vc.onMedia,
+                modifier = Modifier.size(54.dp)
             )
             Text(
                 text = "VEERYACHARYA",
-                color = vc.accent.copy(alpha = 0.80f),
+                color = activeHighlight.copy(alpha = 0.86f),
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.0.sp
@@ -1063,7 +1279,7 @@ private fun EditorialStoryCardCanvas(
             // Headline
             Text(
                 text = "TODAY'S SUMMARY",
-                color = Color.White,
+                color = vc.onMedia,
                 fontSize = 27.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 0.4.sp,
@@ -1101,7 +1317,7 @@ private fun EditorialStoryCardCanvas(
                                 modifier = Modifier
                                     .width(1.dp)
                                     .height(44.dp)
-                                    .background(vc.accent.copy(alpha = 0.55f))
+                                    .background(activeAccent.copy(alpha = 0.65f))
                             )
                         }
                         Column(
@@ -1114,7 +1330,7 @@ private fun EditorialStoryCardCanvas(
                             ) {
                                 Text(
                                     text = value,
-                                    color = Color.White,
+                                    color = vc.onMedia,
                                     fontSize = 34.sp,
                                     fontWeight = FontWeight.Black,
                                     lineHeight = 36.sp,
@@ -1122,7 +1338,7 @@ private fun EditorialStoryCardCanvas(
                                 )
                                 Text(
                                     text = unit,
-                                    color = Color.White,
+                                    color = vc.onMedia,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.padding(bottom = 4.dp),
@@ -1131,7 +1347,7 @@ private fun EditorialStoryCardCanvas(
                             }
                             Text(
                                 text = caption,
-                                color = Color.White.copy(alpha = 0.62f),
+                                color = vc.onMedia.copy(alpha = 0.62f),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
                                 letterSpacing = 1.0.sp,
@@ -1175,14 +1391,14 @@ private fun EditorialStoryCardCanvas(
                         Canvas(modifier = Modifier.size(22.dp)) {
                             val stroke = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
                             drawArc(
-                                color = Color.White.copy(alpha = 0.16f),
+                                color = vc.onMedia.copy(alpha = 0.16f),
                                 startAngle = 0f,
                                 sweepAngle = 360f,
                                 useCenter = false,
                                 style = stroke
                             )
                             drawArc(
-                                color = vc.accent,
+                                color = activeAccent,
                                 startAngle = -90f,
                                 sweepAngle = 360f * pillProgress,
                                 useCenter = false,
@@ -1191,7 +1407,7 @@ private fun EditorialStoryCardCanvas(
                         }
                         Text(
                             text = pillText,
-                            color = Color.White,
+                            color = vc.onMedia,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,
@@ -1209,7 +1425,7 @@ private fun EditorialStoryCardCanvas(
                         disciplineDays = data.disciplineDays,
                         streakDays = data.streakDays,
                         showStreak = showStreak,
-                        accent = vc.accent,
+                        accent = activeAccent,
                         glassFill = cardGlassFill,
                         glassBorder = cardGlassBorder
                     )
@@ -1225,6 +1441,7 @@ private fun EditorialStoryCardCanvas(
                         ),
                         streakDays = data.streakDays,
                         showStreak = showStreak,
+                        accent = activeAccent,
                         glassFill = cardGlassFill,
                         glassBorder = cardGlassBorder
                     )
@@ -1234,6 +1451,7 @@ private fun EditorialStoryCardCanvas(
                         muscleReadiness = data.muscleReadiness,
                         streakDays = data.streakDays,
                         showStreak = showStreak,
+                        accent = activeAccent,
                         glassFill = cardGlassFill,
                         glassBorder = cardGlassBorder
                     )
@@ -1242,7 +1460,7 @@ private fun EditorialStoryCardCanvas(
                     if (showStreak && data.streakDays > 0) {
                         Text(
                             text = "${data.streakDays} DAY STREAK",
-                            color = vc.accent,
+                            color = activeAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.4.sp
@@ -1261,7 +1479,7 @@ private fun EditorialStoryCardCanvas(
             ) {
                 Text(
                     text = "TRAIN  ·  FUEL  ·  CHARYA",
-                    color = Color.White.copy(alpha = 0.90f),
+                    color = vc.onMedia.copy(alpha = 0.90f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.8.sp,
@@ -1269,7 +1487,7 @@ private fun EditorialStoryCardCanvas(
                 )
                 Text(
                     text = "ONE SYSTEM. ZERO EXCUSES.",
-                    color = Color.White.copy(alpha = 0.52f),
+                    color = vc.onMedia.copy(alpha = 0.52f),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.6.sp,
@@ -1281,40 +1499,31 @@ private fun EditorialStoryCardCanvas(
 }
 
 /**
- * Stylized bold geometric 'V' monogram matching the Veerya Charya Story emblem.
+ * Original Veerya Charya app V emblem tinted dynamically using the photo-extracted palette.
  */
 @Composable
 private fun VeeryaStoryMonogramV(
     accent: Color,
+    highlight: Color,
+    onMedia: Color,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val leftStroke = Path().apply {
-            moveTo(w * 0.04f, h * 0.06f)
-            lineTo(w * 0.42f, h * 0.06f)
-            lineTo(w * 0.60f, h * 0.68f)
-            lineTo(w * 0.50f, h * 0.96f)
-            close()
-        }
-        val rightWing = Path().apply {
-            moveTo(w * 0.68f, h * 0.06f)
-            lineTo(w * 0.96f, h * 0.06f)
-            lineTo(w * 0.72f, h * 0.46f)
-            close()
-        }
-        drawPath(
-            path = leftStroke,
-            brush = Brush.verticalGradient(
-                colors = listOf(accent, accent.copy(alpha = 0.78f))
-            )
-        )
-        drawPath(
-            path = rightWing,
-            color = accent.copy(alpha = 0.94f)
-        )
-    }
+    Image(
+        painter = painterResource(id = R.drawable.veerya_brand_app_icon_transparent),
+        contentDescription = "Veerya Charya V Emblem",
+        contentScale = ContentScale.Fit,
+        modifier = modifier
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithCache {
+                val gradient = Brush.linearGradient(
+                    colors = listOf(onMedia, highlight, accent)
+                )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(brush = gradient, blendMode = BlendMode.SrcIn)
+                }
+            }
+    )
 }
 
 /**
@@ -1401,7 +1610,7 @@ private fun StoryHeatmapCapsule(
             if (showStreak) {
                 Text(
                     text = "${streakDays.coerceAtLeast(1)} DAY STREAK",
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = VeeryaTheme.colors.onMedia.copy(alpha = 0.62f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.2.sp
@@ -1419,6 +1628,7 @@ private fun StoryDailyRingsCapsule(
     rings: ShareDailyRingsSnapshot,
     streakDays: Int,
     showStreak: Boolean,
+    accent: Color,
     glassFill: Color,
     glassBorder: Color
 ) {
@@ -1441,7 +1651,7 @@ private fun StoryDailyRingsCapsule(
                 val strokeW = 4.6.dp.toPx()
                 val ringGap = 2.4.dp.toPx()
                 val specs = listOf(
-                    vc.accent to rings.charyaProgress.coerceIn(0.05f, 1f),
+                    accent to rings.charyaProgress.coerceIn(0.05f, 1f),
                     vc.orange to rings.trainProgress.coerceIn(0.05f, 1f),
                     vc.green to rings.fuelProgress.coerceIn(0.05f, 1f),
                     vc.cyan to rings.stepsProgress.coerceIn(0.05f, 1f)
@@ -1484,7 +1694,7 @@ private fun StoryDailyRingsCapsule(
                 ) {
                     Text(
                         text = "DAILY RINGS · ${rings.averagePercent}%",
-                        color = Color.White,
+                        color = vc.onMedia,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.0.sp
@@ -1492,7 +1702,7 @@ private fun StoryDailyRingsCapsule(
                     if (showStreak && streakDays > 0) {
                         Text(
                             text = "${streakDays}D",
-                            color = vc.accent,
+                            color = accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -1502,7 +1712,7 @@ private fun StoryDailyRingsCapsule(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    RingLegendDot("Charya", vc.accent)
+                    RingLegendDot("Charya", accent)
                     RingLegendDot("Train", vc.orange)
                     RingLegendDot("Fuel", vc.green)
                     RingLegendDot("Steps", vc.cyan)
@@ -1526,7 +1736,7 @@ private fun RingLegendDot(label: String, color: Color) {
         )
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.72f),
+            color = VeeryaTheme.colors.onMedia.copy(alpha = 0.72f),
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -1541,6 +1751,7 @@ private fun StoryMuscleHeatmapCapsule(
     muscleReadiness: Map<AnatomicalMuscle, MuscleReadinessSnapshot>,
     streakDays: Int,
     showStreak: Boolean,
+    accent: Color,
     glassFill: Color,
     glassBorder: Color
 ) {
@@ -1592,20 +1803,20 @@ private fun StoryMuscleHeatmapCapsule(
             ) {
                 Text(
                     text = "MUSCLE HEATMAP",
-                    color = Color.White,
+                    color = vc.onMedia,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.0.sp
                 )
                 Text(
                     text = "Red: Trained · Green: Ready",
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = vc.onMedia.copy(alpha = 0.65f),
                     fontSize = 10.sp
                 )
                 if (showStreak && streakDays > 0) {
                     Text(
                         text = "$streakDays DAY STREAK",
-                        color = vc.accent,
+                        color = accent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.0.sp
@@ -1627,10 +1838,10 @@ private fun ShareCustomizerPill(
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) accent else Color.White.copy(alpha = 0.10f),
+        color = if (selected) accent else VeeryaTheme.colors.onMedia.copy(alpha = 0.10f),
         border = BorderStroke(
             1.dp,
-            if (selected) accent else Color.White.copy(alpha = 0.16f)
+            if (selected) accent else VeeryaTheme.colors.onMedia.copy(alpha = 0.16f)
         ),
         modifier = modifier
             .height(34.dp)
@@ -1643,7 +1854,7 @@ private fun ShareCustomizerPill(
         ) {
             Text(
                 text = label,
-                color = if (selected) onAccent else Color.White.copy(alpha = 0.86f),
+                color = if (selected) onAccent else VeeryaTheme.colors.onMedia.copy(alpha = 0.86f),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1
@@ -1678,12 +1889,12 @@ private fun ShareCustomizerActionPill(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = Color.White,
+                tint = VeeryaTheme.colors.onMedia,
                 modifier = Modifier.size(13.dp)
             )
             Text(
                 text = label,
-                color = Color.White,
+                color = VeeryaTheme.colors.onMedia,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1

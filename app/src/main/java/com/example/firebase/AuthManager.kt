@@ -94,7 +94,25 @@ object PendingOnboardingStore {
 object GuestSessionStore {
     private const val PREFS_NAME = "veerya_guest_session"
     private const val KEY_IS_LOCAL_GUEST = "is_local_guest"
+    private const val KEY_LAST_ACTIVE_UID = "last_active_uid"
+    private const val KEY_AWAKENING_DONE = "awakening_onboarding_done"
+    private const val KEY_STARTING_LEVEL = "awakening_starting_level"
+    private const val KEY_HAS_SEEN_TUTORIAL = "has_seen_tutorial"
     const val LOCAL_GUEST_UID = "local_guest_device"
+
+    fun hasSeenTutorial(context: Context): Boolean {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_HAS_SEEN_TUTORIAL, false)
+    }
+
+    fun setHasSeenTutorial(context: Context, seen: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAS_SEEN_TUTORIAL, seen)
+            .apply()
+    }
 
     fun isLocalGuest(context: Context): Boolean {
         return context.applicationContext
@@ -108,6 +126,64 @@ object GuestSessionStore {
             .edit()
             .putBoolean(KEY_IS_LOCAL_GUEST, enabled)
             .apply()
+    }
+
+    fun getLastActiveUid(context: Context): String? {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_ACTIVE_UID, null)
+    }
+
+    fun setLastActiveUid(context: Context, uid: String?) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_ACTIVE_UID, uid)
+            .apply()
+    }
+
+    /**
+     * Pure helper: returns true only when a signed-in UID genuinely changed from another
+     * real account and it was NOT a credential-link upgrade of the same UID.
+     */
+    fun shouldResetUserScopedData(
+        previousUid: String?,
+        newUid: String?,
+        isCredentialLinkUpgrade: Boolean
+    ): Boolean {
+        if (isCredentialLinkUpgrade) return false
+        if (newUid.isNullOrBlank()) return false
+        if (previousUid.isNullOrBlank()) return false
+        if (previousUid == LOCAL_GUEST_UID) return false
+        return previousUid != newUid
+    }
+
+    fun isAwakeningDone(context: Context): Boolean {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AWAKENING_DONE, false)
+    }
+
+    fun setAwakeningDone(context: Context, done: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AWAKENING_DONE, done)
+            .apply()
+    }
+
+    fun setStartingLevel(context: Context, level: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_STARTING_LEVEL, level)
+            .apply()
+    }
+
+    fun getStartingLevel(context: Context): String {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_STARTING_LEVEL, "starting_out") ?: "starting_out"
     }
 }
 
@@ -597,17 +673,27 @@ private fun mapPhoneAuthError(e: Exception): String {
     val upper = raw.uppercase()
     return when {
         "OPERATION_NOT_ALLOWED" in upper || "CONFIGURATION_NOT_FOUND" in upper || "BILLING_NOT_ENABLED" in upper ->
-            "Phone sign-in isn't enabled in Firebase yet. Enable Phone under Firebase Console → Authentication → Sign-in method, or continue with Google."
-        "INVALID_PHONE_NUMBER" in upper ->
-            "Invalid phone number format. Include your country code, e.g. +1 or +91."
+            "SMS/OTP verification is on the way. Continue as Guest, Google, or Email for now."
+        "QUOTA_EXCEEDED" in upper || "TOO_MANY_REQUESTS" in upper ->
+            "SMS limit reached right now. SMS/OTP verification is on the way—please use Google or Guest mode."
+        "INVALID_PHONE_NUMBER" in upper || "MISSING_PHONE_NUMBER" in upper ->
+            "Enter a valid 10-digit mobile number with your country code (e.g. +91)."
         "INVALID_VERIFICATION_CODE" in upper ->
             "Incorrect 6-digit OTP code. Check the SMS and try again."
         "SESSION_EXPIRED" in upper ->
             "Verification code expired. Tap Resend Code to get a new SMS."
-        "TOO_MANY_REQUESTS" in upper ->
-            "Too many SMS attempts. Please wait a moment or sign in with Google."
-        raw.isNotBlank() -> raw
-        else -> "Phone authentication failed. Please try again."
+        "APP_NOT_AUTHORIZED" in upper || "MISSING_CLIENT_IDENTIFIER" in upper || "CAPTCHA_CHECK_FAILED" in upper ->
+            "SMS verification isn't authorized on this build yet. Please use Google or Email sign-in."
+        "CREDENTIAL_ALREADY_IN_USE" in upper || "ERROR_CREDENTIAL_ALREADY_IN_USE" in upper ->
+            "This phone number is already linked to another account. Sign in to that account instead."
+        "NETWORK_REQUEST_FAILED" in upper || "ERROR_NETWORK_REQUEST_FAILED" in upper ->
+            "You're offline. Reconnect or continue in Guest mode."
+        "INTERNAL_ERROR" in upper ->
+            "SMS service is temporarily unavailable. Continue with Google or Guest mode."
+        raw.isNotBlank() ->
+            "SMS/OTP verification is on the way. Please continue with Google, Email, or Guest mode."
+        else ->
+            "SMS/OTP verification is on the way. Please continue with Google, Email, or Guest mode."
     }
 }
 
@@ -770,7 +856,9 @@ fun linkGuestWithGoogle(
             }
             try {
                 withContext(NonCancellable) {
+                    val existingUid = currentUser.uid
                     currentUser.linkWithCredential(firebaseCredential).await()
+                    GuestSessionStore.setLastActiveUid(activity.applicationContext, existingUid)
                     GuestSessionStore.setLocalGuest(activity.applicationContext, false)
                 }
                 withContext(Dispatchers.Main.immediate) { onSuccess() }

@@ -50,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,8 +80,10 @@ import com.example.domain.WizardTimeBudget
 import com.example.domain.WizardTrainingAge
 import com.example.domain.WizardWarmUpRestStyle
 import com.example.ui.components.LumaBentoCard
+import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.VeeryaTheme
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private const val TOTAL_WIZARD_QUESTIONS = 11
 
@@ -746,22 +749,72 @@ private fun WizardVariationsAllocationPage(
                         testTagPrefix = "wizard_secondary_sets"
                     )
 
-                    // Live Split Summary Preview
+                    // Live Split Summary Preview + Animated Proportion Bar
+                    val primaryVolume = (safePrimary * answers.primarySetCount).coerceAtLeast(1)
+                    val secondaryVolume = (safeSecondary * answers.secondarySetCount).coerceAtLeast(0)
+                    val totalSetsPlanned = primaryVolume + secondaryVolume
+                    val primaryShare by animateFloatAsState(
+                        targetValue = (primaryVolume.toFloat() / totalSetsPlanned.toFloat()).coerceIn(0.15f, 0.85f),
+                        animationSpec = tween(durationMillis = 320),
+                        label = "wizard_primary_volume_share"
+                    )
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = vc.accentSoft,
                         border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.38f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("wizard_allocation_live_summary")
                     ) {
-                        Text(
-                            text = "${split.label}: $safePrimary Main × ${answers.primarySetCount} sets · $safeSecondary Lighter × ${answers.secondarySetCount} sets",
-                            color = vc.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${split.label}: $safePrimary Main × ${answers.primarySetCount} · $safeSecondary Lighter × ${answers.secondarySetCount}",
+                                    color = vc.accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "$totalSetsPlanned sets",
+                                    color = vc.foreground,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(vc.surfaceElevated),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(primaryShare)
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(vc.accent)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight((1f - primaryShare).coerceAtLeast(0.05f))
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(vc.muted.copy(alpha = 0.45f))
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -781,12 +834,13 @@ private fun AllocationStepperRow(
     testTagPrefix: String
 ) {
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(vc.surfaceField)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -814,26 +868,33 @@ private fun AllocationStepperRow(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             MiniStepButton(
                 icon = Icons.Rounded.Remove,
                 contentDescription = "Decrease $title",
                 enabled = canDecrement,
-                onClick = onDecrement,
+                onClick = {
+                    haptics.select()
+                    onDecrement()
+                },
                 modifier = Modifier.testTag("${testTagPrefix}_dec")
             )
             Text(
                 text = valueLabel,
                 color = vc.foreground,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
             MiniStepButton(
                 icon = Icons.Rounded.Add,
                 contentDescription = "Increase $title",
                 enabled = canIncrement,
-                onClick = onIncrement,
+                onClick = {
+                    haptics.select()
+                    onIncrement()
+                },
                 modifier = Modifier.testTag("${testTagPrefix}_inc")
             )
         }
@@ -847,6 +908,7 @@ private fun WizardQuestionPage(
     onSelectOption: (String) -> Unit
 ) {
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
     val (eyebrow, prompt, selectedKey, options) = remember(stepIndex, answers) {
         when (stepIndex) {
             0 -> Quad(
@@ -949,7 +1011,10 @@ private fun WizardQuestionPage(
             LumaBentoCard(
                 cornerRadius = 18.dp,
                 accentHighlight = isSelected,
-                onClick = { onSelectOption(option.key) },
+                onClick = {
+                    haptics.select()
+                    onSelectOption(option.key)
+                },
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1020,8 +1085,13 @@ private fun BlueprintSummaryPage(
     onOpenVariationSwap: (BlueprintExerciseSpec) -> Unit
 ) {
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
     val primaryCount = blueprint.exercises.count { it.isPrimaryMuscle }
     val secondaryCount = blueprint.exercises.size - primaryCount
+    val totalWorkingSets = blueprint.exercises.sumOf { it.setCount }
+    val estMinutes = ((blueprint.exercises.sumOf { it.setCount * (40 + it.restSeconds) }) / 60f)
+        .roundToInt()
+        .coerceAtLeast(10)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1067,16 +1137,16 @@ private fun BlueprintSummaryPage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     BlueprintStatPill(
-                        label = "${blueprint.daysPerWeek}d / wk",
-                        modifier = Modifier.weight(1f)
+                        label = "${blueprint.daysPerWeek}d/wk · ${primaryCount}M/${secondaryCount}L",
+                        modifier = Modifier.weight(1.25f)
                     )
                     BlueprintStatPill(
-                        label = "${primaryCount}M + ${secondaryCount}L",
-                        modifier = Modifier.weight(1f)
+                        label = "$totalWorkingSets sets",
+                        modifier = Modifier.weight(0.85f)
                     )
                     BlueprintStatPill(
-                        label = "${blueprint.exercises.size} moves",
-                        modifier = Modifier.weight(1f)
+                        label = "~${estMinutes}m",
+                        modifier = Modifier.weight(0.75f)
                     )
                 }
             }
@@ -1143,9 +1213,13 @@ private fun BlueprintSummaryPage(
                             color = vc.surfaceField,
                             border = BorderStroke(1.dp, vc.border),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { onOpenVariationSwap(spec) }
+                                .clickable {
+                                    haptics.tap()
+                                    onOpenVariationSwap(spec)
+                                }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp),
@@ -1176,13 +1250,14 @@ private fun BlueprintSummaryPage(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             MiniStepButton(
                                 icon = Icons.Rounded.Remove,
                                 contentDescription = "Decrease sets",
                                 enabled = spec.setCount > minRoleSets,
                                 onClick = {
+                                    haptics.select()
                                     onUpdateExercise(spec.slotId, null, spec.setCount - 1, null, null, null, null)
                                 }
                             )
@@ -1197,6 +1272,7 @@ private fun BlueprintSummaryPage(
                                 contentDescription = "Increase sets",
                                 enabled = spec.setCount < ProgressionEngine.MAX_WORKING_SETS,
                                 onClick = {
+                                    haptics.select()
                                     onUpdateExercise(spec.slotId, null, spec.setCount + 1, null, null, null, null)
                                 }
                             )
@@ -1204,13 +1280,14 @@ private fun BlueprintSummaryPage(
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             MiniStepButton(
                                 icon = Icons.Rounded.Remove,
                                 contentDescription = "Decrease rest timer",
                                 enabled = spec.restSeconds > 20,
                                 onClick = {
+                                    haptics.select()
                                     onUpdateExercise(spec.slotId, null, null, null, null, spec.restSeconds - 15, null)
                                 }
                             )
@@ -1225,6 +1302,7 @@ private fun BlueprintSummaryPage(
                                 contentDescription = "Increase rest timer",
                                 enabled = spec.restSeconds < 210,
                                 onClick = {
+                                    haptics.select()
                                     onUpdateExercise(spec.slotId, null, null, null, null, spec.restSeconds + 15, null)
                                 }
                             )
@@ -1235,15 +1313,17 @@ private fun BlueprintSummaryPage(
                             color = if (spec.includeSetOneWarmUp) vc.accentSoft else vc.surfaceField,
                             border = BorderStroke(1.dp, if (spec.includeSetOneWarmUp) vc.accent else vc.border),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .height(36.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable {
+                                    haptics.select()
                                     onUpdateExercise(spec.slotId, null, null, null, null, null, !spec.includeSetOneWarmUp)
                                 }
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp)
                             ) {
                                 Text(
                                     text = "W",
@@ -1299,6 +1379,7 @@ private fun MiniStepButton(
         color = vc.surfaceField,
         border = BorderStroke(1.dp, vc.border),
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(36.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)

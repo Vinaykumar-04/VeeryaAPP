@@ -64,8 +64,8 @@ import kotlin.math.roundToInt
 
 private val BrandCrimsonCore = CrimsonAccent
 private val BrandTapasyaGoldCore = TapasyaGold
-private val BrandTapasyaGoldHighlight = Color(0xFFFFE082)
-private val BrandEmerald = Color(0xFF10B981)
+private val BrandTapasyaGoldHighlight = com.example.ui.theme.BrandGoldHighlight
+private val BrandEmerald = com.example.ui.theme.SwatchEmerald
 
 private data class BrandLogoTintOption(
     val key: String,
@@ -125,12 +125,12 @@ fun resolveBrandLogoPalette(
             activeSourceLabel = "Crimson"
         )
         AppCustomization.LOGO_TINT_PLATINUM -> {
-            val mark = if (isDarkSurface) Color.White else Color(0xFF111114)
+            val mark = if (isDarkSurface) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextDarkBrand
             ResolvedBrandLogoPalette(
                 logoTintColor = mark,
-                primaryGlowColor = Color(0xFFE4E4EC),
-                secondaryGlowColor = Color.White,
-                rimColor = Color(0xFFD4D4DC),
+                primaryGlowColor = com.example.ui.theme.SwatchPlatinum,
+                secondaryGlowColor = com.example.ui.theme.ObsidianForeground,
+                rimColor = com.example.ui.theme.SwatchPlatinumRim,
                 activeSourceLabel = "Platinum"
             )
         }
@@ -180,12 +180,12 @@ fun resolveBrandLogoPalette(
                     activeSourceLabel = "Auto · Crimson"
                 )
                 customization.accentKey == AppCustomization.ACCENT_PLATINUM -> {
-                    val mark = if (isDarkSurface) Color.White else Color(0xFF141418)
+                    val mark = if (isDarkSurface) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextDarkAlt
                     ResolvedBrandLogoPalette(
                         logoTintColor = mark,
-                        primaryGlowColor = Color(0xFFE4E4EC),
-                        secondaryGlowColor = Color.White,
-                        rimColor = Color(0xFFD4D4DC),
+                        primaryGlowColor = com.example.ui.theme.SwatchPlatinum,
+                        secondaryGlowColor = com.example.ui.theme.ObsidianForeground,
+                        rimColor = com.example.ui.theme.SwatchPlatinumRim,
                         activeSourceLabel = "Auto · Platinum"
                     )
                 }
@@ -371,7 +371,7 @@ fun VeeryaCenteredBrandLogo(
                     scaleY = scaleFactor
                 }
                 .clip(frameShape)
-                .background(if (darkSurface) Color(0xFF0A0A0D) else Color(0xFFF5F5F7))
+                .background(if (darkSurface) com.example.ui.theme.StudioPalette.StageCharcoal else com.example.ui.theme.StudioPalette.StageLightSurface)
                 .border(
                     BorderStroke(1.25.dp, animatedRim.copy(alpha = 0.56f)),
                     frameShape
@@ -488,7 +488,7 @@ private fun BrandLogoCustomizerControls(
         ),
         BrandLogoTintOption(AppCustomization.LOGO_TINT_CRIMSON, "Crimson", BrandCrimsonCore),
         BrandLogoTintOption(AppCustomization.LOGO_TINT_GOLD, "Tapasya", BrandTapasyaGoldCore),
-        BrandLogoTintOption(AppCustomization.LOGO_TINT_PLATINUM, "Platinum", Color.White),
+        BrandLogoTintOption(AppCustomization.LOGO_TINT_PLATINUM, "Platinum", com.example.ui.theme.ObsidianForeground),
         BrandLogoTintOption(AppCustomization.LOGO_TINT_EMERALD, "Emerald", BrandEmerald)
     )
 
@@ -506,7 +506,7 @@ private fun BrandLogoCustomizerControls(
                 .fillMaxWidth()
                 .height(156.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF050507))
+                .background(vc.mediaCanvas)
                 .border(
                     BorderStroke(1.dp, activePalette.rimColor.copy(alpha = 0.32f)),
                     RoundedCornerShape(18.dp)
@@ -545,7 +545,7 @@ private fun BrandLogoCustomizerControls(
                         text = activePalette.activeSourceLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.90f),
+                        color = vc.onMedia.copy(alpha = 0.90f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -728,7 +728,7 @@ private fun BrandLogoCustomizerControls(
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = vc.onAccent,
                     checkedTrackColor = vc.accent,
-                    uncheckedThumbColor = Color.White,
+                    uncheckedThumbColor = vc.onMedia,
                     uncheckedTrackColor = vc.surfaceField,
                     uncheckedBorderColor = Color.Transparent
                 ),

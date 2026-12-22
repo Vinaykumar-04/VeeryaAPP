@@ -818,7 +818,7 @@ fun MinimalTodaySplitHubCard(
                                     uncheckedContainerColor = vc.accentSoft,
                                     checkedBorderColor = vc.green,
                                     uncheckedBorderColor = vc.accent.copy(alpha = 0.55f),
-                                    checkedIconTint = Color.White,
+                                    checkedIconTint = vc.onMedia,
                                     showCheckWhenUnchecked = true,
                                     uncheckedIconTint = vc.accent,
                                     badgeSize = 36.dp,

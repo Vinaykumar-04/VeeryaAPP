@@ -47,20 +47,24 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AppIconBackground
 import com.example.ui.haptics.LocalVeeryaHaptics
+import com.example.ui.theme.IconBgCrimson
+import com.example.ui.theme.IconBgEmerald
+import com.example.ui.theme.IconBgObsidian
+import com.example.ui.theme.IconBgRoyalGold
 import com.example.ui.theme.VeeryaTheme
 
 private fun AppIconBackground.toComposeBgColor(): Color = when (this) {
-    AppIconBackground.OBSIDIAN -> Color(0xFF000000)
-    AppIconBackground.CRIMSON -> Color(0xFFD11A2A)
-    AppIconBackground.EMERALD -> Color(0xFF064E3B)
-    AppIconBackground.ROYAL_GOLD -> Color(0xFFF59E0B)
+    AppIconBackground.OBSIDIAN -> IconBgObsidian
+    AppIconBackground.CRIMSON -> IconBgCrimson
+    AppIconBackground.EMERALD -> IconBgEmerald
+    AppIconBackground.ROYAL_GOLD -> IconBgRoyalGold
 }
 
-private fun AppIconBackground.toComposeFgTint(): Color? = when (this) {
+private fun AppIconBackground.toComposeFgTint(onMedia: Color, onBright: Color): Color? = when (this) {
     AppIconBackground.OBSIDIAN -> null
-    AppIconBackground.CRIMSON -> Color.White
+    AppIconBackground.CRIMSON -> onMedia
     AppIconBackground.EMERALD -> null
-    AppIconBackground.ROYAL_GOLD -> Color.Black
+    AppIconBackground.ROYAL_GOLD -> onBright
 }
 
 @Composable
@@ -110,7 +114,7 @@ fun AppIconSwitcherCard(
                     painter = painterResource(id = R.drawable.veerya_brand_app_icon_transparent),
                     contentDescription = "Active Veerya Charya app icon preview: ${selectedIcon.displayName}",
                     contentScale = ContentScale.Fit,
-                    colorFilter = selectedIcon.toComposeFgTint()?.let { ColorFilter.tint(it) },
+                    colorFilter = selectedIcon.toComposeFgTint(vc.onMedia, vc.onBrightSemantic)?.let { ColorFilter.tint(it) },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(7.dp)
@@ -167,7 +171,7 @@ fun AppIconSwitcherCard(
                 val isSelected = selectedIcon == bg
                 val isLocked = bg.requiresProOrRank && !isRoyalGoldUnlocked
                 val bgColor = bg.toComposeBgColor()
-                val fgTint = bg.toComposeFgTint()
+                val fgTint = bg.toComposeFgTint(vc.onMedia, vc.onBrightSemantic)
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -219,7 +223,7 @@ fun AppIconSwitcherCard(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = "${bg.displayName} selected",
-                                    tint = if (vc.isDark) Color.Black else Color.White,
+                                    tint = vc.background,
                                     modifier = Modifier.size(11.dp)
                                 )
                             }
@@ -230,13 +234,13 @@ fun AppIconSwitcherCard(
                                     .padding(2.dp)
                                     .size(16.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.78f)),
+                                    .background(vc.mediaScrim.copy(alpha = 0.78f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Lock,
                                     contentDescription = "Unlock Royal Gold via Veerya Pro or Maharathi rank",
-                                    tint = Color(0xFFF59E0B),
+                                    tint = vc.amber,
                                     modifier = Modifier.size(10.dp)
                                 )
                             }
@@ -274,7 +278,7 @@ fun AppIconSwitcherCard(
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = vc.onAccent,
                         checkedTrackColor = vc.accent,
-                        uncheckedThumbColor = Color.White,
+                        uncheckedThumbColor = vc.onMedia,
                         uncheckedTrackColor = vc.surfaceField,
                         uncheckedBorderColor = Color.Transparent
                     )

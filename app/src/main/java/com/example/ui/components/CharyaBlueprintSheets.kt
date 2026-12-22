@@ -517,7 +517,7 @@ fun GuidedCharyaSetupSheet(
                                         text = dayLetter,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (active) Color.White else vc.muted
+                                        color = if (active) vc.onAccent else vc.muted
                                     )
                                 }
                             }
@@ -656,7 +656,7 @@ fun GuidedCharyaSetupSheet(
                             }
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
+                            checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent
                         ),
                         modifier = Modifier.testTag("charya_reminder_toggle")
@@ -794,7 +794,7 @@ fun GuidedCharyaSetupSheet(
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = "Add Day 1 task",
-                                tint = Color.White,
+                                tint = vc.onAccent,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -1175,7 +1175,7 @@ fun CharyaDayWorkspaceSheet(
                         Icon(
                             imageVector = if (timerRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = if (timerRunning) "Pause timer" else "Start timer",
-                            tint = Color.White,
+                            tint = if (timerRunning) vc.foreground else vc.onAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
@@ -1188,7 +1188,7 @@ fun CharyaDayWorkspaceSheet(
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = if (timerRunning) vc.foreground else vc.onAccent
                         )
                     }
                 }
@@ -1312,7 +1312,7 @@ fun CharyaDayWorkspaceSheet(
                             Icon(
                                 imageVector = Icons.Filled.Check,
                                 contentDescription = "Completed day $dayNum",
-                                tint = if (isSelected) Color.White else vc.green,
+                                tint = if (isSelected) vc.onAccent else vc.green,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -1322,7 +1322,7 @@ fun CharyaDayWorkspaceSheet(
                             fontWeight = if (isSelected || isDone) FontWeight.Bold else FontWeight.Medium,
                             color = when {
                                 isSelected && isTomorrowLocked -> vc.foreground
-                                isSelected -> Color.White
+                                isSelected -> vc.onAccent
                                 isDone -> vc.green
                                 isTomorrowLocked -> vc.amber
                                 isHardLocked -> vc.muted.copy(alpha = 0.65f)
@@ -1489,7 +1489,7 @@ fun CharyaDayWorkspaceSheet(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = "Checked",
-                                    tint = Color.White,
+                                    tint = vc.onBrightSemantic,
                                     modifier = Modifier.size(15.dp)
                                 )
                             } else if (isSelectedDayStrictlyLocked) {
@@ -1567,7 +1567,7 @@ fun CharyaDayWorkspaceSheet(
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = "Add task",
-                        tint = Color.White,
+                        tint = vc.onAccent,
                         modifier = Modifier.size(22.dp)
                     )
                 }

@@ -201,60 +201,33 @@ fun SessionCompleteScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = vc.muted
                 )
-                val (milestonePillLabel, fallbackCongratulatoryLine) = remember(
-                    report.prCount,
-                    report.prExerciseNames,
-                    report.milestoneWeightsKg,
-                    report.totalWorkingSets,
-                    report.totalVolumeKg
-                ) {
-                    ProgressionEngine.buildSessionCongratulatorySummary(
-                        prCount = report.prCount,
-                        prExerciseNames = report.prExerciseNames,
-                        milestoneWeightsKg = report.milestoneWeightsKg,
-                        totalWorkingSets = report.totalWorkingSets,
-                        totalVolumeKg = report.totalVolumeKg
-                    )
-                }
-                val earnedLine = report.congratulatoryLine.ifBlank { fallbackCongratulatoryLine }
-                if (milestonePillLabel != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                if (report.prCount > 0 || report.prExerciseNames.isNotEmpty()) {
+                    val primaryPrName = report.prExerciseNames.firstOrNull()
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = vc.accentSoft,
-                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.58f)),
-                        modifier = Modifier.testTag("session_complete_milestone_pill")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.EmojiEvents,
-                                contentDescription = "Session milestone",
-                                tint = vc.accent,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = milestonePillLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = vc.accent,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
-                if (earnedLine.isNotBlank()) {
-                    Text(
-                        text = earnedLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (milestonePillLabel != null) vc.foreground.copy(alpha = 0.88f) else vc.muted,
-                        textAlign = TextAlign.Center,
+                        border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                            .testTag("session_complete_congratulatory_line")
-                    )
+                            .padding(top = 6.dp)
+                            .testTag("session_complete_milestone_pill")
+                    ) {
+                        Text(
+                            text = if (report.prCount == 1) "1 NEW PR" else "${report.prCount} NEW PRs",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vc.accent,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                    if (!primaryPrName.isNullOrBlank()) {
+                        Text(
+                            text = "New personal record on $primaryPrName. Earned, not wished.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = vc.foreground.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
             }
 

@@ -191,8 +191,8 @@ fun VeeryaLogo3DStage(
                 .fillMaxWidth()
                 .height(272.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF040406))
-                .border(BorderStroke(1.dp, Color(0x22FFFFFF)), RoundedCornerShape(18.dp))
+                .background(com.example.ui.theme.StudioPalette.StageMonolith)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.WhiteAlpha13), RoundedCornerShape(18.dp))
                 .clipToBounds()
                 .pointerInput(Unit) {
                     detectDragGestures(
@@ -268,12 +268,12 @@ fun VeeryaLogo3DStage(
                 Text(
                     text = "01 // FORGED MONOLITH",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF71717A)
+                    color = com.example.ui.theme.StudioPalette.TextMutedZinc
                 )
                 Text(
                     text = if (isDragging) "ACTIVE INSPECT" else finishMode.label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isDragging) CrimsonAccentBright else Color(0xFF71717A)
+                    color = if (isDragging) CrimsonAccentBright else com.example.ui.theme.StudioPalette.TextMutedZinc
                 )
             }
 
@@ -290,7 +290,7 @@ fun VeeryaLogo3DStage(
                 Text(
                     text = "YAW $yawFmt   PITCH $pitchFmt",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF71717A),
+                    color = com.example.ui.theme.StudioPalette.TextMutedZinc,
                     letterSpacing = 0.8.sp
                 )
                 Text(
@@ -337,8 +337,8 @@ fun VeeryaLogo3DStage(
                         fontSize = wordmarkFontSize,
                         letterSpacing = if (compactStage) 4.2.sp else 5.4.sp,
                         color = when (finishMode) {
-                            VeeryaFinishMode.STEALTH -> Color(0xFFD4D4D8)
-                            else -> Color.White
+                            VeeryaFinishMode.STEALTH -> com.example.ui.theme.StudioPalette.StageZincLight
+                            else -> com.example.ui.theme.ObsidianForeground
                         },
                         maxLines = 1,
                         modifier = Modifier.graphicsLayer {
@@ -357,7 +357,7 @@ fun VeeryaLogo3DStage(
                             val beamX = size.width * laserReveal.value
                             // Mask unrevealed right portion cleanly
                             drawRect(
-                                color = Color(0xFF040406),
+                                color = com.example.ui.theme.StudioPalette.StageMonolith,
                                 topLeft = Offset(beamX, -6.dp.toPx()),
                                 size = androidx.compose.ui.geometry.Size(size.width - beamX + 8.dp.toPx(), size.height + 12.dp.toPx())
                             )
@@ -387,9 +387,9 @@ fun VeeryaLogo3DStage(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) CrimsonAccent else Color(0xFF0C0C0F))
+                        .background(if (selected) CrimsonAccent else com.example.ui.theme.StudioPalette.StageCardDark)
                         .border(
-                            BorderStroke(1.dp, if (selected) CrimsonAccent else Color(0x1EFFFFFF)),
+                            BorderStroke(1.dp, if (selected) CrimsonAccent else com.example.ui.theme.StudioPalette.WhiteAlpha12),
                             RoundedCornerShape(10.dp)
                         )
                         .testTag("welcome_finish_${mode.name.lowercase()}")
@@ -403,7 +403,7 @@ fun VeeryaLogo3DStage(
                     Text(
                         text = mode.label,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) Color.White else Color(0xFF8E8E98),
+                        color = if (selected) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.StageMutedCool,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -441,8 +441,8 @@ fun ForgedVeeryaEmblem3D(
         // 1. Grounded brutal drop-cast shadow
         val shadowDropY = 7.dp.toPx()
         withTransform({ translate(left = -rotY * 0.25f, top = shadowDropY + rotX * 0.15f) }) {
-            drawPath(vPath, color = Color.Black.copy(alpha = 0.72f))
-            drawPath(leafFullPath, color = Color.Black.copy(alpha = 0.72f))
+            drawPath(vPath, color = com.example.ui.theme.PureOledBlack.copy(alpha = 0.72f))
+            drawPath(leafFullPath, color = com.example.ui.theme.PureOledBlack.copy(alpha = 0.72f))
         }
 
         // 2. Precision 12-layer CNC metallic extrusion stack
@@ -451,14 +451,14 @@ fun ForgedVeeryaEmblem3D(
         val stepY = (rotX / 24f) * 0.75.dp.toPx() + 0.36.dp.toPx()
 
         val vExtrudeBase = when (finishMode) {
-            VeeryaFinishMode.FORGED -> Color(0xFF3A3A44)
-            VeeryaFinishMode.CRIMSON -> Color(0xFF6A080F)
-            VeeryaFinishMode.STEALTH -> Color(0xFF1A1A20)
+            VeeryaFinishMode.FORGED -> com.example.ui.theme.StudioPalette.StageForgedExtrude
+            VeeryaFinishMode.CRIMSON -> com.example.ui.theme.StudioPalette.EmberForgedExtrude
+            VeeryaFinishMode.STEALTH -> com.example.ui.theme.StudioPalette.StageStealthBase
         }
         val leafExtrudeBase = when (finishMode) {
-            VeeryaFinishMode.FORGED -> Color(0xFF6B070E)
-            VeeryaFinishMode.CRIMSON -> Color(0xFF54050B)
-            VeeryaFinishMode.STEALTH -> Color(0xFF4F050B)
+            VeeryaFinishMode.FORGED -> com.example.ui.theme.StudioPalette.EmberForgedLeaf
+            VeeryaFinishMode.CRIMSON -> com.example.ui.theme.StudioPalette.EmberCrimsonLeaf
+            VeeryaFinishMode.STEALTH -> com.example.ui.theme.StudioPalette.EmberStealthLeaf
         }
 
         for (i in layers downTo 1) {
@@ -479,20 +479,24 @@ fun ForgedVeeryaEmblem3D(
         val vPrimaryBrush = when (finishMode) {
             VeeryaFinishMode.FORGED -> Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFFFFFFFF),
-                    Color(0xFFD6D6DE),
-                    Color(0xFFF4F4F8)
+                    com.example.ui.theme.ObsidianForeground,
+                    com.example.ui.theme.StudioPalette.StageForgedMid,
+                    com.example.ui.theme.StudioPalette.StageForgedPeak
                 ),
                 start = Offset(w * (0.1f + lightBias * 0.25f), 0f),
                 end = Offset(w * 0.65f, h)
             )
             VeeryaFinishMode.CRIMSON -> Brush.linearGradient(
-                colors = listOf(CrimsonAccentBright, CrimsonAccent, Color(0xFF8F0A13)),
+                colors = listOf(CrimsonAccentBright, CrimsonAccent, com.example.ui.theme.StudioPalette.EmberCrimsonDark),
                 start = Offset(w * (0.1f + lightBias * 0.25f), 0f),
                 end = Offset(w * 0.65f, h)
             )
             VeeryaFinishMode.STEALTH -> Brush.linearGradient(
-                colors = listOf(Color(0xFF282830), Color(0xFF141418), Color(0xFF222229)),
+                colors = listOf(
+                    com.example.ui.theme.StudioPalette.StageStealthLit,
+                    com.example.ui.theme.StudioPalette.TextDarkAlt,
+                    com.example.ui.theme.StudioPalette.StageStealthMid
+                ),
                 start = Offset(0f, 0f),
                 end = Offset(w * 0.65f, h)
             )
@@ -503,7 +507,7 @@ fun ForgedVeeryaEmblem3D(
         clipPath(vPath) {
             drawPath(
                 path = vRightFacet,
-                color = Color.Black.copy(alpha = (0.18f - lightBias * 0.08f).coerceIn(0.06f, 0.28f))
+                color = com.example.ui.theme.PureOledBlack.copy(alpha = (0.18f - lightBias * 0.08f).coerceIn(0.06f, 0.28f))
             )
         }
 
@@ -512,7 +516,7 @@ fun ForgedVeeryaEmblem3D(
             path = vPath,
             color = when (finishMode) {
                 VeeryaFinishMode.STEALTH -> CrimsonAccent.copy(alpha = 0.65f)
-                else -> Color.White.copy(alpha = 0.52f)
+                else -> com.example.ui.theme.ObsidianForeground.copy(alpha = 0.52f)
             },
             style = Stroke(width = 0.9.dp.toPx(), join = StrokeJoin.Miter)
         )
@@ -526,9 +530,9 @@ fun ForgedVeeryaEmblem3D(
             )
             else -> Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFFFF4D55),
+                    com.example.ui.theme.StudioPalette.EmberLeafHighlight,
                     CrimsonAccent,
-                    Color(0xFFC2121B)
+                    com.example.ui.theme.StudioPalette.EmberCrimsonEdge
                 ),
                 start = Offset(w * (0.94f + lightBias * 0.12f), h * 0.10f),
                 end = Offset(w * 0.50f, h * 0.60f)
@@ -536,8 +540,8 @@ fun ForgedVeeryaEmblem3D(
         }
         val lowerLeafBrush = Brush.linearGradient(
             colors = listOf(
-                Color(0xFFBA0F18),
-                Color(0xFF8A0810)
+                com.example.ui.theme.StudioPalette.EmberLeafMid,
+                com.example.ui.theme.StudioPalette.EmberLeafShadow
             ),
             start = Offset(w * 0.92f, h * 0.16f),
             end = Offset(w * 0.54f, h * 0.62f)
@@ -548,7 +552,7 @@ fun ForgedVeeryaEmblem3D(
             drawPath(path = leafLowerFacet, brush = lowerLeafBrush)
             // Razor-sharp bright specular midrib ridge line down the leaf spine
             drawLine(
-                color = Color.White.copy(alpha = (0.45f + lightBias * 0.20f).coerceIn(0.20f, 0.72f)),
+                color = com.example.ui.theme.ObsidianForeground.copy(alpha = (0.45f + lightBias * 0.20f).coerceIn(0.20f, 0.72f)),
                 start = Offset(w * 0.545f, h * 0.585f),
                 end = Offset(w * 0.925f, h * 0.145f),
                 strokeWidth = 1.0.dp.toPx(),
@@ -557,7 +561,7 @@ fun ForgedVeeryaEmblem3D(
         }
         drawPath(
             path = leafFullPath,
-            color = Color.White.copy(alpha = 0.34f),
+            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.34f),
             style = Stroke(width = 0.85.dp.toPx(), join = StrokeJoin.Miter)
         )
 
@@ -566,9 +570,9 @@ fun ForgedVeeryaEmblem3D(
         val glintBrush = Brush.linearGradient(
             colors = listOf(
                 Color.Transparent,
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.62f),
-                Color.White.copy(alpha = 0.08f),
+                com.example.ui.theme.ObsidianForeground.copy(alpha = 0.08f),
+                com.example.ui.theme.ObsidianForeground.copy(alpha = 0.62f),
+                com.example.ui.theme.ObsidianForeground.copy(alpha = 0.08f),
                 Color.Transparent
             ),
             start = Offset(beamCenter - w * 0.14f, 0f),
@@ -665,7 +669,7 @@ private fun DrawScope.drawBrutalArchitecturalGrid(
     val parallaxX = -rotY * 0.45f
     val parallaxY = rotX * 0.35f
 
-    val gridColor = Color(0x0EFFFFFF)
+    val gridColor = com.example.ui.theme.StudioPalette.WhiteAlpha05
     val cell = 36.dp.toPx()
     var x = (cx + parallaxX) % cell
     while (x < w) {
@@ -679,7 +683,7 @@ private fun DrawScope.drawBrutalArchitecturalGrid(
     }
 
     // Precision central crosshair axes
-    val axisColor = Color(0x16FFFFFF)
+    val axisColor = com.example.ui.theme.StudioPalette.WhiteAlpha085
     drawLine(axisColor, Offset(cx + parallaxX * 0.5f, 28.dp.toPx()), Offset(cx + parallaxX * 0.5f, h - 28.dp.toPx()), strokeWidth = 0.8.dp.toPx())
     drawLine(axisColor, Offset(24.dp.toPx(), cy + parallaxY * 0.5f), Offset(w - 24.dp.toPx(), cy + parallaxY * 0.5f), strokeWidth = 0.8.dp.toPx())
 

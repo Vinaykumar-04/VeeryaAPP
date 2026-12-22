@@ -53,6 +53,12 @@ import com.example.data.TodoTask
 import com.example.data.WarriorRewardRank
 import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.CrimsonAccent
+import com.example.ui.theme.ObsidianForeground
+import com.example.ui.theme.StudioPalette
+import com.example.ui.theme.SwatchAmber
+import com.example.ui.theme.SwatchCyan
+import com.example.ui.theme.SwatchEmerald
+import com.example.ui.theme.SwatchPlatinum
 import com.example.ui.theme.VeeryaTheme
 import com.example.ui.theme.contrastOnAccent
 import com.example.ui.theme.parseHexColorOrNull
@@ -70,10 +76,10 @@ private data class WidgetAccentSwatch(
 private val widgetAccentSwatches = listOf(
     WidgetAccentSwatch(AppCustomization.WIDGET_ACCENT_MATCH_APP, "App", null),
     WidgetAccentSwatch(AppCustomization.ACCENT_CRIMSON, "Red", CrimsonAccent),
-    WidgetAccentSwatch(AppCustomization.ACCENT_AMBER, "Gold", Color(0xFFF59E0B)),
-    WidgetAccentSwatch(AppCustomization.ACCENT_CYAN, "Cyan", Color(0xFF06B6D4)),
-    WidgetAccentSwatch(AppCustomization.ACCENT_EMERALD, "Green", Color(0xFF10B981)),
-    WidgetAccentSwatch(AppCustomization.ACCENT_PLATINUM, "Silver", Color(0xFFE4E4EC)),
+    WidgetAccentSwatch(AppCustomization.ACCENT_AMBER, "Gold", SwatchAmber),
+    WidgetAccentSwatch(AppCustomization.ACCENT_CYAN, "Cyan", SwatchCyan),
+    WidgetAccentSwatch(AppCustomization.ACCENT_EMERALD, "Green", SwatchEmerald),
+    WidgetAccentSwatch(AppCustomization.ACCENT_PLATINUM, "Silver", SwatchPlatinum),
     WidgetAccentSwatch(AppCustomization.ACCENT_CUSTOM, "HEX", null)
 )
 
@@ -117,10 +123,10 @@ fun WidgetStudioCard(
     ) {
         when (customization.widgetAccentKey) {
             AppCustomization.WIDGET_ACCENT_MATCH_APP -> vc.accent
-            AppCustomization.ACCENT_AMBER -> Color(0xFFF59E0B)
-            AppCustomization.ACCENT_CYAN -> Color(0xFF06B6D4)
-            AppCustomization.ACCENT_EMERALD -> Color(0xFF10B981)
-            AppCustomization.ACCENT_PLATINUM -> Color(0xFFE4E4EC)
+            AppCustomization.ACCENT_AMBER -> SwatchAmber
+            AppCustomization.ACCENT_CYAN -> SwatchCyan
+            AppCustomization.ACCENT_EMERALD -> SwatchEmerald
+            AppCustomization.ACCENT_PLATINUM -> SwatchPlatinum
             AppCustomization.ACCENT_CUSTOM -> parseHexColorOrNull(customization.widgetCustomHex) ?: CrimsonAccent
             else -> CrimsonAccent
         }
@@ -135,26 +141,26 @@ fun WidgetStudioCard(
     }
     val previewSurfaceBg = when (effectiveSurfaceStyle) {
         AppCustomization.WIDGET_SURFACE_OBSIDIAN -> Brush.verticalGradient(
-            listOf(Color(0xFF050507).copy(alpha = previewOpacity), Color(0xFF050507).copy(alpha = previewOpacity))
+            listOf(StudioPalette.StageObsidian.copy(alpha = previewOpacity), StudioPalette.StageObsidian.copy(alpha = previewOpacity))
         )
         AppCustomization.WIDGET_SURFACE_CRIMSON -> Brush.linearGradient(
-            listOf(Color(0xFF1A080C).copy(alpha = previewOpacity), Color(0xFF050507).copy(alpha = previewOpacity))
+            listOf(StudioPalette.StageCrimsonWidget.copy(alpha = previewOpacity), StudioPalette.StageObsidian.copy(alpha = previewOpacity))
         )
         AppCustomization.WIDGET_SURFACE_MINIMAL -> Brush.verticalGradient(
             listOf(
-                Color(0xFF0A0A0F).copy(alpha = (previewOpacity * 0.60f).coerceIn(0.28f, 0.78f)),
-                Color(0xFF050508).copy(alpha = (previewOpacity * 0.66f).coerceIn(0.30f, 0.82f))
+                StudioPalette.StageCard.copy(alpha = (previewOpacity * 0.60f).coerceIn(0.28f, 0.78f)),
+                StudioPalette.StageDeep.copy(alpha = (previewOpacity * 0.66f).coerceIn(0.30f, 0.82f))
             )
         )
         else -> Brush.linearGradient(
-            listOf(Color(0xFF16161C).copy(alpha = previewOpacity), Color(0xFF050508).copy(alpha = previewOpacity))
+            listOf(StudioPalette.StageSlatePanel.copy(alpha = previewOpacity), StudioPalette.StageDeep.copy(alpha = previewOpacity))
         )
     }
     val previewBorderColor = when (effectiveSurfaceStyle) {
-        AppCustomization.WIDGET_SURFACE_OBSIDIAN -> Color.White.copy(alpha = 0.14f)
+        AppCustomization.WIDGET_SURFACE_OBSIDIAN -> ObsidianForeground.copy(alpha = 0.14f)
         AppCustomization.WIDGET_SURFACE_CRIMSON -> effectiveAccentColor.copy(alpha = 0.72f)
-        AppCustomization.WIDGET_SURFACE_MINIMAL -> Color.White.copy(alpha = 0.22f)
-        else -> Color.White.copy(alpha = 0.22f)
+        AppCustomization.WIDGET_SURFACE_MINIMAL -> ObsidianForeground.copy(alpha = 0.22f)
+        else -> ObsidianForeground.copy(alpha = 0.22f)
     }
 
     val pendingTodos = remember(todoTasks) { todoTasks.filter { !it.completed } }
@@ -285,7 +291,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = VeeryaWidgetStore.formatWidgetHeader(customization.widgetCustomLabel, "DAILY PRIORITY"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFA1A1AA),
+                                    color = StudioPalette.TextMutedSoft,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -293,7 +299,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = "2x1 · 4x1 · 4x2",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF71717A)
+                                    color = StudioPalette.TextMutedZinc
                                 )
                             }
                             orderedRows.forEachIndexed { idx, (label, metric, actionLabel) ->
@@ -306,13 +312,13 @@ fun WidgetStudioCard(
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (idx == 0) effectiveAccentColor else Color(0xFFA1A1AA),
+                                            color = if (idx == 0) effectiveAccentColor else StudioPalette.TextMutedSoft,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
                                             text = metric,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = Color.White,
+                                            color = ObsidianForeground,
                                             fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -322,13 +328,13 @@ fun WidgetStudioCard(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
-                                                .background(if (idx == 0) effectiveAccentColor else Color.White.copy(alpha = 0.12f))
+                                                .background(if (idx == 0) effectiveAccentColor else ObsidianForeground.copy(alpha = 0.12f))
                                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                                         ) {
                                             Text(
                                                 text = actionLabel,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (idx == 0) effectiveOnAccent else Color.White,
+                                                color = if (idx == 0) effectiveOnAccent else ObsidianForeground,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -350,7 +356,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = VeeryaWidgetStore.formatWidgetHeader(customization.widgetCustomLabel, "HYDRATION"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFA1A1AA),
+                                    color = StudioPalette.TextMutedSoft,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -364,13 +370,13 @@ fun WidgetStudioCard(
                                 Text(
                                     text = "${waterFormatted}L",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White,
+                                    color = ObsidianForeground,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "/ ${waterTargetFormatted}L",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFA1A1AA),
+                                    color = StudioPalette.TextMutedSoft,
                                     modifier = Modifier.padding(bottom = 3.dp)
                                 )
                             }
@@ -399,10 +405,10 @@ fun WidgetStudioCard(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .background(ObsidianForeground.copy(alpha = 0.12f))
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("Open", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Open", style = MaterialTheme.typography.labelSmall, color = ObsidianForeground, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -421,7 +427,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = VeeryaWidgetStore.formatWidgetHeader(customization.widgetCustomLabel, "STEPS"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFA1A1AA),
+                                    color = StudioPalette.TextMutedSoft,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -435,13 +441,13 @@ fun WidgetStudioCard(
                                 Text(
                                     text = numberFmt.format(stepLog.steps),
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White,
+                                    color = ObsidianForeground,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "/ ${numberFmt.format(stepTarget)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFA1A1AA),
+                                    color = StudioPalette.TextMutedSoft,
                                     modifier = Modifier.padding(bottom = 3.dp)
                                 )
                             }
@@ -461,10 +467,10 @@ fun WidgetStudioCard(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .background(ObsidianForeground.copy(alpha = 0.12f))
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("+500", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("+500", style = MaterialTheme.typography.labelSmall, color = ObsidianForeground, fontWeight = FontWeight.Bold)
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Box(
@@ -489,12 +495,12 @@ fun WidgetStudioCard(
                                 Text(
                                     text = VeeryaWidgetStore.formatWidgetHeader(customization.widgetCustomLabel, "FUEL & STEPS"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFA1A1AA),
+                                    color = StudioPalette.TextMutedSoft,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Text(todayKey, style = MaterialTheme.typography.labelSmall, color = Color(0xFF71717A))
+                                Text(todayKey, style = MaterialTheme.typography.labelSmall, color = StudioPalette.TextMutedZinc)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -504,26 +510,26 @@ fun WidgetStudioCard(
                                     Text(
                                         text = "${numberFmt.format(todaysCalories)} kcal",
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = Color.White,
+                                        color = ObsidianForeground,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "/ ${numberFmt.format(calorieTarget)}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFA1A1AA)
+                                        color = StudioPalette.TextMutedSoft
                                     )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         text = numberFmt.format(stepLog.steps),
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = Color.White,
+                                        color = ObsidianForeground,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "steps",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFA1A1AA)
+                                        color = StudioPalette.TextMutedSoft
                                     )
                                 }
                             }
@@ -531,7 +537,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = "P ${todaysProtein}g · C ${todaysCarbs}g · F ${todaysFats}g",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFD4D4D8)
+                                    color = StudioPalette.StageZincLight
                                 )
                             }
                             if (customization.widgetShowQuickActions) {
@@ -553,11 +559,11 @@ fun WidgetStudioCard(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .background(ObsidianForeground.copy(alpha = 0.12f))
                                             .padding(vertical = 6.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("Steps", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Steps", style = MaterialTheme.typography.labelSmall, color = ObsidianForeground, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -575,7 +581,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = VeeryaWidgetStore.formatWidgetHeader(customization.widgetCustomLabel, "CHECKLIST"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFA1A1AA),
+                                    color = StudioPalette.TextMutedSoft,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -589,7 +595,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = "All tasks complete · Tap + Task to add",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFA1A1AA)
+                                    color = StudioPalette.TextMutedSoft
                                 )
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -597,7 +603,7 @@ fun WidgetStudioCard(
                                         Text(
                                             text = "○  ${task.title}",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = Color.White,
+                                            color = ObsidianForeground,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -613,7 +619,7 @@ fun WidgetStudioCard(
                                 Text(
                                     text = if (todoRemindersEnabled) "Tap to done · 2h alerts" else "Tap to earn +25 XP",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFA1A1AA)
+                                    color = StudioPalette.TextMutedSoft
                                 )
                                 if (customization.widgetShowQuickActions) {
                                     Box(
@@ -714,7 +720,7 @@ fun WidgetStudioCard(
                                 .background(swatchFill)
                                 .border(
                                     width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) Color.White else vc.border,
+                                    color = if (isSelected) ObsidianForeground else vc.border,
                                     shape = CircleShape
                                 )
                                 .clickable {
@@ -969,7 +975,7 @@ private fun WidgetToggleRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = onAccentColor,
                 checkedTrackColor = accentColor,
-                uncheckedThumbColor = Color.White,
+                uncheckedThumbColor = ObsidianForeground,
                 uncheckedTrackColor = vc.surfaceField,
                 uncheckedBorderColor = Color.Transparent
             )

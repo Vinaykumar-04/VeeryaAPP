@@ -87,7 +87,11 @@ import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.ClaudeSerifFontFamily
 import com.example.ui.theme.CrimsonAccent
 import com.example.ui.theme.CrimsonAccentBright
+import com.example.ui.theme.ObsidianForeground
 import com.example.ui.theme.PlusJakartaSansFontFamily
+import com.example.ui.theme.PureOledBlack
+import com.example.ui.theme.StudioPalette
+import com.example.ui.theme.SwatchAmber
 import com.example.ui.theme.VeeryaTheme
 import java.text.NumberFormat
 import java.util.Locale
@@ -260,8 +264,8 @@ private fun WelcomeMonolithPage(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color(0xB8030303),
-                            Color(0xF5030303)
+                            StudioPalette.BlackScrim72,
+                            StudioPalette.BlackScrim96
                         )
                     )
                 )
@@ -281,8 +285,8 @@ private fun WelcomeMonolithPage(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xCC0B0B0E))
-                    .border(BorderStroke(1.dp, Color(0x1EFFFFFF)), RoundedCornerShape(10.dp))
+                    .background(StudioPalette.StageOverlay)
+                    .border(BorderStroke(1.dp, StudioPalette.WhiteAlpha12), RoundedCornerShape(10.dp))
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -297,7 +301,7 @@ private fun WelcomeMonolithPage(
                     Text(
                         text = "01",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
+                        color = ObsidianForeground,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -324,7 +328,7 @@ private fun WelcomeMonolithPage(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (isCheckingSession) Color(0xFFF59E0B) else CrimsonAccentBright)
+                            .background(if (isCheckingSession) SwatchAmber else CrimsonAccentBright)
                     )
                     Text(
                         text = if (isCheckingSession) "SYNCING" else "LIVE",
@@ -339,7 +343,7 @@ private fun WelcomeMonolithPage(
             Surface(
                 onClick = onReplay,
                 shape = RoundedCornerShape(10.dp),
-                color = Color(0xCC0B0B0E),
+                color = StudioPalette.StageOverlay,
                 border = BorderStroke(1.dp, glassRim),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -420,8 +424,8 @@ private fun WelcomeMonolithPage(
                     shape = RoundedCornerShape(12.dp),
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color.Black
+                        containerColor = ObsidianForeground,
+                        contentColor = PureOledBlack
                     ),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 15.dp),
                     modifier = Modifier
@@ -439,7 +443,7 @@ private fun WelcomeMonolithPage(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp,
-                            color = Color.Black
+                            color = PureOledBlack
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -454,7 +458,7 @@ private fun WelcomeMonolithPage(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = Color.Black,
+                                tint = PureOledBlack,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -472,7 +476,7 @@ private fun WelcomeMonolithPage(
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = CrimsonAccent,
-                            contentColor = Color.White
+                            contentColor = ObsidianForeground
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                         modifier = Modifier
@@ -490,7 +494,7 @@ private fun WelcomeMonolithPage(
                             text = "CREATE ACCOUNT",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = ObsidianForeground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -499,11 +503,11 @@ private fun WelcomeMonolithPage(
                     Button(
                         onClick = onGoToLogin,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0x26FFFFFF)),
+                        border = BorderStroke(1.dp, StudioPalette.WhiteAlpha15),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF0C0C0F),
-                            contentColor = Color.White
+                            containerColor = StudioPalette.StageCardDark,
+                            contentColor = ObsidianForeground
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                         modifier = Modifier
@@ -522,7 +526,7 @@ private fun WelcomeMonolithPage(
                             text = "SIGN IN",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = ObsidianForeground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -649,9 +653,9 @@ private fun WelcomeInteractiveSystemPage(
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) CrimsonAccent else Color(0xFF0C0C0F))
+                                .background(if (selected) CrimsonAccent else StudioPalette.StageCardDark)
                                 .border(
-                                    BorderStroke(1.dp, if (selected) CrimsonAccent else Color(0x1EFFFFFF)),
+                                    BorderStroke(1.dp, if (selected) CrimsonAccent else StudioPalette.WhiteAlpha12),
                                     RoundedCornerShape(10.dp)
                                 )
                                 .testTag("welcome_module_${module.name.lowercase()}")
@@ -666,13 +670,13 @@ private fun WelcomeInteractiveSystemPage(
                             Text(
                                 text = module.code,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) Color.White.copy(alpha = 0.78f) else vc.muted,
+                                color = if (selected) ObsidianForeground.copy(alpha = 0.78f) else vc.muted,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = module.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) Color.White else vc.foreground,
+                                color = if (selected) ObsidianForeground else vc.foreground,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -743,7 +747,7 @@ private fun WelcomeInteractiveSystemPage(
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = CrimsonAccent,
-                        contentColor = Color.White
+                        contentColor = ObsidianForeground
                     ),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 15.dp),
                     modifier = Modifier
@@ -762,18 +766,18 @@ private fun WelcomeInteractiveSystemPage(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
-                        color = Color.White
+                        color = ObsidianForeground
                     )
                 }
 
                 Button(
                     onClick = onGoToLogin,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0x26FFFFFF)),
+                    border = BorderStroke(1.dp, StudioPalette.WhiteAlpha15),
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF0C0C0F),
-                        contentColor = Color.White
+                        containerColor = StudioPalette.StageCardDark,
+                        contentColor = ObsidianForeground
                     ),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     modifier = Modifier
@@ -793,7 +797,7 @@ private fun WelcomeInteractiveSystemPage(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.6.sp,
-                        color = Color.White
+                        color = ObsidianForeground
                     )
                 }
             }
@@ -873,9 +877,9 @@ private fun CharyaInteractivePreview(
                             scaleY = tickMotion.rowScale
                         }
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (done) Color(0xFF15090B) else Color(0xFF0E0E12))
+                        .background(if (done) StudioPalette.StageCrimsonDeep else StudioPalette.StageSlateDeep)
                         .border(
-                            BorderStroke(1.dp, if (done) CrimsonAccent.copy(alpha = 0.55f) else Color(0x18FFFFFF)),
+                            BorderStroke(1.dp, if (done) CrimsonAccent.copy(alpha = 0.55f) else StudioPalette.WhiteAlpha09),
                             RoundedCornerShape(12.dp)
                         )
                         .testTag("welcome_preview_habit_$idx")
@@ -918,8 +922,8 @@ private fun CharyaInteractivePreview(
                         checkedContainerColor = CrimsonAccent,
                         uncheckedContainerColor = Color.Transparent,
                         checkedBorderColor = CrimsonAccent,
-                        uncheckedBorderColor = Color(0x40FFFFFF),
-                        checkedIconTint = Color.White,
+                        uncheckedBorderColor = StudioPalette.WhiteAlpha25,
+                        checkedIconTint = ObsidianForeground,
                         badgeSize = 26.dp,
                         haloContainerSize = 36.dp,
                         iconSize = 16.dp,
@@ -1000,9 +1004,9 @@ private fun TrainInteractivePreview(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) Color.White else Color(0xFF0E0E12))
+                        .background(if (active) ObsidianForeground else StudioPalette.StageSlateDeep)
                         .border(
-                            BorderStroke(1.dp, if (active) Color.White else Color(0x1EFFFFFF)),
+                            BorderStroke(1.dp, if (active) ObsidianForeground else StudioPalette.WhiteAlpha12),
                             RoundedCornerShape(10.dp)
                         )
                         .testTag("welcome_preview_split_${split.lowercase()}")
@@ -1013,7 +1017,7 @@ private fun TrainInteractivePreview(
                     Text(
                         text = split,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (active) Color.Black else vc.muted,
+                        color = if (active) PureOledBlack else vc.muted,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -1024,8 +1028,8 @@ private fun TrainInteractivePreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0C0C10))
-                .border(BorderStroke(1.dp, Color(0x18FFFFFF)), RoundedCornerShape(12.dp))
+                .background(StudioPalette.StageCardInk)
+                .border(BorderStroke(1.dp, StudioPalette.WhiteAlpha09), RoundedCornerShape(12.dp))
         ) {
             val exercises = splits[selectedSplit].orEmpty()
             exercises.forEachIndexed { idx, ex ->
@@ -1064,7 +1068,7 @@ private fun TrainInteractivePreview(
                     }
                 }
                 if (idx < exercises.lastIndex) {
-                    HorizontalDivider(thickness = 0.75.dp, color = Color(0x14FFFFFF))
+                    HorizontalDivider(thickness = 0.75.dp, color = StudioPalette.WhiteAlpha08)
                 }
             }
         }
@@ -1141,9 +1145,9 @@ private fun FuelInteractivePreview(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) Color.White else Color(0xFF0E0E12))
+                        .background(if (active) ObsidianForeground else StudioPalette.StageSlateDeep)
                         .border(
-                            BorderStroke(1.dp, if (active) Color.White else Color(0x1EFFFFFF)),
+                            BorderStroke(1.dp, if (active) ObsidianForeground else StudioPalette.WhiteAlpha12),
                             RoundedCornerShape(10.dp)
                         )
                         .testTag("welcome_preview_meal_$idx")
@@ -1154,7 +1158,7 @@ private fun FuelInteractivePreview(
                     Text(
                         text = meal.title,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (active) Color.Black else vc.foreground,
+                        color = if (active) PureOledBlack else vc.foreground,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1174,13 +1178,13 @@ private fun FuelInteractivePreview(
                 label = "CARBS",
                 grams = current.carbsG,
                 fraction = (current.carbsG / 80f).coerceIn(0f, 1f),
-                barColor = Color.White
+                barColor = ObsidianForeground
             )
             PreviewMacroRow(
                 label = "FATS",
                 grams = current.fatsG,
                 fraction = (current.fatsG / 35f).coerceIn(0f, 1f),
-                barColor = Color(0xFF71717A)
+                barColor = StudioPalette.TextMutedZinc
             )
         }
     }
@@ -1268,9 +1272,9 @@ private fun StepsInteractivePreview(
             valueRange = 6000f..16000f,
             steps = 19,
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
+                thumbColor = ObsidianForeground,
                 activeTrackColor = CrimsonAccent,
-                inactiveTrackColor = Color(0xFF1F1F26),
+                inactiveTrackColor = StudioPalette.StageTrackDark,
                 activeTickColor = Color.Transparent,
                 inactiveTickColor = Color.Transparent
             ),
@@ -1287,8 +1291,8 @@ private fun StepsInteractivePreview(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0E0E12))
-                    .border(BorderStroke(1.dp, Color(0x18FFFFFF)), RoundedCornerShape(10.dp))
+                    .background(StudioPalette.StageSlateDeep)
+                    .border(BorderStroke(1.dp, StudioPalette.WhiteAlpha09), RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Column {
@@ -1309,8 +1313,8 @@ private fun StepsInteractivePreview(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0E0E12))
-                    .border(BorderStroke(1.dp, Color(0x18FFFFFF)), RoundedCornerShape(10.dp))
+                    .background(StudioPalette.StageSlateDeep)
+                    .border(BorderStroke(1.dp, StudioPalette.WhiteAlpha09), RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Column {

@@ -177,13 +177,13 @@ fun Exercise3DMotionStage(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF101114),
-                        Color(0xFF070709),
-                        Color(0xFF0C0D10)
+                        com.example.ui.theme.StudioPalette.StageSurfaceAlt,
+                        com.example.ui.theme.StudioPalette.StageBackdrop,
+                        com.example.ui.theme.StudioPalette.StageElevated
                     )
                 )
             )
-            .border(BorderStroke(1.dp, Color(0xFF232429)), stageShape)
+            .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderStage), stageShape)
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
@@ -211,8 +211,8 @@ fun Exercise3DMotionStage(
                 .align(Alignment.TopStart)
                 .padding(10.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xCC0D0E10))
-                .border(BorderStroke(1.dp, Color(0xFF26282E)), RoundedCornerShape(999.dp))
+                .background(com.example.ui.theme.StudioPalette.StageOverlayPill)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderPill), RoundedCornerShape(999.dp))
                 .padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -220,7 +220,7 @@ fun Exercise3DMotionStage(
             Icon(
                 imageVector = Icons.Filled.Refresh,
                 contentDescription = "Drag to orbit 3D exercise view",
-                tint = Color(0xFFE50914),
+                tint = com.example.ui.theme.CrimsonAccent,
                 modifier = Modifier.size(13.dp)
             )
             Text(
@@ -228,7 +228,7 @@ fun Exercise3DMotionStage(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFD4D6DC)
+                color = com.example.ui.theme.StudioPalette.TextSilver
             )
         }
 
@@ -238,9 +238,9 @@ fun Exercise3DMotionStage(
                 .align(Alignment.TopEnd)
                 .padding(10.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xFFE50914).copy(alpha = 0.16f + 0.12f * rig.contraction))
+                .background(com.example.ui.theme.CrimsonAccent.copy(alpha = 0.16f + 0.12f * rig.contraction))
                 .border(
-                    BorderStroke(1.dp, Color(0xFFE50914).copy(alpha = 0.55f)),
+                    BorderStroke(1.dp, com.example.ui.theme.CrimsonAccent.copy(alpha = 0.55f)),
                     RoundedCornerShape(999.dp)
                 )
                 .padding(horizontal = 9.dp, vertical = 4.dp),
@@ -251,14 +251,14 @@ fun Exercise3DMotionStage(
                 modifier = Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(if (isPlaying) Color(0xFFFF3B47) else Color(0xFF8E8E93))
+                    .background(if (isPlaying) com.example.ui.theme.StudioPalette.MannequinCrimsonPeak else com.example.ui.theme.StudioPalette.TextMutedIos)
             )
             Text(
                 text = if (isPlaying) rig.phaseLabel else "PAUSED",
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = com.example.ui.theme.ObsidianForeground
             )
         }
 
@@ -268,7 +268,7 @@ fun Exercise3DMotionStage(
             style = MaterialTheme.typography.labelSmall,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF8E9098),
+            color = com.example.ui.theme.StudioPalette.TextMutedSlate,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -282,8 +282,8 @@ fun Exercise3DMotionStage(
                 }
             },
             shape = RoundedCornerShape(999.dp),
-            color = Color(0xCC121317),
-            border = BorderStroke(1.dp, Color(0xFF282A30)),
+            color = com.example.ui.theme.StudioPalette.StageOverlayRaised,
+            border = BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderRaised),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(8.dp)
@@ -294,7 +294,7 @@ fun Exercise3DMotionStage(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFFB4B6BE),
+                color = com.example.ui.theme.StudioPalette.TextMutedLight,
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
             )
         }
@@ -323,8 +323,11 @@ fun Exercise3DPlaybackBar(
                 onTogglePlay()
             },
             shape = RoundedCornerShape(12.dp),
-            color = Color(0xFF121316),
-            border = BorderStroke(1.dp, if (isPlaying) Color(0xFF232429) else Color(0xFFE50914)),
+            color = com.example.ui.theme.StudioPalette.StageSurfaceLight,
+            border = BorderStroke(
+                1.dp,
+                if (isPlaying) com.example.ui.theme.StudioPalette.BorderStage else com.example.ui.theme.CrimsonAccent
+            ),
             modifier = Modifier
                 .weight(1f)
                 .minimumInteractiveComponentSize()
@@ -338,14 +341,14 @@ fun Exercise3DPlaybackBar(
                 Icon(
                     imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (isPlaying) "Pause 3D motion" else "Play 3D motion",
-                    tint = if (isPlaying) Color.White else Color(0xFFE50914),
+                    tint = if (isPlaying) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.CrimsonAccent,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = if (isPlaying) "  Pause" else "  Play",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = com.example.ui.theme.ObsidianForeground
                 )
             }
         }
@@ -353,8 +356,8 @@ fun Exercise3DPlaybackBar(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF121316))
-                .border(BorderStroke(1.dp, Color(0xFF232429)), RoundedCornerShape(12.dp))
+                .background(com.example.ui.theme.StudioPalette.StageSurfaceLight)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderStage), RoundedCornerShape(12.dp))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -364,7 +367,7 @@ fun Exercise3DPlaybackBar(
                     onSelectTempo(1f)
                 },
                 shape = RoundedCornerShape(9.dp),
-                color = if (!isSlowMo) Color(0xFFE50914) else Color.Transparent,
+                color = if (!isSlowMo) com.example.ui.theme.CrimsonAccent else Color.Transparent,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("detail_3d_tempo_1x")
@@ -373,7 +376,7 @@ fun Exercise3DPlaybackBar(
                     text = "1x",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (!isSlowMo) Color.White else Color(0xFF9A9CA2),
+                    color = if (!isSlowMo) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedCool,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 )
             }
@@ -383,7 +386,7 @@ fun Exercise3DPlaybackBar(
                     onSelectTempo(0.5f)
                 },
                 shape = RoundedCornerShape(9.dp),
-                color = if (isSlowMo) Color(0xFFE50914) else Color.Transparent,
+                color = if (isSlowMo) com.example.ui.theme.CrimsonAccent else Color.Transparent,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("detail_3d_tempo_05x")
@@ -392,7 +395,7 @@ fun Exercise3DPlaybackBar(
                     text = "0.5x Form",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isSlowMo) Color.White else Color(0xFF9A9CA2),
+                    color = if (isSlowMo) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedCool,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
@@ -839,7 +842,7 @@ private fun DrawScope.draw3DMotionScene(
 
     // 1. 3D Perspective Studio Floor Grid at y = 0.92
     val floorY = 0.92f
-    val gridColor = Color(0xFF23252B).copy(alpha = 0.45f)
+    val gridColor = com.example.ui.theme.StudioPalette.BorderGrid.copy(alpha = 0.45f)
     for (i in -3..3) {
         val t = i * 0.34f
         val (a1, _) = project(Vec3(t, floorY, -1.0f))
@@ -855,7 +858,7 @@ private fun DrawScope.draw3DMotionScene(
     val (shadowCenter, _) = project(Vec3(rig.pelvis.x, floorY, rig.pelvis.z))
     drawOval(
         brush = Brush.radialGradient(
-            colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
+            colors = listOf(com.example.ui.theme.PureOledBlack.copy(alpha = 0.72f), Color.Transparent),
             center = shadowCenter,
             radius = w * 0.24f
         ),
@@ -866,13 +869,13 @@ private fun DrawScope.draw3DMotionScene(
     // 2. Build depth-sorted 3D volumetric primitives (body + equipment)
     val primitives = ArrayList<Primitive3D>(36)
 
-    val neutralDark = Color(0xFF24262B)
-    val neutralMid = Color(0xFF535760)
-    val neutralLit = Color(0xFF8C919C)
+    val neutralDark = com.example.ui.theme.StudioPalette.MannequinNeutralDark
+    val neutralMid = com.example.ui.theme.StudioPalette.MannequinNeutralMid
+    val neutralLit = com.example.ui.theme.StudioPalette.StageNeutralLit
 
-    val activeDark = Color(0xFF6E060D)
-    val activeMid = lerp(Color(0xFFD60B15), Color(0xFFFF2432), rig.contraction)
-    val activeLit = Color(0xFFFF7A82)
+    val activeDark = com.example.ui.theme.StudioPalette.EmberActiveDark
+    val activeMid = lerp(com.example.ui.theme.StudioPalette.EmberActiveMid, com.example.ui.theme.StudioPalette.EmberPeakHot, rig.contraction)
+    val activeLit = com.example.ui.theme.StudioPalette.EmberActiveLit
 
     fun addLimb(a: Vec3, b: Vec3, worldR: Float, region: AnatomyRegion) {
         val (pa, za) = project(a)
@@ -963,11 +966,11 @@ private fun DrawScope.draw3DMotionScene(
     addLimb(rig.kneeR, rig.footR, 0.055f, AnatomyRegion.CALVES)
 
     // 3D Equipment Props synced to hands / frame
-    val steelColor = Color(0xFF7D828C)
-    val steelHi = Color(0xFFD2D6DF)
-    val plateDark = Color(0xFF1F2126)
-    val plateMid = Color(0xFF3A3D45)
-    val plateLit = Color(0xFF5D616C)
+    val steelColor = com.example.ui.theme.StudioPalette.StageSteelCore
+    val steelHi = com.example.ui.theme.StudioPalette.StageSteelHi
+    val plateDark = com.example.ui.theme.StudioPalette.StagePlateDark
+    val plateMid = com.example.ui.theme.StudioPalette.MannequinRim
+    val plateLit = com.example.ui.theme.StudioPalette.StagePlateLit
 
     when (spec.equipmentType) {
         ExerciseEquipmentType.BARBELL, ExerciseEquipmentType.FLAT_BENCH -> {
@@ -981,13 +984,29 @@ private fun DrawScope.draw3DMotionScene(
             primitives.add(Primitive3D.Sphere(pl, radiusAt(0.11f, zl), plateDark, plateMid, plateLit, false, zl))
             primitives.add(Primitive3D.Sphere(pr, radiusAt(0.11f, zr), plateDark, plateMid, plateLit, false, zr))
             if (spec.equipmentType == ExerciseEquipmentType.FLAT_BENCH) {
-                addBar(Vec3(0f, 0.44f, -0.52f), Vec3(0f, 0.44f, 0.48f), 0.09f, Color(0xFF1E2025), Color(0xFF393C44))
+                addBar(
+                    Vec3(0f, 0.44f, -0.52f),
+                    Vec3(0f, 0.44f, 0.48f),
+                    0.09f,
+                    com.example.ui.theme.StudioPalette.StageBenchDark,
+                    com.example.ui.theme.StudioPalette.StageBenchLit
+                )
             }
         }
         ExerciseEquipmentType.DUMBBELLS, ExerciseEquipmentType.KETTLEBELL -> {
             for (hand in listOf(rig.handL, rig.handR)) {
                 val (ph, zh) = project(hand)
-                primitives.add(Primitive3D.Sphere(ph, radiusAt(0.068f, zh), plateDark, plateMid, Color(0xFF757A85), false, zh))
+                primitives.add(
+                    Primitive3D.Sphere(
+                        ph,
+                        radiusAt(0.068f, zh),
+                        plateDark,
+                        plateMid,
+                        com.example.ui.theme.StudioPalette.StageDumbbellLit,
+                        false,
+                        zh
+                    )
+                )
             }
         }
         ExerciseEquipmentType.PULL_UP_BAR -> {
@@ -1000,8 +1019,8 @@ private fun DrawScope.draw3DMotionScene(
         }
         ExerciseEquipmentType.CABLE_MACHINE -> {
             val anchor = Vec3(0f, -0.92f, 0.25f)
-            addBar(anchor, rig.handL, 0.010f, Color(0xFF6B707B), Color(0xFFACB2BE))
-            addBar(anchor, rig.handR, 0.010f, Color(0xFF6B707B), Color(0xFFACB2BE))
+            addBar(anchor, rig.handL, 0.010f, com.example.ui.theme.StudioPalette.MannequinSteel, com.example.ui.theme.StudioPalette.StageCableLit)
+            addBar(anchor, rig.handR, 0.010f, com.example.ui.theme.StudioPalette.MannequinSteel, com.example.ui.theme.StudioPalette.StageCableLit)
         }
         else -> Unit
     }
@@ -1024,7 +1043,7 @@ private fun DrawScope.draw3DMotionScene(
             is Primitive3D.Capsule -> {
                 if (p.isGlowing) {
                     drawLine(
-                        color = Color(0xFFE50914).copy(alpha = 0.20f),
+                        color = com.example.ui.theme.CrimsonAccent.copy(alpha = 0.20f),
                         start = p.a,
                         end = p.b,
                         strokeWidth = p.radiusPx * 2.8f,
@@ -1049,7 +1068,7 @@ private fun DrawScope.draw3DMotionScene(
                 if (p.isGlowing) {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFFE50914).copy(alpha = 0.26f), Color.Transparent),
+                            colors = listOf(com.example.ui.theme.CrimsonAccent.copy(alpha = 0.26f), Color.Transparent),
                             center = p.center,
                             radius = p.radiusPx * 1.9f
                         ),

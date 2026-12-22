@@ -416,9 +416,9 @@ fun CustomWorkoutActivitySheet(
                     },
                     modifier = Modifier.testTag("custom_workout_track_sets_switch"),
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
+                        checkedThumbColor = vc.onMedia,
                         checkedTrackColor = vc.accent,
-                        uncheckedThumbColor = Color.White,
+                        uncheckedThumbColor = vc.onMedia,
                         uncheckedTrackColor = vc.surfaceElevated,
                         uncheckedBorderColor = Color.Transparent
                     )
@@ -546,9 +546,9 @@ fun CustomWorkoutActivitySheet(
                 },
                 modifier = Modifier.testTag("custom_workout_save_reuse_switch"),
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
+                    checkedThumbColor = vc.onMedia,
                     checkedTrackColor = vc.accent,
-                    uncheckedThumbColor = Color.White,
+                    uncheckedThumbColor = vc.onMedia,
                     uncheckedTrackColor = vc.surfaceElevated,
                     uncheckedBorderColor = Color.Transparent
                 )
@@ -899,9 +899,9 @@ fun PostWorkoutSummaryModal(
     }
 
     val brightCrimson = readableAccentText(vc.accent, isDark = true)
-    val crispBorder = Color.White.copy(alpha = 0.24f)
-    val subtleDivider = Color.White.copy(alpha = 0.16f)
-    val silverLabel = Color.White.copy(alpha = 0.78f)
+    val crispBorder = vc.onMedia.copy(alpha = 0.24f)
+    val subtleDivider = vc.onMedia.copy(alpha = 0.16f)
+    val silverLabel = vc.onMedia.copy(alpha = 0.78f)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -942,7 +942,7 @@ fun PostWorkoutSummaryModal(
                     Text(
                         text = "WORKOUT COMPLETE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = vc.onMedia,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp
                     )
@@ -953,7 +953,7 @@ fun PostWorkoutSummaryModal(
                     text = "You have completed your workout",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = vc.onMedia,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -977,7 +977,7 @@ fun PostWorkoutSummaryModal(
                         letterSpacing = (-1.5).sp,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = Color.White,
+                    color = vc.onMedia,
                     modifier = Modifier.testTag("post_workout_calories_value")
                 )
                 Text(
@@ -1005,7 +1005,7 @@ fun PostWorkoutSummaryModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(vc.onMedia.copy(alpha = 0.08f))
                         .border(BorderStroke(1.dp, crispBorder), RoundedCornerShape(18.dp))
                         .padding(vertical = 15.dp, horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1036,7 +1036,7 @@ fun PostWorkoutSummaryModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black)
+                            .background(vc.mediaScrim)
                             .border(BorderStroke(1.dp, crispBorder), RoundedCornerShape(16.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
@@ -1074,7 +1074,7 @@ fun PostWorkoutSummaryModal(
                                     Text(
                                         text = entry.exercise,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White,
+                                        color = vc.onMedia,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1151,6 +1151,7 @@ private fun SummaryStatCell(
     label: String,
     modifier: Modifier = Modifier
 ) {
+    val vc = VeeryaTheme.colors
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1163,14 +1164,14 @@ private fun SummaryStatCell(
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum"
             ),
-            color = Color.White,
+            color = vc.onMedia,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.78f),
+            color = vc.onMedia.copy(alpha = 0.78f),
             letterSpacing = 0.7.sp
         )
     }

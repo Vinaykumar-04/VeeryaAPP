@@ -670,7 +670,7 @@ fun SmartTodaySplitCard(
                                 uncheckedContainerColor = vc.accentSoft,
                                 checkedBorderColor = vc.green,
                                 uncheckedBorderColor = vc.accent.copy(alpha = 0.55f),
-                                checkedIconTint = Color.White,
+                                checkedIconTint = vc.onMedia,
                                 showCheckWhenUnchecked = true,
                                 uncheckedIconTint = vc.accent,
                                 badgeSize = 38.dp,

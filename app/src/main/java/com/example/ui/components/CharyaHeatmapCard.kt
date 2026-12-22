@@ -61,12 +61,12 @@ import com.example.data.Habit
 import com.example.ui.haptics.LocalVeeryaHaptics
 import java.util.Calendar
 
-private val HeatmapCardBg = Color(0xFF0D0D0D)
-private val HeatmapCardBorder = Color(0xFF1F1F1F)
-private val HeatmapEmptyTile = Color(0xFF1C0D0F)
-private val HeatmapFutureTile = Color(0xFF10090A)
-private val HeatmapCrimson = Color(0xFFE50914)
-private val HeatmapMutedLabel = Color(0xFF8E8E93)
+private val HeatmapCardBg = com.example.ui.theme.StudioPalette.StageSurface
+private val HeatmapCardBorder = com.example.ui.theme.StudioPalette.BorderDark
+private val HeatmapEmptyTile = com.example.ui.theme.StudioPalette.StageCrimsonEmpty
+private val HeatmapFutureTile = com.example.ui.theme.StudioPalette.StageCrimsonFuture
+private val HeatmapCrimson = com.example.ui.theme.CrimsonAccent
+private val HeatmapMutedLabel = com.example.ui.theme.StudioPalette.TextMutedIos
 
 private val DayAxisLabels = listOf("S", "M", "T", "W", "T", "F", "S")
 
@@ -150,12 +150,12 @@ fun CharyaContributionHabitCard(
         label = "habit_check_scale_${habit.id}"
     )
     val checkBg by animateColorAsState(
-        targetValue = if (isDoneToday) HeatmapCrimson else Color(0xFF171719),
+        targetValue = if (isDoneToday) HeatmapCrimson else com.example.ui.theme.StudioPalette.StageSlateTile,
         animationSpec = tween(200),
         label = "habit_check_bg_${habit.id}"
     )
     val checkBorder by animateColorAsState(
-        targetValue = if (isDoneToday) HeatmapCrimson else Color(0xFF343438),
+        targetValue = if (isDoneToday) HeatmapCrimson else com.example.ui.theme.StudioPalette.BorderSubtle,
         animationSpec = tween(200),
         label = "habit_check_border_${habit.id}"
     )
@@ -216,7 +216,7 @@ fun CharyaContributionHabitCard(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = "Completed ${habit.title} today",
-                            tint = Color.White,
+                            tint = com.example.ui.theme.ObsidianForeground,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -241,7 +241,7 @@ fun CharyaContributionHabitCard(
                     text = habit.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = com.example.ui.theme.ObsidianForeground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -284,7 +284,7 @@ fun CharyaContributionHabitCard(
                     style = MaterialTheme.typography.labelMedium,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = com.example.ui.theme.ObsidianForeground,
                     maxLines = 1
                 )
             }
@@ -330,8 +330,8 @@ fun CharyaContributionHabitCard(
                     onOpenWorkspace()
                 },
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF141519),
-                border = BorderStroke(1.dp, Color(0xFF24262C)),
+                color = com.example.ui.theme.StudioPalette.StageSurfaceChip,
+                border = BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderChip),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("habit_open_workspace_${habit.id}")
@@ -353,7 +353,7 @@ fun CharyaContributionHabitCard(
                         text = "Day $activeDay/${habit.safeTargetDays} · $taskSummary",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = com.example.ui.theme.ObsidianForeground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -455,7 +455,7 @@ fun CharyaContributionHabitCard(
                                         .then(
                                             if (cell.isToday) {
                                                 Modifier.border(
-                                                    BorderStroke(1.dp, Color.White),
+                                                    BorderStroke(1.dp, com.example.ui.theme.ObsidianForeground),
                                                     tileShape
                                                 )
                                             } else {

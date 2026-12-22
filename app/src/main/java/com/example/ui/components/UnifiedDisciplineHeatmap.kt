@@ -67,10 +67,10 @@ fun UnifiedDisciplineHeatmap(
     testTag: String = "unified_discipline_heatmap"
 ) {
     val vc = VeeryaTheme.colors
-    val cardBg = if (vc.isDark) Color(0xFF0D0D0D) else Color(0xFFFFFFFF)
-    val hairline = if (vc.isDark) Color(0xFF1F1F24) else Color(0xFFE2E2E6)
-    val emptyTileColor = if (vc.isDark) Color(0xFF18181C) else Color(0xFFE7E7EE)
-    val accentGlow = remember(vc.accent) { lerp(vc.accent, Color.White, 0.34f) }
+    val cardBg = if (vc.isDark) com.example.ui.theme.StudioPalette.StageSurface else vc.surfaceGlass
+    val hairline = vc.hairline
+    val emptyTileColor = if (vc.isDark) com.example.ui.theme.StudioPalette.StageSlateEmpty else com.example.ui.theme.StudioPalette.StageLightBottom
+    val accentGlow = remember(vc.accent, vc.onMedia) { lerp(vc.accent, vc.onMedia, 0.34f) }
 
     val visibleDays = remember(days, compact) {
         if (compact) days.takeLast(84) else days // 12 weeks compact on Home, 17 weeks (~4 months) full on Charya
@@ -356,7 +356,7 @@ private fun HeatmapTile(
 
             if (isSelected || day.isToday) {
                 drawRoundRect(
-                    color = if (isSelected) (if (isDark) Color.White else Color(0xFF111111)) else accentGlow,
+                    color = if (isSelected) (if (isDark) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextDark) else accentGlow,
                     topLeft = Offset(inset, inset),
                     size = Size(w, h),
                     cornerRadius = radius,
@@ -389,7 +389,7 @@ private fun HeatmapStatBadge(
         )
         Text(
             text = label,
-            color = if (isDark) Color(0xFFB5B5BE) else Color(0xFF5A5A66),
+            color = if (isDark) com.example.ui.theme.StudioPalette.TextMutedBright else com.example.ui.theme.StudioPalette.TextMutedDark,
             fontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp
@@ -405,7 +405,7 @@ private fun LegendDot(color: Color, glow: Boolean = false) {
             .clip(RoundedCornerShape(2.5.dp))
             .background(color)
             .then(
-                if (glow) Modifier.border(0.8.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(2.5.dp))
+                if (glow) Modifier.border(0.8.dp, VeeryaTheme.colors.onMedia.copy(alpha = 0.55f), RoundedCornerShape(2.5.dp))
                 else Modifier
             )
     )

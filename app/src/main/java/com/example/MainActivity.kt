@@ -30,8 +30,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ai.configureAppCheck
+import com.example.analytics.VeeryaAnalytics
 import com.example.data.ModuleName
 import com.example.data.VeeryaRepository
+import com.example.data.core.VeeryaCoreDatabase
 import com.example.firebase.GuestSessionStore
 import com.example.firebase.PendingAccountSetup
 import com.example.firebase.UserCloudRepository
@@ -45,6 +47,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.VeeryaApp
 import com.example.ui.components.VeeryaLaunchRevealOverlay
+import com.example.ui.screens.AwakeningOnboardingScreen
+import com.example.ui.screens.AwakeningResult
 import com.example.ui.screens.OnboardingAuthFlow
 import com.example.ui.theme.VeeryaCharyaTheme
 import com.example.viewmodel.VeeryaViewModel
@@ -52,6 +56,8 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -62,6 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         configureAppCheck(this, intent)
+        VeeryaAnalytics.init(this)
         VeeryaNotificationManager.ensureChannels(this)
         extractModuleFromIntent(intent)?.let { pendingDeepLinkModule.value = it }
 
@@ -180,26 +187,83 @@ private fun VeeryaRootNavigation(
         }
     }
 
+    var showBackupAuthScreen by remember { mutableStateOf(false) }
+    var pendingAwakeningResult by remember { mutableStateOf<AwakeningResult?>(null) }
+
+    LaunchedEffect(currentUser?.uid) {
+        val nextUid = currentUser?.uid
+        val prevUid = GuestSessionStore.getLastActiveUid(context)
+        if (!nextUid.isNullOrBlank()) {
+            if (GuestSessionStore.shouldResetUserScopedData(prevUid, nextUid, isCredentialLinkUpgrade = false)) {
+                withContext(Dispatchers.IO) {
+                    val coreDb = VeeryaCoreDatabase.getInstance(context)
+                    coreDb.coreDao().clearAllCardioSessions()
+                    coreDb.coreDao().clearAllCustomPlans()
+                    com.example.data.CustomRecipeStore.clear(context)
+                    GuestSessionStore.setHasSeenTutorial(context, false)
+                }
+            }
+            GuestSessionStore.setLastActiveUid(context, nextUid)
+        }
+    }
+
     val user = currentUser
     val isAuthenticated = user != null || isLocalGuest
 
     if (!isAuthenticated) {
         LaunchedEffect(Unit) { onThemeChanged(true) }
         VeeryaCharyaTheme(darkTheme = true) {
-            OnboardingAuthFlow(
-                onPendingSetupPrepared = { setup -> pendingAccountSetup = setup },
-                onAuthSuccess = {
-                    GuestSessionStore.setLocalGuest(context, false)
-                    isLocalGuest = false
-                    // Synchronously capture signed-in user to prevent any bounce back to LoginScreen
-                    currentUser = auth.currentUser
-                },
-                onLocalGuestFallback = { notice ->
-                    GuestSessionStore.setLocalGuest(context, true)
-                    pendingGuestNotice = notice
-                    isLocalGuest = true
-                }
-            )
+            if (!showBackupAuthScreen && !GuestSessionStore.isAwakeningDone(context)) {
+                AwakeningOnboardingScreen(
+                    onEnterAppAsGuest = { result ->
+                        GuestSessionStore.setAwakeningDone(context, true)
+                        GuestSessionStore.setStartingLevel(context, result.startingLevel)
+                        GuestSessionStore.setLocalGuest(context, true)
+                        GuestSessionStore.setLastActiveUid(context, GuestSessionStore.LOCAL_GUEST_UID)
+                        VeeryaAnalytics.logAwakeningCompleted(
+                            startingLevel = result.startingLevel,
+                            goal = result.primaryGoal,
+                            tone = result.quoteTone
+                        )
+                        pendingAwakeningResult = result
+                        pendingAccountSetup = PendingAccountSetup(
+                            displayName = "Warrior",
+                            primaryGoal = result.primaryGoal,
+                            dailyStepTarget = if (result.startingLevel == "consistent") 10000 else 8000
+                        )
+                        pendingGuestNotice = null
+                        isLocalGuest = true
+                    },
+                    onOpenBackupAuth = { result ->
+                        GuestSessionStore.setAwakeningDone(context, true)
+                        GuestSessionStore.setStartingLevel(context, result.startingLevel)
+                        pendingAwakeningResult = result
+                        pendingAccountSetup = PendingAccountSetup(
+                            displayName = "Warrior",
+                            primaryGoal = result.primaryGoal,
+                            dailyStepTarget = if (result.startingLevel == "consistent") 10000 else 8000
+                        )
+                        showBackupAuthScreen = true
+                    }
+                )
+            } else {
+                OnboardingAuthFlow(
+                    onPendingSetupPrepared = { setup -> pendingAccountSetup = setup },
+                    onAuthSuccess = {
+                        GuestSessionStore.setLocalGuest(context, false)
+                        isLocalGuest = false
+                        showBackupAuthScreen = false
+                        // Synchronously capture signed-in user to prevent any bounce back to LoginScreen
+                        currentUser = auth.currentUser
+                    },
+                    onLocalGuestFallback = { notice ->
+                        GuestSessionStore.setLocalGuest(context, true)
+                        pendingGuestNotice = notice
+                        showBackupAuthScreen = false
+                        isLocalGuest = true
+                    }
+                )
+            }
         }
     } else {
         val uid = user?.uid ?: GuestSessionStore.LOCAL_GUEST_UID
@@ -246,6 +310,28 @@ private fun VeeryaRootNavigation(
             )
 
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            LaunchedEffect(uid, pendingAwakeningResult) {
+                val aw = pendingAwakeningResult ?: return@LaunchedEffect
+                viewModel.updateCustomization { current ->
+                    current.copy(
+                        bodyWeightKg = aw.weightKg,
+                        heightCm = aw.heightCm,
+                        quoteTone = aw.quoteTone,
+                        quoteRoastEnabled = aw.quoteTone == com.example.data.AppCustomization.QUOTE_TONE_ROAST,
+                        firstLoginWelcomeCompleted = true
+                    )
+                }
+                viewModel.updateNutritionGoal(
+                    com.example.data.NutritionGoal(
+                        plan = aw.primaryGoal,
+                        targetCalories = aw.targetCalories,
+                        targetProtein = aw.targetProteinG,
+                        targetCarbs = ((aw.targetCalories * 0.42) / 4.0).toInt().coerceAtLeast(100),
+                        targetFats = ((aw.targetCalories * 0.25) / 9.0).toInt().coerceAtLeast(35)
+                    )
+                )
+                pendingAwakeningResult = null
+            }
             val isDark = uiState.theme != "light"
             LaunchedEffect(isDark) { onThemeChanged(isDark) }
             LaunchedEffect(uiState.customization, uiState.tapasyaUnlocked) {

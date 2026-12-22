@@ -226,7 +226,7 @@ fun GlossyGlassOpticalOverlay(
         // Optional Satin Frost veil (0% by default = crystal-clear glossy glass)
         if (frost > 0.01f) {
             drawRoundRect(
-                color = (if (vc.isDark) Color(0xFFE2E8F0) else Color.White)
+                color = (if (vc.isDark) com.example.ui.theme.StudioPalette.StageSlateBright else vc.onMedia)
                     .copy(alpha = (if (vc.isDark) 0.14f else 0.48f) * frost),
                 size = Size(w, h),
                 cornerRadius = CornerRadius(rPx)
@@ -238,8 +238,8 @@ fun GlossyGlassOpticalOverlay(
         drawRect(
             brush = Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.00f to Color.White.copy(alpha = (if (vc.isDark) 0.13f else 0.62f) * refraction),
-                    0.26f to Color.White.copy(alpha = (if (vc.isDark) 0.05f else 0.28f) * refraction),
+                    0.00f to vc.onMedia.copy(alpha = (if (vc.isDark) 0.13f else 0.62f) * refraction),
+                    0.26f to vc.onMedia.copy(alpha = (if (vc.isDark) 0.05f else 0.28f) * refraction),
                     0.56f to Color.Transparent,
                     1.00f to Color.Transparent
                 ),
@@ -253,7 +253,7 @@ fun GlossyGlassOpticalOverlay(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (if (vc.isDark) 0.10f else 0.45f) * refraction),
+                    vc.onMedia.copy(alpha = (if (vc.isDark) 0.10f else 0.45f) * refraction),
                     vc.dispersionCool.copy(alpha = (if (vc.isDark) 0.07f else 0.12f) * dispersion),
                     Color.Transparent
                 ),
@@ -322,9 +322,9 @@ fun GlossyGlassOpticalOverlay(
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (if (vc.isDark) 0.24f else 0.70f) * (depth * 2.5f + 0.35f)),
+                    vc.onMedia.copy(alpha = (if (vc.isDark) 0.24f else 0.70f) * (depth * 2.5f + 0.35f)),
                     Color.Transparent,
-                    Color.Black.copy(alpha = (if (vc.isDark) 0.42f else 0.12f) * (depth * 3.0f + 0.25f))
+                    vc.shadow.copy(alpha = (if (vc.isDark) 0.42f else 0.12f) * (depth * 3.0f + 0.25f))
                 ),
                 start = Offset(0f, 0f),
                 end = Offset(w * 0.85f, h)
@@ -342,7 +342,7 @@ fun GlossyGlassOpticalOverlay(
                 colors = listOf(
                     Color.Transparent,
                     vc.dispersionCool.copy(alpha = dispAlpha * 0.65f),
-                    Color.White.copy(alpha = (if (vc.isDark) 0.82f else 0.98f) * (0.55f + refraction * 0.45f)),
+                    vc.onMedia.copy(alpha = (if (vc.isDark) 0.82f else 0.98f) * (0.55f + refraction * 0.45f)),
                     vc.dispersionWarm.copy(alpha = dispAlpha * 0.55f),
                     Color.Transparent
                 ),
@@ -412,11 +412,11 @@ fun LumaBentoCard(
     // Prismatic dispersion-19 outer crystal bevel rim
     val prismaticBorderBrush = Brush.linearGradient(
         colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = if (vc.isDark) 0.72f else 0.96f),
+            0.00f to vc.onMedia.copy(alpha = if (vc.isDark) 0.72f else 0.96f),
             0.22f to vc.dispersionCool.copy(alpha = if (vc.isDark) 0.42f else 0.34f),
             0.50f to vc.border.copy(alpha = if (vc.isDark) 0.22f else 0.18f),
             0.78f to vc.dispersionWarm.copy(alpha = if (accentHighlight) 0.56f else 0.36f),
-            1.00f to (if (accentHighlight) vc.accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.44f))
+            1.00f to (if (accentHighlight) vc.accent.copy(alpha = 0.65f) else vc.onMedia.copy(alpha = 0.44f))
         )
     )
 
@@ -629,7 +629,7 @@ fun LumaArcGauge(
             val arcTopLeft = Offset(arcInset, arcInset)
 
             drawArc(
-                color = if (vc.isDark) Color(0xFF1B1B20) else Color(0xFFEAEAEF),
+                color = if (vc.isDark) com.example.ui.theme.StudioPalette.StageCardElevated else com.example.ui.theme.StudioPalette.StageSoftWhite,
                 startAngle = startAngle,
                 sweepAngle = totalSweep,
                 useCenter = false,
@@ -642,7 +642,7 @@ fun LumaArcGauge(
             if (sweep > 0.5f) {
                 drawArc(
                     brush = Brush.sweepGradient(
-                        colors = listOf(ringColor.copy(alpha = 0.72f), ringColor, Color(0xFFFF5A5F), ringColor)
+                        colors = listOf(ringColor.copy(alpha = 0.72f), ringColor, vc.red, ringColor)
                     ),
                     startAngle = startAngle,
                     sweepAngle = sweep,
@@ -656,7 +656,7 @@ fun LumaArcGauge(
                 val endRad = ((startAngle + sweep) * PI / 180.0).toFloat()
                 val arcRadius = arcSize.width / 2f
                 val dotCenter = Offset(center.x + cos(endRad) * arcRadius, center.y + sin(endRad) * arcRadius)
-                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = dotCenter)
+                drawCircle(color = vc.onMedia, radius = 3.5.dp.toPx(), center = dotCenter)
             }
         }
 
@@ -773,7 +773,7 @@ fun LumaSmoothAreaChart(
             val last = pts.last()
             drawCircle(color = strokeColor.copy(alpha = 0.26f), radius = 8.dp.toPx(), center = last)
             drawCircle(color = strokeColor, radius = 4.dp.toPx(), center = last)
-            drawCircle(color = Color.White, radius = 2.dp.toPx(), center = last)
+            drawCircle(color = vc.onMedia, radius = 2.dp.toPx(), center = last)
         }
 
         if (labels.isNotEmpty()) {
@@ -953,18 +953,18 @@ fun LumaWeekStrip(
                 label = "calendar_tile_height"
             )
             val primaryTextColor = when {
-                isSelected && vc.isDark -> Color.Black
-                isSelected && !vc.isDark -> Color.White
+                isSelected && vc.isDark -> PureOledBlack
+                isSelected && !vc.isDark -> vc.onMedia
                 else -> vc.foreground
             }
             val secondaryTextColor = when {
-                isSelected && vc.isDark -> Color(0xFF4B4B55)
-                isSelected && !vc.isDark -> Color(0xFFD4D4D8)
+                isSelected && vc.isDark -> com.example.ui.theme.StudioPalette.StageHairlineZinc
+                isSelected && !vc.isDark -> com.example.ui.theme.StudioPalette.StageZincLight
                 else -> vc.muted
             }
             val shape = RoundedCornerShape(22.dp)
             val cardModifier = if (isSelected) {
-                val activeBg = if (vc.isDark) Color.White else Color(0xFF0A0A0C)
+                val activeBg = if (vc.isDark) vc.onMedia else com.example.ui.theme.StudioPalette.StageInkDeep
                 Modifier
                     .weight(1f)
                     .height(tileHeight)
@@ -1027,7 +1027,7 @@ fun LumaWeekStrip(
                         .clip(RoundedCornerShape(999.dp))
                         .background(
                             if (isSelected) {
-                                if (vc.isDark) Color(0x22000000) else Color(0x33FFFFFF)
+                                if (vc.isDark) com.example.ui.theme.StudioPalette.BlackAlpha13 else com.example.ui.theme.StudioPalette.WhiteAlpha20
                             } else {
                                 vc.surfaceField.copy(alpha = 0.7f)
                             }
@@ -1378,7 +1378,7 @@ fun CircularProgressRing(
             val inset = strokePx / 2f
             val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
             drawArc(
-                color = if (vc.isDark) Color(0xFF1C1C22) else Color(0xFFEAEAEF),
+                color = if (vc.isDark) com.example.ui.theme.StudioPalette.StageSurfaceRaised else com.example.ui.theme.StudioPalette.StageSoftWhite,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -1446,7 +1446,7 @@ fun PrimaryAccentButton(
 ) {
     val vc = VeeryaTheme.colors
     val bg = containerColor ?: vc.accent
-    val fg = if (containerColor != null) Color.White else vc.onAccent
+    val fg = if (containerColor != null) vc.onMedia else vc.onAccent
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -1468,7 +1468,7 @@ fun PrimaryAccentButton(
             }
             .heightIn(min = 52.dp),
         shape = RoundedCornerShape(if (pill) 999.dp else 16.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        border = BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.22f)),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = bg,
@@ -1717,11 +1717,11 @@ fun IosBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = if (vc.isDark) PureOledBlack else Color(0xFFFFFFFF),
+        containerColor = if (vc.isDark) PureOledBlack else vc.onMedia,
         contentColor = vc.foreground,
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        scrimColor = Color.Black.copy(alpha = 0.78f),
+        scrimColor = vc.shadow.copy(alpha = 0.78f),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -1860,7 +1860,7 @@ fun EditorialSectionHeader(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val vc = VeeryaTheme.colors
-    val titleColor = if (vc.isDark) Color.White else vc.foreground
+    val titleColor = if (vc.isDark) vc.onMedia else vc.foreground
 
     Row(
         modifier = modifier
@@ -2221,7 +2221,7 @@ fun TapasyaModeEasterEggCard(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Dismiss Tapasya Mode card",
-                        tint = Color.White.copy(alpha = 0.78f),
+                        tint = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.78f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -2233,7 +2233,7 @@ fun TapasyaModeEasterEggCard(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 20.sp
                 ),
-                color = Color.White
+                color = com.example.ui.theme.ObsidianForeground
             )
 
             Surface(
@@ -2260,7 +2260,7 @@ fun TapasyaModeEasterEggCard(
                         style = MaterialTheme.typography.bodySmall.copy(
                             lineHeight = 18.sp
                         ),
-                        color = Color.White.copy(alpha = 0.88f)
+                        color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.88f)
                     )
                 }
             }
@@ -2357,7 +2357,7 @@ fun TimeWindowEasterEggPill(
                     Text(
                         text = badge.tooltipMessageFor(humorLevel),
                         style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                        color = Color.White.copy(alpha = 0.92f)
+                        color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.92f)
                     )
                 }
             }
@@ -2425,7 +2425,7 @@ fun CharyaStreakMilestoneBanner(
                     style = MaterialTheme.typography.bodySmall.copy(
                         lineHeight = 18.sp
                     ),
-                    color = Color.White.copy(alpha = 0.92f)
+                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.92f)
                 )
             }
 
@@ -2438,7 +2438,7 @@ fun CharyaStreakMilestoneBanner(
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = "Dismiss streak milestone banner",
-                    tint = Color.White.copy(alpha = 0.72f),
+                    tint = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.72f),
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -2503,8 +2503,8 @@ fun AllSealsBrokenCelebrationDialog(
     onDismiss: () -> Unit
 ) {
     val haptics = com.example.ui.haptics.LocalVeeryaHaptics.current
-    val crimsonBright = Color(0xFFEF233C)
-    val crimsonBorder = Color(0xFFD11A2A)
+    val crimsonBright = com.example.ui.theme.StudioPalette.EmberCoralAccent
+    val crimsonBorder = com.example.ui.theme.IconBgCrimson
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2577,7 +2577,7 @@ fun AllSealsBrokenCelebrationDialog(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Close celebration modal",
-                            tint = Color.White.copy(alpha = 0.75f)
+                            tint = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.75f)
                         )
                     }
                 }
@@ -2588,20 +2588,20 @@ fun AllSealsBrokenCelebrationDialog(
                         fontWeight = FontWeight.ExtraBold,
                         lineHeight = 26.sp
                     ),
-                    color = Color.White
+                    color = com.example.ui.theme.ObsidianForeground
                 )
 
                 Text(
                     text = "You uncovered every hidden seal in VeeryaCharya v1.0.0. Enjoy 15 full days of Pro access—plus an exclusive look at what is shipping in v1.1:",
                     style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                    color = Color.White.copy(alpha = 0.80f)
+                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.80f)
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.example.data.EasterEggSeal.entries.forEach { seal ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF0E0507),
+                            color = com.example.ui.theme.StudioPalette.StageEmberTint,
                             border = BorderStroke(1.dp, crimsonBorder.copy(alpha = 0.36f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -2629,7 +2629,7 @@ fun AllSealsBrokenCelebrationDialog(
                                     Text(
                                         text = seal.discoveryMessage,
                                         style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
-                                        color = Color.White.copy(alpha = 0.90f)
+                                        color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.90f)
                                     )
                                 }
                             }
@@ -2645,7 +2645,7 @@ fun AllSealsBrokenCelebrationDialog(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = crimsonBright,
-                        contentColor = Color.White
+                        contentColor = com.example.ui.theme.ObsidianForeground
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

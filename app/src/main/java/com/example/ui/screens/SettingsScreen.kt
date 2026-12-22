@@ -612,11 +612,12 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("settings_menu_json_backup")
                     )
                     IosHairlineDivider(insetStart = 58.dp)
+                    val hasUpdate = appUpdateInfo?.isUpdateAvailable == true
                     CompactSettingsMenuRow(
                         title = "Updates",
                         leadingIcon = Icons.Filled.SystemUpdate,
-                        leadingTint = vc.muted,
-                        trailingValue = if (appUpdateInfo?.isUpdateAvailable == true) {
+                        leadingTint = if (hasUpdate) vc.accent else vc.muted,
+                        trailingValue = if (hasUpdate) {
                             "Update"
                         } else {
                             "v${BuildConfig.VERSION_NAME}"
@@ -839,7 +840,7 @@ fun SettingsScreen(
                         val active = selectedTrophyFilter == key
                         Box(
                             modifier = Modifier
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(if (active) vc.amber.copy(alpha = 0.18f) else vc.surfaceField)
                                 .border(

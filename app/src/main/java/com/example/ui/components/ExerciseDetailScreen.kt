@@ -150,8 +150,8 @@ fun ExerciseDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF101114))
-                .border(BorderStroke(1.dp, Color(0xFF232429)), RoundedCornerShape(14.dp))
+                .background(com.example.ui.theme.StudioPalette.StageSurfaceAlt)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderStage), RoundedCornerShape(14.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -174,7 +174,7 @@ fun ExerciseDetailScreen(
                             text = mode,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (chosen) Color.White else Color(0xFF9A9CA2)
+                            color = if (chosen) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedCool
                         )
                     }
                 }
@@ -238,7 +238,7 @@ fun ExerciseDetailScreen(
                         text = "Primary · ${muscle.label}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFF5C66)
+                        color = com.example.ui.theme.StudioPalette.MannequinCrimsonSoft
                     )
                 }
             }
@@ -246,15 +246,15 @@ fun ExerciseDetailScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF17181C))
-                        .border(BorderStroke(1.dp, Color(0xFF2B2D34)), RoundedCornerShape(999.dp))
+                        .background(com.example.ui.theme.StudioPalette.StageSlatePill)
+                        .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderOutline), RoundedCornerShape(999.dp))
                         .padding(horizontal = 11.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = "Secondary · ${muscle.label}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFFB4B6BE)
+                        color = com.example.ui.theme.StudioPalette.TextMutedLight
                     )
                 }
             }
@@ -295,13 +295,13 @@ fun ExerciseDetailScreen(
                         text = "${String.format(Locale.US, "%.1f", metValue)} MET BURN RATE",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = com.example.ui.theme.ObsidianForeground,
                         modifier = Modifier.testTag("detail_met_burn_rate")
                     )
                     Text(
                         text = "~$estimatedTenMinKcal kcal / 10 min · ${spec.equipmentType.label}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFA1A1AA),
+                        color = com.example.ui.theme.StudioPalette.TextMutedSoft,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -342,7 +342,7 @@ fun ExerciseDetailScreen(
                 text = "EXECUTION CUES",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFFA1A1AA)
+                color = com.example.ui.theme.StudioPalette.TextMutedSoft
             )
 
             guidance.cues.take(3).forEach { cue ->
@@ -361,7 +361,7 @@ fun ExerciseDetailScreen(
                     Text(
                         text = cue,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White,
+                        color = com.example.ui.theme.ObsidianForeground,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -372,7 +372,7 @@ fun ExerciseDetailScreen(
                     .fillMaxWidth()
                     .padding(top = 4.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF140B0C))
+                    .background(com.example.ui.theme.StudioPalette.StageCrimsonTint)
                     .border(BorderStroke(1.dp, AnatomicalCrimson.copy(alpha = 0.35f)), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.Top,
@@ -387,7 +387,7 @@ fun ExerciseDetailScreen(
                 Text(
                     text = "Avoid: ${guidance.mistakeToAvoid}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFE4E4E7),
+                    color = com.example.ui.theme.StudioPalette.TextLight,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -444,7 +444,7 @@ fun ExerciseDetailScreen(
                                 Text(
                                     text = variant.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (chosen) Color.White else Color(0xFFA1A1AA),
+                                    color = if (chosen) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedSoft,
                                     fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium
                                 )
                             }

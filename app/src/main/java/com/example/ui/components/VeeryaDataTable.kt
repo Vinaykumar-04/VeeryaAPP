@@ -64,11 +64,11 @@ fun VeeryaDataTable(
     testTag: String = "veerya_data_table"
 ) {
     val vc = VeeryaTheme.colors
-    val cardBg = if (vc.isDark) Color(0xFF0D0D0D) else Color(0xFFFFFFFF)
-    val altRowBg = if (vc.isDark) Color(0xFF131316) else Color(0xFFF7F7FA)
-    val hairline = if (vc.isDark) Color(0xFF1F1F24) else Color(0xFFE2E2E6)
+    val cardBg = if (vc.isDark) vc.surfaceElevated else vc.surfaceGlass
+    val altRowBg = vc.cardAlt
+    val hairline = vc.hairline
     val headerBg = vc.accent.copy(alpha = if (vc.isDark) 0.14f else 0.09f)
-    val inkPrimary = if (vc.isDark) Color(0xFFFFFFFF) else Color(0xFF111111)
+    val inkPrimary = vc.foreground
     val inkMuted = vc.muted
 
     Column(
@@ -155,7 +155,7 @@ fun VeeryaDataTable(
                                 val badgeBg = if (cell.badgeIsAccent) {
                                     vc.accent.copy(alpha = if (vc.isDark) 0.22f else 0.14f)
                                 } else {
-                                    if (vc.isDark) Color(0xFF1F1F24) else Color(0xFFECECF1)
+                                    vc.neutralBadgeBg
                                 }
                                 val badgeFg = if (cell.badgeIsAccent) vc.accent else inkMuted
                                 Box(

@@ -84,8 +84,8 @@ fun InteractiveColorWheelStudio(
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
 
-    val initialColor = remember(currentHex) {
-        parseHexColorOrNull(currentHex) ?: Color(0xFFE50914)
+    val initialColor = remember(currentHex, vc.accent) {
+        parseHexColorOrNull(currentHex) ?: vc.accent
     }
     val initialHsv = remember(initialColor) {
         FloatArray(3).also { AndroidColor.colorToHSV(initialColor.toArgb(), it) }
@@ -159,7 +159,7 @@ fun InteractiveColorWheelStudio(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(previewColor)
-                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), RoundedCornerShape(999.dp))
+                    .border(BorderStroke(1.dp, vc.onMedia.copy(alpha = 0.35f)), RoundedCornerShape(999.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
@@ -177,17 +177,7 @@ fun InteractiveColorWheelStudio(
                 .height(176.dp),
             contentAlignment = Alignment.Center
         ) {
-            val hueSweep = remember {
-                listOf(
-                    Color(0xFFFF0000),
-                    Color(0xFFFFFF00),
-                    Color(0xFF00FF00),
-                    Color(0xFF00FFFF),
-                    Color(0xFF0000FF),
-                    Color(0xFFFF00FF),
-                    Color(0xFFFF0000)
-                )
-            }
+            val hueSweep = com.example.ui.theme.ColorWheelHueStops
             Canvas(
                 modifier = Modifier
                     .size(168.dp)
@@ -237,7 +227,7 @@ fun InteractiveColorWheelStudio(
                 // Radial white saturation blend
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color.White, Color.Transparent),
+                        colors = listOf(vc.onMedia, Color.Transparent),
                         center = center,
                         radius = r
                     ),
@@ -247,14 +237,14 @@ fun InteractiveColorWheelStudio(
                 // Brightness darkening veil
                 if (brightness < 0.99f) {
                     drawCircle(
-                        color = Color.Black.copy(alpha = (1f - brightness).coerceIn(0f, 0.82f)),
+                        color = vc.mediaScrim.copy(alpha = (1f - brightness).coerceIn(0f, 0.82f)),
                         radius = r,
                         center = center
                     )
                 }
                 // Crisp outer glass bezel
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.35f),
+                    color = vc.onMedia.copy(alpha = 0.35f),
                     radius = r,
                     center = center,
                     style = Stroke(width = 1.5.dp.toPx())
@@ -265,7 +255,7 @@ fun InteractiveColorWheelStudio(
                 val thumbY = center.y + (sin(rad) * r * saturation).toFloat()
                 val thumbPos = Offset(thumbX, thumbY)
                 drawCircle(
-                    color = Color.Black.copy(alpha = 0.45f),
+                    color = vc.mediaScrim.copy(alpha = 0.45f),
                     radius = 12.dp.toPx(),
                     center = thumbPos
                 )
@@ -275,7 +265,7 @@ fun InteractiveColorWheelStudio(
                     center = thumbPos
                 )
                 drawCircle(
-                    color = Color.White,
+                    color = vc.onMedia,
                     radius = 10.5.dp.toPx(),
                     center = thumbPos,
                     style = Stroke(width = 2.dp.toPx())

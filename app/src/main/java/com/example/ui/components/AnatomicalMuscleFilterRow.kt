@@ -41,11 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.haptics.LocalVeeryaHaptics
-
-private val CapsuleTopFrost = Color(0xFF25262A)
-private val CapsuleBottomFrost = Color(0xFF17181B)
-private val CapsuleBorderFrost = Color(0xFF34363C)
-private val InactiveLabelSlate = Color(0xFF96989E)
+import com.example.ui.theme.VeeryaTheme
 
 /**
  * Rebuilt Horizontal 3D Anatomical Muscle Selector Strip modeled directly on the user's reference:
@@ -90,6 +86,7 @@ private fun Anatomical3DMuscleCard(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val vc = VeeryaTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
@@ -111,12 +108,12 @@ private fun Anatomical3DMuscleCard(
         label = "muscle_3d_glow_$muscle"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) Color.White else InactiveLabelSlate,
+        targetValue = if (selected) vc.onMedia else vc.mannequinInactiveLabel,
         animationSpec = tween(180),
         label = "muscle_3d_label_$muscle"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) CapsuleBorderFrost else Color.Transparent,
+        targetValue = if (selected) vc.mannequinCapsuleBorder else Color.Transparent,
         animationSpec = tween(200),
         label = "muscle_3d_border_$muscle"
     )
@@ -130,7 +127,7 @@ private fun Anatomical3DMuscleCard(
             .clip(capsuleShape)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(CapsuleTopFrost, CapsuleBottomFrost)
+                    colors = listOf(vc.mannequinCapsuleTop, vc.mannequinCapsuleBottom)
                 )
             )
             .border(BorderStroke(1.dp, borderColor), capsuleShape)

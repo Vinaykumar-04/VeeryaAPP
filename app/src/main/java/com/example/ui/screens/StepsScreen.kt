@@ -319,9 +319,9 @@ fun StepsScreen(
                             },
                             modifier = Modifier.testTag("steps_sensor_toggle"),
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
+                                checkedThumbColor = vc.onMedia,
                                 checkedTrackColor = vc.green,
-                                uncheckedThumbColor = Color.White,
+                                uncheckedThumbColor = vc.onMedia,
                                 uncheckedTrackColor = vc.surfaceField,
                                 uncheckedBorderColor = vc.border
                             )

@@ -614,18 +614,18 @@ fun defaultYawForMuscles(primary: List<MuscleGroup>): Float {
 // CORE 3D RENDERER COMPOSABLE
 // ═══════════════════════════════════════════════════════════════════════════
 
-private val MatteSlateDeep = Color(0xFF1F2124)
-private val MatteSlateMid = Color(0xFF474A50)
-private val MatteSlateLit = Color(0xFF7B8088)
-private val MatteSeamLine = Color(0xFF131417)
+private val MatteSlateDeep = com.example.ui.theme.StudioPalette.StageMatteSlateDeep
+private val MatteSlateMid = com.example.ui.theme.StudioPalette.StageMatteSlateMid
+private val MatteSlateLit = com.example.ui.theme.StudioPalette.StageMatteSlateLit
+private val MatteSeamLine = com.example.ui.theme.StudioPalette.StageSeamLine
 
-private val ActiveCrimsonDeep = Color(0xFF6B040B)
-private val ActiveCrimsonCore = Color(0xFFE50914)
-private val ActiveCrimsonHot = Color(0xFFFF5C66)
+private val ActiveCrimsonDeep = com.example.ui.theme.StudioPalette.EmberCrimsonDeep
+private val ActiveCrimsonCore = com.example.ui.theme.CrimsonAccent
+private val ActiveCrimsonHot = com.example.ui.theme.StudioPalette.MannequinCrimsonSoft
 
-private val SecondaryEmberDeep = Color(0xFF471216)
-private val SecondaryEmberCore = Color(0xFF9E1F28)
-private val SecondaryEmberHot = Color(0xFFD64550)
+private val SecondaryEmberDeep = com.example.ui.theme.StudioPalette.EmberSecondaryDeep
+private val SecondaryEmberCore = com.example.ui.theme.StudioPalette.EmberSecondaryCore
+private val SecondaryEmberHot = com.example.ui.theme.StudioPalette.EmberSecondaryHot
 
 @Composable
 fun Anatomical3DMannequinCanvas(
@@ -787,8 +787,8 @@ private fun DrawScope.drawSculpted3DMannequin(
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = 0.78f),
-                    Color(0xFF1A0708).copy(alpha = 0.26f),
+                    com.example.ui.theme.PureOledBlack.copy(alpha = 0.78f),
+                    com.example.ui.theme.StudioPalette.StageShadowEmber.copy(alpha = 0.26f),
                     Color.Transparent
                 ),
                 center = Offset(cx, shadowY),
@@ -866,7 +866,7 @@ private fun DrawScope.drawSculpted3DMannequin(
                     lerp(ActiveCrimsonCore, ActiveCrimsonHot, ((light - 0.58f) / 0.57f).coerceIn(0f, 1f))
                 }
                 val glowBoost = lerp(MatteSlateMid, base, activeGlowIntensity.coerceIn(0.35f, 1f))
-                if (spec > 0.04f) lerp(glowBoost, Color(0xFFFFB8BD), (spec * 0.55f).coerceIn(0f, 0.55f))
+                if (spec > 0.04f) lerp(glowBoost, com.example.ui.theme.StudioPalette.EmberSpecularPeak, (spec * 0.55f).coerceIn(0f, 0.55f))
                 else glowBoost
             }
             isSecondary -> {
@@ -875,7 +875,7 @@ private fun DrawScope.drawSculpted3DMannequin(
                 } else {
                     lerp(SecondaryEmberCore, SecondaryEmberHot, ((light - 0.58f) / 0.57f).coerceIn(0f, 1f))
                 }
-                if (spec > 0.05f) lerp(base, Color(0xFFEBA5AA), (spec * 0.32f).coerceIn(0f, 0.32f)) else base
+                if (spec > 0.05f) lerp(base, com.example.ui.theme.StudioPalette.EmberSpecularSoft, (spec * 0.32f).coerceIn(0f, 0.32f)) else base
             }
             else -> {
                 val base = if (light < 0.56f) {
@@ -883,7 +883,7 @@ private fun DrawScope.drawSculpted3DMannequin(
                 } else {
                     lerp(MatteSlateMid, MatteSlateLit, ((light - 0.56f) / 0.59f).coerceIn(0f, 1f))
                 }
-                if (spec > 0.05f) lerp(base, Color(0xFFA7ACB5), (spec * 0.34f).coerceIn(0f, 0.34f)) else base
+                if (spec > 0.05f) lerp(base, com.example.ui.theme.StudioPalette.StageSpecSlate, (spec * 0.34f).coerceIn(0f, 0.34f)) else base
             }
         }
 
@@ -989,13 +989,13 @@ fun Interactive3DAnatomyViewer(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF101114),
-                        Color(0xFF070709),
-                        Color(0xFF0B0C0E)
+                        com.example.ui.theme.StudioPalette.StageSurfaceAlt,
+                        com.example.ui.theme.StudioPalette.StageBackdrop,
+                        com.example.ui.theme.StudioPalette.StageElevatedCool
                     )
                 )
             )
-            .border(BorderStroke(1.dp, Color(0xFF232429)), stageShape)
+            .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderStage), stageShape)
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
@@ -1013,7 +1013,7 @@ fun Interactive3DAnatomyViewer(
             val cx = size.width * 0.5f
             val floorY = size.height * 0.90f
             drawOval(
-                color = Color(0xFF2A2C32).copy(alpha = 0.40f),
+                color = com.example.ui.theme.StudioPalette.StageRingSlate.copy(alpha = 0.40f),
                 topLeft = Offset(cx - size.width * 0.30f, floorY - 12f),
                 size = androidx.compose.ui.geometry.Size(size.width * 0.60f, 24f),
                 style = Stroke(width = 1.2f)
@@ -1052,8 +1052,8 @@ fun Interactive3DAnatomyViewer(
                 .align(Alignment.TopStart)
                 .padding(10.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xCC0D0E10))
-                .border(BorderStroke(1.dp, Color(0xFF26282E)), RoundedCornerShape(999.dp))
+                .background(com.example.ui.theme.StudioPalette.StageOverlayPill)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderPill), RoundedCornerShape(999.dp))
                 .padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1069,7 +1069,7 @@ fun Interactive3DAnatomyViewer(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFD4D6DC)
+                color = com.example.ui.theme.StudioPalette.TextSilver
             )
         }
 
@@ -1098,12 +1098,12 @@ fun Interactive3DAnatomyViewer(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = com.example.ui.theme.ObsidianForeground
                     )
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Clear sub-muscle filter",
-                        tint = Color.White,
+                        tint = com.example.ui.theme.ObsidianForeground,
                         modifier = Modifier.size(12.dp)
                     )
                 }
@@ -1114,8 +1114,8 @@ fun Interactive3DAnatomyViewer(
                     .align(Alignment.TopEnd)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xCC0D0E10))
-                    .border(BorderStroke(1.dp, Color(0xFF26282E)), RoundedCornerShape(10.dp))
+                    .background(com.example.ui.theme.StudioPalette.StageOverlayPill)
+                    .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderPill), RoundedCornerShape(10.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -1134,7 +1134,7 @@ fun Interactive3DAnatomyViewer(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = com.example.ui.theme.ObsidianForeground
                     )
                 }
                 if (secondaryRegions.isNotEmpty()) {
@@ -1153,7 +1153,7 @@ fun Interactive3DAnatomyViewer(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFFA1A1AA)
+                            color = com.example.ui.theme.StudioPalette.TextMutedSoft
                         )
                     }
                 }
@@ -1166,8 +1166,8 @@ fun Interactive3DAnatomyViewer(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 8.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xD90E0F12))
-                .border(BorderStroke(1.dp, Color(0xFF26282E)), RoundedCornerShape(999.dp))
+                .background(com.example.ui.theme.StudioPalette.StagePillScrim)
+                .border(BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderPill), RoundedCornerShape(999.dp))
                 .padding(horizontal = 4.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1202,7 +1202,7 @@ fun Interactive3DAnatomyViewer(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-                        color = if (chosen) Color.White else Color(0xFFA1A1AA),
+                        color = if (chosen) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedSoft,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }

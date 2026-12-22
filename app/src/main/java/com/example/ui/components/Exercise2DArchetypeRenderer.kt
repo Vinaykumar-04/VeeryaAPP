@@ -22,16 +22,16 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-internal val AnatomicalCardSurface = Color(0xFF080808)
-internal val AnatomicalCardBorder = Color(0xFF1F1F1F)
-internal val AnatomicalMuscleGraphite = Color(0xFF34373E)
-internal val AnatomicalMuscleVolume = Color(0xFF4F535E)
-internal val AnatomicalShoeDark = Color(0xFF24262B)
-internal val AnatomicalContourSlate = Color(0xFF6B707D)
-internal val AnatomicalEquipmentSteel = Color(0xFF686D78)
-internal val AnatomicalEquipmentHighlight = Color(0xFFA6ACB8)
-internal val AnatomicalCrimson = Color(0xFFE50914)
-internal val AnatomicalCrimsonPeak = Color(0xFFFF2B38)
+internal val AnatomicalCardSurface = com.example.ui.theme.StudioPalette.StageAnatomySurface
+internal val AnatomicalCardBorder = com.example.ui.theme.StudioPalette.BorderDark
+internal val AnatomicalMuscleGraphite = com.example.ui.theme.StudioPalette.StageGraphite
+internal val AnatomicalMuscleVolume = com.example.ui.theme.StudioPalette.StageMuscleVolume
+internal val AnatomicalShoeDark = com.example.ui.theme.StudioPalette.MannequinNeutralDark
+internal val AnatomicalContourSlate = com.example.ui.theme.StudioPalette.StageContourSlate
+internal val AnatomicalEquipmentSteel = com.example.ui.theme.StudioPalette.StageEquipmentSteel
+internal val AnatomicalEquipmentHighlight = com.example.ui.theme.StudioPalette.StageEquipmentLit
+internal val AnatomicalCrimson = com.example.ui.theme.CrimsonAccent
+internal val AnatomicalCrimsonPeak = com.example.ui.theme.StudioPalette.EmberPeakBright
 
 internal data class RepKinematics(
     val depth: Float,           // 0f = lockout/start, 1f = peak eccentric/bottom
@@ -127,7 +127,7 @@ internal fun DrawScope.drawAnatomicalArchetype(
 
     // Subtle dark architectural calibration lines (full stage only)
     if (!compact) {
-        val grid = Color.White.copy(alpha = 0.032f)
+        val grid = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.032f)
         for (i in 1..5) {
             val x = (w / 6f) * i
             drawLine(grid, Offset(x, h * 0.06f), Offset(x, floorY), strokeWidth = 1f)
@@ -543,13 +543,13 @@ internal fun DrawScope.drawAnatomicalArchetype(
         // Steel support legs + rubber floor feet
         drawLine(AnatomicalEquipmentSteel, Offset(leftLegX, beamY), Offset(leftLegX - benchW * 0.03f, floorY), eqStroke * 1.15f, StrokeCap.Round)
         drawLine(AnatomicalEquipmentSteel, Offset(rightLegX, beamY), Offset(rightLegX + benchW * 0.03f, floorY), eqStroke * 1.15f, StrokeCap.Round)
-        drawLine(Color(0xFF2B2D33), Offset(leftLegX - benchW * 0.08f, floorY), Offset(leftLegX + benchW * 0.04f, floorY), eqStroke * 1.25f, StrokeCap.Round)
-        drawLine(Color(0xFF2B2D33), Offset(rightLegX - benchW * 0.04f, floorY), Offset(rightLegX + benchW * 0.08f, floorY), eqStroke * 1.25f, StrokeCap.Round)
+        drawLine(com.example.ui.theme.StudioPalette.StageFootDark, Offset(leftLegX - benchW * 0.08f, floorY), Offset(leftLegX + benchW * 0.04f, floorY), eqStroke * 1.25f, StrokeCap.Round)
+        drawLine(com.example.ui.theme.StudioPalette.StageFootDark, Offset(rightLegX - benchW * 0.04f, floorY), Offset(rightLegX + benchW * 0.08f, floorY), eqStroke * 1.25f, StrokeCap.Round)
         // Under-bench steel frame spine
         drawLine(AnatomicalEquipmentSteel, Offset(leftLegX, beamY), Offset(rightLegX, beamY), eqStroke * 1.1f, StrokeCap.Round)
         // Upholstered leather bench pad + specular top seam
         drawRoundRect(
-            color = Color(0xFF22242A),
+            color = com.example.ui.theme.StudioPalette.StagePadDark,
             topLeft = Offset(leftX, benchY - padH * 0.45f),
             size = Size(benchW, padH),
             cornerRadius = CornerRadius(padH * 0.42f, padH * 0.42f)
@@ -563,7 +563,7 @@ internal fun DrawScope.drawAnatomicalArchetype(
         )
         if (!compact) {
             drawLine(
-                color = Color.White.copy(alpha = 0.16f),
+                color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.16f),
                 start = Offset(leftX + padH * 0.6f, benchY - padH * 0.25f),
                 end = Offset(rightX - padH * 0.6f, benchY - padH * 0.25f),
                 strokeWidth = 1.2f,
@@ -592,8 +592,8 @@ internal fun DrawScope.drawAnatomicalArchetype(
         // Chrome incline adjustment pin strut
         drawLine(AnatomicalEquipmentHighlight, Offset(midBackX - w * 0.02f, midBackY + eqStroke * 0.8f), Offset(seatX + w * 0.02f, floorY - eqStroke), eqStroke * 0.75f, StrokeCap.Round)
         // Upholstered seat & angled backrest pads
-        drawLine(Color(0xFF22242A), Offset(seatX, seatY), Offset(seatX + w * 0.16f, seatY - h * 0.015f), padStroke, StrokeCap.Round)
-        drawLine(Color(0xFF22242A), Offset(seatX - w * 0.01f, seatY), Offset(backTopX, backTopY), padStroke, StrokeCap.Round)
+        drawLine(com.example.ui.theme.StudioPalette.StagePadDark, Offset(seatX, seatY), Offset(seatX + w * 0.16f, seatY - h * 0.015f), padStroke, StrokeCap.Round)
+        drawLine(com.example.ui.theme.StudioPalette.StagePadDark, Offset(seatX - w * 0.01f, seatY), Offset(backTopX, backTopY), padStroke, StrokeCap.Round)
         // Top leather highlight edges
         drawLine(AnatomicalEquipmentHighlight.copy(alpha = 0.62f), Offset(seatX, seatY - padStroke * 0.35f), Offset(seatX + w * 0.15f, seatY - h * 0.015f - padStroke * 0.35f), 1.3f, StrokeCap.Round)
         drawLine(AnatomicalEquipmentHighlight.copy(alpha = 0.62f), Offset(seatX, seatY - padStroke * 0.25f), Offset(backTopX, backTopY - padStroke * 0.25f), 1.3f, StrokeCap.Round)
@@ -602,7 +602,7 @@ internal fun DrawScope.drawAnatomicalArchetype(
     fun drawBarbellPlate(center: Offset, radiusScale: Float = 0.090f) {
         val r = (unit * if (compact) radiusScale * 1.10f else radiusScale).coerceAtLeast(6.0f)
         // Outer matte rubber Olympic bumper plate
-        drawCircle(Color(0xFF23252C), r, center)
+        drawCircle(com.example.ui.theme.StudioPalette.StagePlateCore, r, center)
         drawCircle(AnatomicalEquipmentSteel, r, center, style = Stroke((unit * 0.009f).coerceAtLeast(1.4f)))
         // Metallic inner rim + signature crimson Olympic ring
         drawCircle(AnatomicalEquipmentHighlight, r * 0.78f, center, style = Stroke((unit * 0.008f).coerceAtLeast(1.2f)))
@@ -630,8 +630,8 @@ internal fun DrawScope.drawAnatomicalArchetype(
         val rightHead = Offset(center.x + pw * 0.75f, center.y - ph * 0.5f)
         val headSize = Size(pw * 1.0f, ph)
         val corner = CornerRadius(pw * 0.34f, pw * 0.34f)
-        drawRoundRect(Color(0xFF262830), leftHead, headSize, corner)
-        drawRoundRect(Color(0xFF262830), rightHead, headSize, corner)
+        drawRoundRect(com.example.ui.theme.StudioPalette.StageDumbbellHead, leftHead, headSize, corner)
+        drawRoundRect(com.example.ui.theme.StudioPalette.StageDumbbellHead, rightHead, headSize, corner)
         drawRoundRect(AnatomicalEquipmentHighlight.copy(alpha = 0.75f), leftHead, headSize, corner, style = Stroke((unit * 0.006f).coerceAtLeast(1.1f)))
         drawRoundRect(AnatomicalEquipmentHighlight.copy(alpha = 0.75f), rightHead, headSize, corner, style = Stroke((unit * 0.006f).coerceAtLeast(1.1f)))
     }
@@ -646,7 +646,7 @@ internal fun DrawScope.drawAnatomicalArchetype(
         val stackH = h * 0.26f
         val stackTop = floorY - stackH - h * 0.015f
         drawRoundRect(
-            color = Color(0xFF23252C),
+            color = com.example.ui.theme.StudioPalette.StagePlateCore,
             topLeft = Offset(stackLeft, stackTop),
             size = Size(stackW, stackH),
             cornerRadius = CornerRadius(eqStroke * 0.55f, eqStroke * 0.55f)
@@ -668,7 +668,7 @@ internal fun DrawScope.drawAnatomicalArchetype(
         }
         // Pulley wheel carriage + chrome axle
         val pulleyR = (unit * 0.032f).coerceAtLeast(3f)
-        drawCircle(Color(0xFF2A2C34), pulleyR, Offset(towerX, pulleyY))
+        drawCircle(com.example.ui.theme.StudioPalette.StagePulleyDark, pulleyR, Offset(towerX, pulleyY))
         drawCircle(AnatomicalEquipmentHighlight, pulleyR, Offset(towerX, pulleyY), style = Stroke(1.4f))
         drawCircle(AnatomicalEquipmentHighlight, pulleyR * 0.35f, Offset(towerX, pulleyY))
     }

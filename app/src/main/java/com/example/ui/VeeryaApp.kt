@@ -58,20 +58,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.DateUtils
-import com.example.data.EasterEggManager
-import com.example.data.EasterEggSeal
 import com.example.data.ModuleName
 import com.example.data.TrainingIntelligence
 import com.example.monetization.VeeryaRewardedAdManager
 import com.example.ui.components.AacharyaComingSoonSheet
-import com.example.ui.components.AllSealsBrokenCelebrationDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.AmbientBackground
 import com.example.ui.components.ExploreHubSheet
 import com.example.ui.components.ForceUpdateBlockingDialog
-import com.example.ui.components.LocalVeeryaQuoteSignals
 import com.example.ui.components.LocalVeeryaUserName
-import com.example.ui.components.QuoteRuntimeSignals
 import com.example.ui.components.PostWorkoutSummaryModal
 import com.example.ui.components.SmartLimitRewardSheet
 import com.example.ui.components.TargetCelebrationOverlay
@@ -161,8 +156,26 @@ fun VeeryaApp(
     var hideBottomDock by remember { mutableStateOf(false) }
     var activeStoryShareData by remember { mutableStateOf<VeeryaStoryData?>(null) }
     var showTrainShareStudio by remember { mutableStateOf(false) }
+    var showFocusPickerOverlay by remember { mutableStateOf(false) }
+    var showCardioLoggerOverlay by remember { mutableStateOf(false) }
+    var showStoryRecapOverlay by remember { mutableStateOf(false) }
     var pendingCropPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var lastHomeBackPressMs by remember { mutableStateOf(0L) }
+
+    val coreRepository = remember(context) {
+        com.example.data.core.VeeryaCoreRepository(
+            com.example.data.core.VeeryaCoreDatabase.getInstance(context).coreDao()
+        )
+    }
+    LaunchedEffect(coreRepository) {
+        coreRepository.ensureSeededFromAssets(context)
+    }
+    val localFoods by coreRepository.allFoods.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allCoreExercises by coreRepository.allExercises.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recentCardioSessions by coreRepository.allCardioSessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val customWorkoutPlans by coreRepository.customPlans.collectAsStateWithLifecycle(initialValue = emptyList())
+    var savedRecipes by remember(context) { mutableStateOf(com.example.data.CustomRecipeStore.load(context)) }
+    val coachmarkRegistry = com.example.ui.components.rememberCoachmarkTargetRegistry()
 
     val trainViewModel: TrainViewModel = viewModel(
         factory = remember(context) {
@@ -316,9 +329,10 @@ fun VeeryaApp(
                 initialStepTarget = uiState.stepLog.target,
                 initialWaterTargetLiters = uiState.customization.dailyWaterTargetLiters,
                 profilePhotoPath = uiState.customization.profilePhotoPath,
+                initialTargetWeightKg = uiState.customization.targetWeightKg,
                 onSelectProfilePhoto = { uri -> pendingCropPhotoUri = uri },
                 onClearProfilePhoto = viewModel::removeProfilePhoto,
-                onComplete = { displayName, gender, ageYears, heightCm, weightKg, weightUnit, primaryGoal, dailyStepTarget, dailyWaterTargetLiters ->
+                onComplete = { displayName, gender, ageYears, heightCm, weightKg, weightUnit, primaryGoal, dailyStepTarget, dailyWaterTargetLiters, targetWeightKg ->
                     viewModel.completeFirstLoginWelcome(
                         displayName = displayName,
                         gender = gender,
@@ -328,7 +342,8 @@ fun VeeryaApp(
                         weightUnit = weightUnit,
                         primaryGoal = primaryGoal,
                         dailyStepTarget = dailyStepTarget,
-                        dailyWaterTargetLiters = dailyWaterTargetLiters
+                        dailyWaterTargetLiters = dailyWaterTargetLiters,
+                        targetWeightKg = targetWeightKg
                     )
                 }
             )
@@ -347,18 +362,11 @@ fun VeeryaApp(
         return
     }
 
-    if (uiState.showTutorialOverlay) {
-        TutorialScreen(
-            primaryFinishLabel = "Start Using Veerya",
-            onBack = viewModel::completeTutorial,
-            onComplete = viewModel::completeTutorial,
-            onJumpToModule = { target ->
-                viewModel.completeTutorial()
-                showProfileHub = false
-                viewModel.navigateTo(target)
-            }
-        )
-        return
+    // Auto-trigger interactive coachmarks once on first entry into Home after onboarding
+    LaunchedEffect(uiState.showFirstLoginWelcome) {
+        if (!uiState.showFirstLoginWelcome && !com.example.firebase.GuestSessionStore.hasSeenTutorial(context)) {
+            viewModel.openTutorial()
+        }
     }
 
     LaunchedEffect(uiState.statusBanner) {
@@ -562,10 +570,7 @@ fun VeeryaApp(
 
     CompositionLocalProvider(
         LocalVeeryaUserName provides uiState.userProfile?.displayName.orEmpty(),
-        LocalVeeryaQuoteSignals provides QuoteRuntimeSignals(
-            activeStreakDays = activeDisciplineStreak,
-            trainedToday = todayWorkoutsForShare.isNotEmpty()
-        )
+        com.example.ui.components.LocalCoachmarkTargets provides coachmarkRegistry
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBackground()
@@ -639,6 +644,7 @@ fun VeeryaApp(
                                 trainingProfile = uiState.trainingProfile,
                                 onToggleHabit = viewModel::toggleHabit,
                                 onLogWaterPour = { liters -> viewModel.logWaterPour(liters) },
+                                onLogBodyWeight = { weightKg, targetKg -> viewModel.logBodyWeight(weightKg, targetKg) },
                                 unifiedDisciplineDays = unifiedDisciplineDays
                             )
                         }
@@ -707,10 +713,7 @@ fun VeeryaApp(
                                 onCompleteCharyaDay = viewModel::completeCharyaDay,
                                 unifiedDisciplineDays = unifiedDisciplineDays,
                                 customization = uiState.customization,
-                                isPro = uiState.isProEffective,
-                                onDiscoverCharyaEasterEgg = {
-                                    viewModel.triggerEasterEggSeal(EasterEggSeal.CHARYA_STREAK)
-                                }
+                                isPro = uiState.isProEffective
                             )
                         }
                     }
@@ -747,9 +750,9 @@ fun VeeryaApp(
                                         onMessage = viewModel::showStatus
                                     )
                                 },
-                                onDiscoverTrainEasterEgg = {
-                                    viewModel.triggerEasterEggSeal(EasterEggSeal.TRAIN_HEATMAP)
-                                }
+                                onOpenFocusPicker = { showFocusPickerOverlay = true },
+                                onOpenCardioLogger = { showCardioLoggerOverlay = true },
+                                onOpenStoryRecap = { showStoryRecapOverlay = true }
                             )
                         }
                     }
@@ -805,9 +808,15 @@ fun VeeryaApp(
                                 onRestoreDefaultSupplements = viewModel::restoreDefaultSupplements,
                                 onUpdateSupplementReminder = viewModel::updateSupplementReminder,
                                 customization = uiState.customization,
-                                onDiscoverFuelEasterEgg = {
-                                    viewModel.triggerEasterEggSeal(EasterEggSeal.FUEL_MACROS)
-                                }
+                                localFoods = localFoods,
+                                savedRecipes = savedRecipes,
+                                onSaveRecipe = { recipe ->
+                                    savedRecipes = com.example.data.CustomRecipeStore.upsert(context, recipe)
+                                },
+                                onDeleteRecipe = { recipeId ->
+                                    savedRecipes = com.example.data.CustomRecipeStore.delete(context, recipeId)
+                                },
+                                onStatusMessage = viewModel::showStatus
                             )
                         }
                     }
@@ -897,10 +906,7 @@ fun VeeryaApp(
                                     onOpenPaywall = viewModel::openPaywall,
                                     onUpdateBodyWeightKg = viewModel::updateBodyWeightKg,
                                     onUpdateBodyMetrics = viewModel::updateBodyMetrics,
-                                    onUpdateCustomization = viewModel::updateCustomization,
-                                    onDiscoverVersionEasterEgg = {
-                                        viewModel.triggerEasterEggSeal(EasterEggSeal.SETTINGS_VERSION)
-                                    }
+                                    onUpdateCustomization = viewModel::updateCustomization
                                 )
                             } else {
                                 val targetModule = ModuleName.entries.firstOrNull { it.name == targetKey }
@@ -997,9 +1003,6 @@ fun VeeryaApp(
                                         onSelectAppIconBackground = viewModel::selectAppIconBackground,
                                         onToggleMatchAppIconToTheme = viewModel::setMatchAppIconToTheme,
                                         onShowMessage = viewModel::showStatus,
-                                        onDiscoverVersionEasterEgg = {
-                                            viewModel.triggerEasterEggSeal(EasterEggSeal.SETTINGS_VERSION)
-                                        },
                                         backLabel = lastOriginLabel,
                                         onBack = navigateBackFromSubModule
                                     )
@@ -1023,11 +1026,11 @@ fun VeeryaApp(
             Snackbar(
                 snackbarData = snackbarData,
                 shape = RoundedCornerShape(16.dp),
-                containerColor = if (vc.isDark) Color.Black else vc.surfaceElevated,
-                contentColor = if (vc.isDark) Color.White else vc.foreground,
+                containerColor = if (vc.isDark) vc.background else vc.surfaceElevated,
+                contentColor = vc.foreground,
                 actionColor = readableAccentText(vc.accent, vc.isDark),
                 modifier = Modifier.border(
-                    BorderStroke(1.dp, if (vc.isDark) Color.White.copy(alpha = 0.24f) else vc.border),
+                    BorderStroke(1.dp, vc.border),
                     RoundedCornerShape(16.dp)
                 )
             )
@@ -1108,10 +1111,7 @@ fun VeeryaApp(
                 TrainDestination.ANATOMY_HEATMAP -> MuscleAnatomyHeatmapScreen(
                     muscleReadiness = trainUiState.muscleReadiness,
                     onTrainMuscle = trainViewModel::startSessionForMuscle,
-                    onBack = trainViewModel::navigateBackToHome,
-                    onDiscoverTrainEasterEgg = {
-                        viewModel.triggerEasterEggSeal(EasterEggSeal.TRAIN_HEATMAP)
-                    }
+                    onBack = trainViewModel::navigateBackToHome
                 )
 
                 TrainDestination.EXERCISE_LIBRARY -> ExerciseLibraryScreen(
@@ -1152,29 +1152,12 @@ fun VeeryaApp(
                             weightUnit = uiState.customization.weightUnit,
                             workoutHistory = uiState.workouts,
                             feedbackMessage = trainUiState.feedbackMessage,
-                            milestoneCelebration = trainUiState.latestMilestoneCelebration,
                             onClearFeedback = trainViewModel::clearFeedbackMessage,
-                            onClearMilestoneCelebration = trainViewModel::clearMilestoneCelebration,
                             onSelectExerciseIndex = trainViewModel::selectExerciseIndex,
                             onSelectSetIndex = trainViewModel::selectSetIndex,
                             onUpdateSetValues = trainViewModel::updateSetValues,
                             onToggleSetOneWarmUp = trainViewModel::toggleSetOneWarmUp,
-                            onCompleteSet = { slotId, setNumber ->
-                                val targetSet = liveDraft.exercises
-                                    .firstOrNull { it.slotId == slotId }
-                                    ?.sets
-                                    ?.firstOrNull { it.setNumber == setNumber }
-                                val completedPr = trainViewModel.completeSet(slotId, setNumber)
-                                if (
-                                    targetSet != null &&
-                                    targetSet.reps > 0 &&
-                                    EasterEggManager.isTrainSetEasterEggTrigger(targetSet.weightKg, targetSet.reps) &&
-                                    EasterEggSeal.TRAIN_HEATMAP.id !in uiState.discoveredEasterEggs
-                                ) {
-                                    viewModel.triggerEasterEggSeal(EasterEggSeal.TRAIN_HEATMAP)
-                                }
-                                completedPr
-                            },
+                            onCompleteSet = trainViewModel::completeSet,
                             onUncompleteSet = trainViewModel::uncompleteSet,
                             onAddSet = trainViewModel::addSet,
                             onRemoveLastSet = trainViewModel::removeLastSet,
@@ -1254,6 +1237,126 @@ fun VeeryaApp(
             }
         }
 
+        // TRAIN FOCUS PICKER ("STEP 1 OF 2 — CHOOSE YOUR FOCUS")
+        AnimatedVisibility(
+            visible = showFocusPickerOverlay,
+            enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val readinessFloatMap = remember(trainUiState.muscleReadiness) {
+                trainUiState.muscleReadiness.mapValues { (_, snap) -> snap.freshnessPercent / 100f }
+            }
+            com.example.ui.train.TrainFocusPickerScreen(
+                muscleReadiness = readinessFloatMap,
+                rolloverLabel = if (todayWorkoutsForShare.isEmpty() && trainUiState.activeProgram != null) {
+                    trainUiState.activeProgram!!.name
+                } else null,
+                customPlans = customWorkoutPlans,
+                allExercises = allCoreExercises,
+                onContinueWithFocus = { _, muscle ->
+                    showFocusPickerOverlay = false
+                    trainViewModel.startSessionForMuscle(muscle)
+                },
+                onStartWarmUp = {
+                    showFocusPickerOverlay = false
+                    trainViewModel.startTodaySession()
+                },
+                onStartCardio = {
+                    showFocusPickerOverlay = false
+                    showCardioLoggerOverlay = true
+                },
+                onSaveCustomPlan = { plan ->
+                    coroutineScope.launch {
+                        coreRepository.upsertCustomPlan(plan)
+                        viewModel.showStatus("Saved custom plan \"${plan.name}\"")
+                    }
+                },
+                onStartCustomPlan = { planName, splitType, specs ->
+                    showFocusPickerOverlay = false
+                    trainViewModel.startSessionFromCustomPlan(planName, splitType, specs)
+                },
+                onDeleteCustomPlan = { planId ->
+                    coroutineScope.launch {
+                        coreRepository.deleteCustomPlan(planId)
+                        viewModel.showStatus("Deleted custom plan.")
+                    }
+                },
+                onClose = { showFocusPickerOverlay = false }
+            )
+        }
+
+        // ACSM + MET CARDIO SESSION LOGGER
+        AnimatedVisibility(
+            visible = showCardioLoggerOverlay,
+            enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            com.example.ui.train.CardioSessionScreen(
+                bodyWeightKg = uiState.customization.bodyWeightKg,
+                recentSessions = recentCardioSessions,
+                onSaveSession = { session ->
+                    coroutineScope.launch {
+                        coreRepository.upsertCardioSession(session)
+                        com.example.analytics.VeeryaAnalytics.logCardioLogged(
+                            modality = session.modality,
+                            durationMin = session.durationMinutes,
+                            calories = session.caloriesBurned
+                        )
+                        val updatedBurn = (uiState.todayCaloriesBurned + session.caloriesBurned).coerceAtLeast(0)
+                        viewModel.updateTodayWorkoutCaloriesBurned(updatedBurn)
+                        showCardioLoggerOverlay = false
+                        viewModel.showStatus("Cardio logged · ${session.caloriesBurned} kcal")
+                    }
+                },
+                onClose = { showCardioLoggerOverlay = false }
+            )
+        }
+
+        // INTERACTIVE STORY RECAP -> HANDS OFF TO 9:16 SHARE CANVAS
+        AnimatedVisibility(
+            visible = showStoryRecapOverlay,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val todayReadinessScore = remember(uiState.wellnessLogs, todayProteinGrams, proteinTargetGrams, todayFoodCalories, calorieTargetToday) {
+                com.example.domain.RecoveryCalculator.calculateDailyReadiness(
+                    com.example.domain.DailyReadinessInput(
+                        sleepHours = uiState.wellnessLogs.firstOrNull { it.date == activeDateKey }?.sleepHours?.takeIf { it > 0.0 },
+                        sleepTargetHours = uiState.customization.sleepTargetHours,
+                        proteinRatio = todayProteinGrams.toDouble() / proteinTargetGrams.toDouble(),
+                        calorieRatio = todayFoodCalories.toDouble() / calorieTargetToday.toDouble()
+                    )
+                ).score
+            }
+            val totalMinsToday = remember(recentCardioSessions, todayWorkoutsForShare, activeDateKey) {
+                recentCardioSessions.filter { it.dateKey == activeDateKey }.sumOf { it.durationMinutes } +
+                    (todayWorkoutsForShare.size * 40)
+            }
+            com.example.ui.share.StoryRecapOverlay(
+                stats = com.example.ui.share.StoryRecapStats(
+                    streakDays = activeDisciplineStreak,
+                    caloriesBurned = uiState.todayCaloriesBurned,
+                    workoutMinutes = totalMinsToday,
+                    proteinGrams = todayProteinGrams,
+                    proteinTargetGrams = proteinTargetGrams,
+                    foodCalories = todayFoodCalories,
+                    calorieTarget = calorieTargetToday,
+                    steps = uiState.stepLog.steps,
+                    sessionsToday = todayWorkoutsForShare.size + recentCardioSessions.count { it.dateKey == activeDateKey },
+                    readinessScore = todayReadinessScore
+                ),
+                onOpenShareCanvas = {
+                    showStoryRecapOverlay = false
+                    showTrainShareStudio = true
+                    com.example.analytics.VeeryaAnalytics.logStoryRecapShared("9x16_canvas")
+                },
+                onDismiss = { showStoryRecapOverlay = false }
+            )
+        }
+
         // TRAIN CUSTOMIZABLE 9:16 SHARE TO STORY STUDIO
         AnimatedVisibility(
             visible = showTrainShareStudio,
@@ -1330,6 +1433,53 @@ fun VeeryaApp(
                 )
             }
         }
+
+        // LIVE SPOTLIGHT INTERACTIVE COACHMARK OVERLAY (above real Home UI)
+        AnimatedVisibility(
+            visible = uiState.showTutorialOverlay,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val tutorialReadiness = remember(uiState.wellnessLogs, todayProteinGrams, proteinTargetGrams, todayFoodCalories, calorieTargetToday) {
+                com.example.domain.RecoveryCalculator.calculateDailyReadiness(
+                    com.example.domain.DailyReadinessInput(
+                        sleepHours = uiState.wellnessLogs.firstOrNull { it.date == activeDateKey }?.sleepHours?.takeIf { it > 0.0 },
+                        sleepTargetHours = uiState.customization.sleepTargetHours,
+                        proteinRatio = todayProteinGrams.toDouble() / proteinTargetGrams.toDouble(),
+                        calorieRatio = todayFoodCalories.toDouble() / calorieTargetToday.toDouble()
+                    )
+                ).score
+            }
+            com.example.ui.components.InteractiveCoachmarkOverlay(
+                quoteTone = uiState.customization.quoteTone,
+                readinessScore = tutorialReadiness,
+                onTryStep = { step ->
+                    com.example.firebase.GuestSessionStore.setHasSeenTutorial(context, true)
+                    viewModel.completeTutorial()
+                    showProfileHub = false
+                    when (step) {
+                        com.example.ui.components.CoachmarkStep.TRAIN -> {
+                            viewModel.navigateTo(ModuleName.Train)
+                            showFocusPickerOverlay = true
+                        }
+                        com.example.ui.components.CoachmarkStep.FUEL -> {
+                            viewModel.navigateTo(ModuleName.Nutrition)
+                        }
+                        com.example.ui.components.CoachmarkStep.CHARYA -> {
+                            viewModel.navigateTo(ModuleName.Charya)
+                        }
+                        com.example.ui.components.CoachmarkStep.SHARE -> {
+                            showTrainShareStudio = true
+                        }
+                    }
+                },
+                onFinish = {
+                    com.example.firebase.GuestSessionStore.setHasSeenTutorial(context, true)
+                    viewModel.completeTutorial()
+                }
+            )
+        }
     }
 
     if (uiState.smartLimitSheetVisible) {
@@ -1347,12 +1497,6 @@ fun VeeryaApp(
                 viewModel.openPaywall(uiState.smartLimitSourceLabel)
             },
             onDismiss = viewModel::dismissSmartLimitSheet
-        )
-    }
-
-    if (uiState.showAllSealsCelebrationModal) {
-        AllSealsBrokenCelebrationDialog(
-            onDismiss = viewModel::dismissAllSealsCelebrationModal
         )
     }
 

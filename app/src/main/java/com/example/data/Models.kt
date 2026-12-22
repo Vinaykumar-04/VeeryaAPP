@@ -498,6 +498,12 @@ data class CustomThemeSlot(
 }
 
 @Serializable
+data class BodyWeightEntry(
+    val dateKey: String,
+    val weightKg: Double
+)
+
+@Serializable
 data class AppCustomization(
     val accentKey: String = ACCENT_CRIMSON,
     val customAccentHex: String = "#E50914",
@@ -522,6 +528,8 @@ data class AppCustomization(
     val homeCardOrder: List<String> = DEFAULT_HOME_CARD_ORDER,
     val weightUnit: String = "kg",
     val bodyWeightKg: Double = WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG,
+    val targetWeightKg: Double = 0.0,
+    val weightHistory: List<BodyWeightEntry> = emptyList(),
     val gender: String = "",
     val ageYears: Int = 0,
     val heightCm: Double = 0.0,
@@ -614,6 +622,22 @@ data class AppCustomization(
             } else {
                 WorkoutConstraints.DEFAULT_BODY_WEIGHT_KG
             },
+            targetWeightKg = if (targetWeightKg.isFinite() && targetWeightKg in WorkoutConstraints.MIN_BODY_WEIGHT_KG..WorkoutConstraints.MAX_BODY_WEIGHT_KG) {
+                kotlin.math.round(targetWeightKg * 10.0) / 10.0
+            } else {
+                0.0
+            },
+            weightHistory = weightHistory
+                .filter {
+                    it.dateKey.isNotBlank() &&
+                        it.weightKg.isFinite() &&
+                        it.weightKg in WorkoutConstraints.MIN_BODY_WEIGHT_KG..WorkoutConstraints.MAX_BODY_WEIGHT_KG
+                }
+                .associateBy { it.dateKey }
+                .values
+                .sortedBy { it.dateKey }
+                .takeLast(120)
+                .map { it.copy(weightKg = kotlin.math.round(it.weightKg * 10.0) / 10.0) },
             gender = if (gender in ALLOWED_GENDERS) gender else "",
             ageYears = if (ageYears in 13..100) ageYears else 0,
             heightCm = if (heightCm.isFinite() && heightCm in 100.0..250.0) {

@@ -456,6 +456,63 @@ class TrainViewModel(
         persistActiveSessionToRoom(draft)
     }
 
+    fun startSessionFromCustomPlan(
+        planName: String,
+        splitType: String,
+        exercises: List<com.example.domain.CustomPlanExerciseSpec>
+    ) {
+        val state = _uiState.value
+        val now = System.currentTimeMillis()
+        val exerciseDrafts = exercises.mapIndexed { idx, ex ->
+            val catalog = TrainCatalog36.byId(ex.exerciseId) ?: TrainCatalog36.findByName(ex.name)
+            val lastPerf = resolveLastSessionPerformance(ex.name, state.workouts)
+            val safeSets = ProgressionEngine.clampSetCount(ex.sets)
+            val setWeightKg = lastPerf?.first ?: 0.0
+            val setReps = lastPerf?.second ?: 0
+            ActiveSessionExerciseDraft(
+                slotId = "slot_plan_${now}_$idx",
+                baseExerciseId = catalog?.id ?: ex.exerciseId,
+                displayName = ex.name,
+                primaryMuscleKey = catalog?.primaryMuscle?.name ?: ex.primaryMuscleKey,
+                secondaryMuscleKeys = catalog?.secondaryMuscles?.map { it.name }.orEmpty(),
+                isCompound = catalog?.isCompound ?: true,
+                metValue = catalog?.metValue ?: 5.0,
+                minReps = ex.minReps.coerceIn(1, 50),
+                maxReps = ex.maxReps.coerceIn(ex.minReps.coerceIn(1, 50), 60),
+                restSeconds = ex.restSeconds.coerceIn(30, 300),
+                sets = (1..safeSets).map { setNum ->
+                    ActiveSetLogDraft(
+                        setNumber = setNum,
+                        weightKg = setWeightKg,
+                        reps = setReps,
+                        completed = false,
+                        isWarmUp = false
+                    )
+                }
+            )
+        }
+        if (exerciseDrafts.isEmpty()) return
+        val draft = ActiveSessionDraft(
+            sessionId = "sess_plan_$now",
+            title = planName,
+            splitType = splitType.ifBlank { "Custom" },
+            startedAtEpochMs = now,
+            restDurationSec = exerciseDrafts.first().restSeconds,
+            exercises = exerciseDrafts,
+            goalKey = state.activeProgram?.goalKey ?: state.wizardAnswers.goalKey,
+            activityLevelKey = state.activeProgram?.activityLevelKey ?: state.wizardAnswers.activityLevelKey
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = draft,
+                activeExerciseIndex = 0,
+                selectedSetIndex = 0,
+                destination = TrainDestination.ACTIVE_SESSION
+            )
+        }
+        persistActiveSessionToRoom(draft)
+    }
+
     fun startSingleExerciseQuickSession(exercise: CuratedExercise) {
         val state = _uiState.value
         val draft = buildSessionDraftFromExercises(
@@ -666,6 +723,21 @@ class TrainViewModel(
                 selectedSetIndex = if (nextSetIdx != null && nextSetIdx >= 0) nextSetIdx else cur.selectedSetIndex,
                 latestMilestoneCelebration = celebration
             )
+        }
+
+        val previousBestWeight = exercise.sets
+            .filter { it.completed && !it.isWarmUp && it.setNumber != setNumber }
+            .maxOfOrNull { it.weightKg } ?: 0.0
+        val milestone = com.example.domain.MilestoneDetector.evaluateWorkingSet(
+            exerciseName = exercise.displayName,
+            weightKg = targetSet.weightKg,
+            reps = targetSet.reps,
+            isWarmUp = targetSet.isWarmUp,
+            previousBestWeightKg = if (isPr) previousBestWeight else maxOf(previousBestWeight, targetSet.weightKg),
+            weightUnit = state.weightUnit
+        )
+        if (milestone != null) {
+            _uiState.update { it.copy(feedbackMessage = milestone.badgeLabel) }
         }
         return isPr
     }

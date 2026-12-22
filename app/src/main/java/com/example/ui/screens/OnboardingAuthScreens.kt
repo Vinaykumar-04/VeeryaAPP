@@ -364,7 +364,7 @@ private fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(com.example.ui.theme.PureOledBlack)
     ) {
         // Whisper-soft crimson focal aura behind the borderless logo
         Box(
@@ -419,8 +419,8 @@ private fun LoginScreen(
                             }
                         },
                         shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.06f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
+                        color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.06f),
+                        border = BorderStroke(0.75.dp, com.example.ui.theme.ObsidianForeground.copy(alpha = 0.12f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .size(42.dp)
@@ -430,7 +430,7 @@ private fun LoginScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
-                                tint = Color.White.copy(alpha = 0.88f),
+                                tint = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.88f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -472,7 +472,7 @@ private fun LoginScreen(
                                 .width(76.dp)
                                 .height(1.5.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.09f))
+                                .background(com.example.ui.theme.ObsidianForeground.copy(alpha = 0.09f))
                         ) {
                             Box(
                                 modifier = Modifier
@@ -501,7 +501,7 @@ private fun LoginScreen(
                             fontStyle = FontStyle.Italic,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
-                            color = Color.White.copy(alpha = 0.80f),
+                            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.80f),
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -560,8 +560,8 @@ private fun LoginScreen(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = Color(0xFF0D0D0D),
-                                            border = BorderStroke(1.dp, Color(0xFF1F1F1F)),
+                                            color = com.example.ui.theme.StudioPalette.StageSurface,
+                                            border = BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderDark),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("login_user_type_selector")
@@ -600,7 +600,7 @@ private fun LoginScreen(
                                                                 text = label,
                                                                 style = MaterialTheme.typography.labelLarge,
                                                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                                color = if (active) Color.White else Color(0xFF8E8E93)
+                                                                color = if (active) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedIos
                                                             )
                                                         }
                                                     }
@@ -618,7 +618,7 @@ private fun LoginScreen(
                                             color = if (selectedUserMode == LoginUserMode.NEW) {
                                                 CrimsonAccentBright.copy(alpha = 0.90f)
                                             } else {
-                                                Color(0xFF8E8E93)
+                                                com.example.ui.theme.StudioPalette.TextMutedIos
                                             },
                                             textAlign = TextAlign.Center
                                         )
@@ -673,8 +673,8 @@ private fun LoginScreen(
                                             },
                                             enabled = !isLoading && !isGuestLoading,
                                             shape = RoundedCornerShape(999.dp),
-                                            color = Color.White.copy(alpha = 0.055f),
-                                            border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.14f)),
+                                            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.055f),
+                                            border = BorderStroke(0.85.dp, com.example.ui.theme.ObsidianForeground.copy(alpha = 0.14f)),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 54.dp)
@@ -688,7 +688,7 @@ private fun LoginScreen(
                                                 Icon(
                                                     imageVector = Icons.Filled.PhoneAndroid,
                                                     contentDescription = null,
-                                                    tint = Color.White.copy(alpha = 0.86f),
+                                                    tint = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.86f),
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(10.dp))
@@ -696,7 +696,7 @@ private fun LoginScreen(
                                                     text = "Continue with Phone (OTP)",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.92f)
+                                                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.92f)
                                                 )
                                             }
                                         }
@@ -711,8 +711,8 @@ private fun LoginScreen(
                                             },
                                             enabled = !isLoading && !isGuestLoading,
                                             shape = RoundedCornerShape(999.dp),
-                                            color = Color.White.copy(alpha = 0.055f),
-                                            border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.14f)),
+                                            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.055f),
+                                            border = BorderStroke(0.85.dp, com.example.ui.theme.ObsidianForeground.copy(alpha = 0.14f)),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 54.dp)
@@ -726,7 +726,7 @@ private fun LoginScreen(
                                                 Icon(
                                                     imageVector = Icons.Filled.Email,
                                                     contentDescription = null,
-                                                    tint = Color.White.copy(alpha = 0.86f),
+                                                    tint = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.86f),
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(10.dp))
@@ -734,7 +734,7 @@ private fun LoginScreen(
                                                     text = "Continue with Email",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.92f)
+                                                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.92f)
                                                 )
                                             }
                                         }
@@ -773,21 +773,21 @@ private fun LoginScreen(
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(16.dp),
                                                     strokeWidth = 2.dp,
-                                                    color = Color.White.copy(alpha = 0.85f)
+                                                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.85f)
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
                                                     text = "Entering as Guest…",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.85f)
+                                                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.85f)
                                                 )
                                             } else {
                                                 Text(
                                                     text = "Continue as Guest",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.85f)
+                                                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.85f)
                                                 )
                                             }
                                         }
@@ -859,9 +859,9 @@ private fun LoginScreen(
                                                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = CrimsonAccent,
-                                                    contentColor = Color.White,
+                                                    contentColor = com.example.ui.theme.ObsidianForeground,
                                                     disabledContainerColor = CrimsonAccent.copy(alpha = 0.45f),
-                                                    disabledContentColor = Color.White.copy(alpha = 0.7f)
+                                                    disabledContentColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.7f)
                                                 ),
                                                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                                                 modifier = Modifier
@@ -873,7 +873,7 @@ private fun LoginScreen(
                                                     text = if (isLoading && phoneInput.isNotBlank()) "Sending..." else "Send 6-Digit OTP",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White
+                                                    color = com.example.ui.theme.ObsidianForeground
                                                 )
                                             }
                                         }
@@ -906,11 +906,11 @@ private fun LoginScreen(
                                                     shape = RoundedCornerShape(14.dp),
                                                     colors = OutlinedTextFieldDefaults.colors(
                                                         focusedBorderColor = CrimsonAccent,
-                                                        unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                                                        focusedTextColor = Color.White,
-                                                        unfocusedTextColor = Color.White,
-                                                        focusedLabelColor = Color.White.copy(alpha = 0.75f),
-                                                        unfocusedLabelColor = Color.White.copy(alpha = 0.50f)
+                                                        unfocusedBorderColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.16f),
+                                                        focusedTextColor = com.example.ui.theme.ObsidianForeground,
+                                                        unfocusedTextColor = com.example.ui.theme.ObsidianForeground,
+                                                        focusedLabelColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.75f),
+                                                        unfocusedLabelColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.50f)
                                                     ),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -934,18 +934,18 @@ private fun LoginScreen(
                                                             Icon(
                                                                 imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                                                 contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                                                tint = Color.White.copy(alpha = 0.72f)
+                                                                tint = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.72f)
                                                             )
                                                         }
                                                     },
                                                     shape = RoundedCornerShape(14.dp),
                                                     colors = OutlinedTextFieldDefaults.colors(
                                                         focusedBorderColor = CrimsonAccent,
-                                                        unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                                                        focusedTextColor = Color.White,
-                                                        unfocusedTextColor = Color.White,
-                                                        focusedLabelColor = Color.White.copy(alpha = 0.75f),
-                                                        unfocusedLabelColor = Color.White.copy(alpha = 0.50f)
+                                                        unfocusedBorderColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.16f),
+                                                        focusedTextColor = com.example.ui.theme.ObsidianForeground,
+                                                        unfocusedTextColor = com.example.ui.theme.ObsidianForeground,
+                                                        focusedLabelColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.75f),
+                                                        unfocusedLabelColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.50f)
                                                     ),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -1028,9 +1028,9 @@ private fun LoginScreen(
                                                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = CrimsonAccent,
-                                                        contentColor = Color.White,
+                                                        contentColor = com.example.ui.theme.ObsidianForeground,
                                                         disabledContainerColor = CrimsonAccent.copy(alpha = 0.45f),
-                                                        disabledContentColor = Color.White.copy(alpha = 0.7f)
+                                                        disabledContentColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.7f)
                                                     ),
                                                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                                                     modifier = Modifier
@@ -1046,7 +1046,7 @@ private fun LoginScreen(
                                                         },
                                                         style = MaterialTheme.typography.labelLarge,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = Color.White
+                                                        color = com.example.ui.theme.ObsidianForeground
                                                     )
                                                 }
                                             }
@@ -1068,7 +1068,7 @@ private fun LoginScreen(
                                             text = buildE164Phone(selectedCountry.dial, phoneInput),
                                             style = MaterialTheme.typography.labelMedium,
                                             letterSpacing = 0.8.sp,
-                                            color = Color.White.copy(alpha = 0.65f)
+                                            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.65f)
                                         )
 
                                         Spacer(modifier = Modifier.height(16.dp))
@@ -1098,9 +1098,9 @@ private fun LoginScreen(
                                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = CrimsonAccent,
-                                                contentColor = Color.White,
+                                                contentColor = com.example.ui.theme.ObsidianForeground,
                                                 disabledContainerColor = CrimsonAccent.copy(alpha = 0.35f),
-                                                disabledContentColor = Color.White.copy(alpha = 0.5f)
+                                                disabledContentColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.5f)
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1111,7 +1111,7 @@ private fun LoginScreen(
                                                 text = if (isLoading) "Verifying..." else "Verify",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color.White
+                                                color = com.example.ui.theme.ObsidianForeground
                                             )
                                         }
 
@@ -1125,7 +1125,7 @@ private fun LoginScreen(
                                             Text(
                                                 text = "Edit",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = Color.White.copy(alpha = 0.56f),
+                                                color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.56f),
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
                                                     .clip(RoundedCornerShape(999.dp))
@@ -1143,7 +1143,7 @@ private fun LoginScreen(
                                             Text(
                                                 text = if (resendCooldown > 0) "Resend · ${resendCooldown}s" else "Resend",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = if (canResend) CrimsonAccentBright else Color.White.copy(alpha = 0.45f),
+                                                color = if (canResend) CrimsonAccentBright else com.example.ui.theme.ObsidianForeground.copy(alpha = 0.45f),
                                                 fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
@@ -1212,13 +1212,13 @@ private fun LoginScreen(
                         Text(
                             text = "New?",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.48f)
+                            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.48f)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Create account",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.90f),
+                            color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.90f),
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -1251,9 +1251,9 @@ private fun LoginScreen(
     if (showForgotPasswordDialog) {
         AlertDialog(
             onDismissRequest = { showForgotPasswordDialog = false },
-            containerColor = Color(0xFF0A0A0D),
-            titleContentColor = Color.White,
-            textContentColor = Color.White.copy(alpha = 0.85f),
+            containerColor = com.example.ui.theme.StudioPalette.StageCharcoal,
+            titleContentColor = com.example.ui.theme.ObsidianForeground,
+            textContentColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.85f),
             title = {
                 Text(
                     text = "Reset Password",
@@ -1266,7 +1266,7 @@ private fun LoginScreen(
                     Text(
                         text = "Enter your account email and we'll send a password reset link.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.70f)
+                        color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.70f)
                     )
                     OutlinedTextField(
                         value = resetEmailInput,
@@ -1277,9 +1277,9 @@ private fun LoginScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = CrimsonAccent,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            unfocusedBorderColor = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.22f),
+                            focusedTextColor = com.example.ui.theme.ObsidianForeground,
+                            unfocusedTextColor = com.example.ui.theme.ObsidianForeground
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1315,7 +1315,7 @@ private fun LoginScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showForgotPasswordDialog = false }) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.72f))
+                    Text("Cancel", color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.72f))
                 }
             }
         )
@@ -1550,14 +1550,26 @@ private fun CreateAccountScreen(
                             },
                             inputTestTag = "create_account_phone_input"
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "SMS/OTP verification is on the way. You can use Google, Email, or Guest mode immediately.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VeeryaTheme.colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         PrimaryAccentButton(
                             text = if (isLoading) "Sending..." else "Send OTP",
                             icon = Icons.Filled.Sms,
                             enabled = !isLoading,
                             onClick = {
                                 haptics.tap()
-                                val formatted = buildE164Phone(selectedCountry.dial, phoneInput)
+                                val localDigits = phoneInput.filter { it.isDigit() }
+                                if (localDigits.length < 10) {
+                                    haptics.warning()
+                                    errorMessage = "Enter a valid 10-digit mobile number."
+                                    return@PrimaryAccentButton
+                                }
+                                val formatted = buildE164Phone(selectedCountry.dial, localDigits)
                                 errorMessage = null
                                 infoMessage = null
                                 isLoading = true
@@ -1898,7 +1910,7 @@ private fun AuthStatusBanner(
             Text(
                 text = errorMessage,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (vc.isDark) Color(0xFFFF6B73) else vc.dangerText,
+                color = if (vc.isDark) com.example.ui.theme.StudioPalette.EmberSoftRose else vc.dangerText,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -1930,9 +1942,9 @@ private fun GoogleAuthActionButton(
     onClick: () -> Unit
 ) {
     val vc = VeeryaTheme.colors
-    val container = if (vc.isDark) Color(0xFFFAFAFC) else Color(0xFF0E0E12)
-    val content = if (vc.isDark) Color(0xFF0B0B0E) else Color(0xFFFAFAFC)
-    val badgeBg = if (vc.isDark) Color(0xFF0B0B0E).copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
+    val container = if (vc.isDark) com.example.ui.theme.StudioPalette.StageCrispWhite else com.example.ui.theme.StudioPalette.StageSlateDeep
+    val content = if (vc.isDark) com.example.ui.theme.StudioPalette.StageElevatedDark else com.example.ui.theme.StudioPalette.StageCrispWhite
+    val badgeBg = if (vc.isDark) com.example.ui.theme.StudioPalette.StageElevatedDark.copy(alpha = 0.08f) else com.example.ui.theme.ObsidianForeground.copy(alpha = 0.14f)
 
     Button(
         onClick = onClick,
@@ -1947,7 +1959,7 @@ private fun GoogleAuthActionButton(
         shape = RoundedCornerShape(999.dp),
         border = BorderStroke(
             0.85.dp,
-            if (vc.isDark) Color.White.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.12f)
+            if (vc.isDark) com.example.ui.theme.ObsidianForeground.copy(alpha = 0.45f) else com.example.ui.theme.PureOledBlack.copy(alpha = 0.12f)
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = Modifier

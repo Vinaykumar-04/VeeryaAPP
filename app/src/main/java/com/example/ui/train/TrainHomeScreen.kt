@@ -1,8 +1,13 @@
 package com.example.ui.train
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,10 +28,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
@@ -45,7 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,8 +75,6 @@ import com.example.data.WorkoutLog
 import com.example.domain.MuscleReadinessSnapshot
 import com.example.domain.ProgramBlueprint
 import com.example.domain.ProgressionEngine
-import com.example.ui.components.LocalVeeryaQuoteSignals
-import com.example.ui.components.rememberMultiTapTrigger
 import com.example.ui.components.LocalVeeryaUserName
 import com.example.ui.components.LumaBentoCard
 import com.example.ui.components.rememberLiveClockSnapshot
@@ -102,37 +113,24 @@ fun TrainHomeScreen(
     todayCaloriesAiEstimated: Boolean = false,
     onOpenShareStudio: () -> Unit = {},
     onEstimateTodayCaloriesWithAi: (() -> Unit)? = null,
-    onDiscoverTrainEasterEgg: () -> Unit = {}
+    onOpenFocusPicker: () -> Unit = {},
+    onOpenCardioLogger: () -> Unit = {},
+    onOpenStoryRecap: () -> Unit = {}
 ) {
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     val clock = rememberLiveClockSnapshot()
     val userName = LocalVeeryaUserName.current
-    val quoteSignals = LocalVeeryaQuoteSignals.current
-    var quoteCycle by remember(
-        clock.hourOfDay,
-        clock.dateKey,
-        customization.quoteTone,
-        customization.humorLevel,
-        customization.quoteRoastEnabled,
-        quoteSignals.trainedToday,
-        quoteSignals.activeStreakDays
-    ) { mutableIntStateOf(0) }
+    var quoteCycle by remember(clock.hourOfDay, clock.dateKey) { mutableIntStateOf(0) }
 
     val todayKey = clock.dateKey
     val todayCompletedWorkouts = remember(workouts, todayKey) {
         workouts.filter { it.date == todayKey }
     }
     val isDoneForToday = activeSession == null && todayCompletedWorkouts.isNotEmpty()
-    val hasTrainedToday = quoteSignals.trainedToday || todayCompletedWorkouts.isNotEmpty()
 
-    val scheduleContext = remember(customization, userName, quoteSignals.activeStreakDays, hasTrainedToday) {
-        UserScheduleContext.from(
-            customization = customization,
-            displayName = userName,
-            activeStreakDays = quoteSignals.activeStreakDays,
-            trainedToday = hasTrainedToday
-        )
+    val scheduleContext = remember(customization, userName) {
+        UserScheduleContext.from(customization, displayName = userName)
     }
     val dailyQuote = remember(clock, workouts.size, scheduleContext, quoteCycle) {
         ScheduleWittyQuotes.quoteFor(
@@ -217,6 +215,17 @@ fun TrainHomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(vc.accent.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(size.width * 0.85f, 44.dp.toPx()),
+                        radius = size.width * 0.68f
+                    ),
+                    radius = size.width * 0.68f,
+                    center = Offset(size.width * 0.85f, 44.dp.toPx())
+                )
+            }
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -224,7 +233,7 @@ fun TrainHomeScreen(
             .padding(top = 10.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ═══ TOP HEADER: Bold "Train." + Witty Quote + Top-Right "Library" Pill ═══
+        // ═══ TOP HEADER: Bold "Train." + Witty Quote + Share & Library Actions ═══
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
@@ -309,7 +318,10 @@ fun TrainHomeScreen(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onOpenExerciseLibrary)
+                        .clickable {
+                            haptics.tap()
+                            onOpenExerciseLibrary()
+                        }
                         .testTag("train_open_library_pill")
                 ) {
                     Row(
@@ -327,11 +339,52 @@ fun TrainHomeScreen(
                             text = "Library",
                             style = MaterialTheme.typography.labelLarge,
                             color = vc.foreground,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }
             }
+        }
+
+        // ═══ QUICK ACTION BAR: Focus Map · Cardio · Recap ═══
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TrainHeaderQuickPill(
+                icon = Icons.Rounded.AccessibilityNew,
+                label = "Focus Map",
+                highlighted = true,
+                testTag = "train_open_focus_picker_pill",
+                onClick = {
+                    haptics.tap()
+                    onOpenFocusPicker()
+                },
+                modifier = Modifier.weight(1.12f)
+            )
+            TrainHeaderQuickPill(
+                icon = Icons.AutoMirrored.Rounded.DirectionsRun,
+                label = "Cardio",
+                highlighted = false,
+                testTag = "train_open_cardio_pill",
+                onClick = {
+                    haptics.tap()
+                    onOpenCardioLogger()
+                },
+                modifier = Modifier.weight(1f)
+            )
+            TrainHeaderQuickPill(
+                icon = Icons.Rounded.AutoStories,
+                label = "Recap",
+                highlighted = false,
+                testTag = "train_open_recap_pill",
+                onClick = {
+                    haptics.tap()
+                    onOpenStoryRecap()
+                },
+                modifier = Modifier.weight(1f)
+            )
         }
 
         // ═══ IN PROGRESS BANNER (Resume / Discard) ═══
@@ -375,13 +428,16 @@ fun TrainHomeScreen(
                             color = vc.surfaceGlass,
                             border = BorderStroke(1.dp, vc.border),
                             modifier = Modifier
-                                .height(44.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onDiscardActiveSession)
+                                .clickable {
+                                    haptics.warning()
+                                    onDiscardActiveSession()
+                                }
                                 .testTag("train_banner_discard_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -404,14 +460,17 @@ fun TrainHomeScreen(
                             shape = RoundedCornerShape(12.dp),
                             color = vc.accent,
                             modifier = Modifier
-                                .height(44.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onResumeActiveSession)
+                                .clickable {
+                                    haptics.select()
+                                    onResumeActiveSession()
+                                }
                                 .testTag("train_banner_resume_button")
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp)
                             ) {
                                 Text(
                                     text = "Resume",
@@ -700,15 +759,33 @@ fun TrainHomeScreen(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    // Glossy accentFill CTA ("Start The Session" or "Resume Active Session")
+                    // Glossy accentFill CTA with tactile spring press feedback
+                    val ctaInteraction = remember { MutableInteractionSource() }
+                    val ctaPressed by ctaInteraction.collectIsPressedAsState()
+                    val ctaScale by animateFloatAsState(
+                        targetValue = if (ctaPressed) 0.965f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "train_primary_cta_scale"
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
+                            .graphicsLayer {
+                                scaleX = ctaScale
+                                scaleY = ctaScale
+                            }
                             .clip(RoundedCornerShape(16.dp))
                             .background(vc.accent)
                             .background(glossyAccentBrush)
-                            .clickable {
+                            .clickable(
+                                interactionSource = ctaInteraction,
+                                indication = null
+                            ) {
+                                haptics.select()
                                 if (activeSession != null) onResumeActiveSession() else onStartTodaySession()
                             }
                             .testTag("train_primary_session_cta"),
@@ -835,35 +912,14 @@ fun TrainHomeScreen(
         }
 
         // ═══ HEATMAP — MUSCLE READINESS CARD WITH LIVE 3D ANATOMY PREVIEW ═══
-        val trainHeatmapEggTrigger = rememberMultiTapTrigger(requiredTaps = 5) {
-            onDiscoverTrainEasterEgg()
-        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = trainHeatmapEggTrigger.onTap)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                    .testTag("train_heatmap_section_header"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "HEATMAP",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = vc.muted,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                trainHeatmapEggTrigger.tapsRemainingHint?.let { hint ->
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = vc.accent,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+            Text(
+                text = "HEATMAP",
+                style = MaterialTheme.typography.labelMedium,
+                color = vc.muted,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
 
             LumaBentoCard(
                 cornerRadius = vc.cardCornerRadius,
@@ -885,11 +941,9 @@ fun TrainHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            onClick = trainHeatmapEggTrigger.onTap,
                             shape = RoundedCornerShape(999.dp),
                             color = vc.accentSoft,
-                            border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.35f)),
-                            modifier = Modifier.testTag("train_heatmap_recovered_badge")
+                            border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = "$avgFreshness% RECOVERED",
@@ -964,6 +1018,64 @@ fun TrainHomeScreen(
 }
 
 @Composable
+private fun TrainHeaderQuickPill(
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val vc = VeeryaTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "train_quick_pill_scale"
+    )
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        shape = RoundedCornerShape(999.dp),
+        color = if (highlighted) vc.accentSoft else vc.surfaceGlass,
+        border = BorderStroke(1.dp, if (highlighted) vc.accent.copy(alpha = 0.45f) else vc.border),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (highlighted) vc.accent else vc.muted,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (highlighted) vc.accent else vc.foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun TrainQuickMenuCard(
     icon: ImageVector,
     title: String,
@@ -973,29 +1085,64 @@ private fun TrainQuickMenuCard(
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "train_quick_menu_scale"
+    )
     LumaBentoCard(
         cornerRadius = 16.dp,
-        onClick = onClick,
         contentPadding = PaddingValues(14.dp),
-        modifier = modifier.testTag(testTag)
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null
+            ) {
+                haptics.tap()
+                onClick()
+            }
+            .testTag(testTag)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = vc.accentSoft,
-                modifier = Modifier.size(36.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = vc.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = vc.accentSoft,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = vc.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = vc.muted.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -1009,7 +1156,7 @@ private fun TrainQuickMenuCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = vc.muted,
+                    color = vc.foreground.copy(alpha = 0.65f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1017,3 +1164,4 @@ private fun TrainQuickMenuCard(
         }
     }
 }
+

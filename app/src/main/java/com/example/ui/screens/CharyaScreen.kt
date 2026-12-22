@@ -51,6 +51,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -247,7 +250,19 @@ fun CharyaScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(vc.accent.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(size.width * 0.85f, 28.dp.toPx()),
+                        radius = size.width * 0.62f
+                    ),
+                    radius = size.width * 0.62f,
+                    center = Offset(size.width * 0.85f, 28.dp.toPx())
+                )
+            },
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         IosLargeTitleHeader(
@@ -587,7 +602,7 @@ fun SelectableChip(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) Color.White else vc.muted,
+                color = if (selected) vc.onAccent else vc.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

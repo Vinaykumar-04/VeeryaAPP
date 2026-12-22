@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,8 +47,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +83,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 data class HomeDatePillItem(
     val dateKey: String,
@@ -253,6 +259,54 @@ fun HomeDailyRingsCard(
     val cardBg = vc.surfaceElevated
     val cardBorder = vc.border
 
+    val rawOverallFraction = (
+        charyaProgress.coerceIn(0f, 1f) +
+            trainProgress.coerceIn(0f, 1f) +
+            fuelProgress.coerceIn(0f, 1f) +
+            stepsProgress.coerceIn(0f, 1f)
+        ) / 4f
+    var overallEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        overallEntered = true
+    }
+    val animatedOverallFraction by animateFloatAsState(
+        targetValue = if (overallEntered) rawOverallFraction else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 240f
+        ),
+        label = "home_rings_overall_fraction"
+    )
+    val overallPct = (rawOverallFraction * 100f).roundToInt()
+    val displayOverallPct = (animatedOverallFraction * 100f).roundToInt().coerceIn(0, 100)
+    val headerPctColor by animateColorAsState(
+        targetValue = if (overallPct >= 80) vc.green else vc.accent,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "home_rings_header_pct_color"
+    )
+    var prevOverallPct by remember { mutableStateOf(overallPct) }
+    val headerPctScale = remember { Animatable(1f) }
+    LaunchedEffect(overallPct) {
+        if (overallPct > prevOverallPct) {
+            headerPctScale.snapTo(0.92f)
+            headerPctScale.animateTo(
+                targetValue = if (overallPct >= 100) 1.12f else 1.07f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+            headerPctScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+        prevOverallPct = overallPct
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -275,17 +329,15 @@ fun HomeDailyRingsCard(
                 letterSpacing = 0.8.sp,
                 color = vc.muted
             )
-            val overallPct = (
-                (charyaProgress.coerceIn(0f, 1f) +
-                    trainProgress.coerceIn(0f, 1f) +
-                    fuelProgress.coerceIn(0f, 1f) +
-                    stepsProgress.coerceIn(0f, 1f)) / 4f * 100f
-                ).roundToInt()
             Text(
-                text = "$overallPct% COMPLETE",
+                text = "$displayOverallPct% COMPLETE",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = if (overallPct >= 80) vc.green else vc.accent
+                color = headerPctColor,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = headerPctScale.value
+                    scaleY = headerPctScale.value
+                }
             )
         }
 
@@ -293,78 +345,272 @@ fun HomeDailyRingsCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            metrics.forEach { ring ->
-                val animatedSweep by animateFloatAsState(
-                    targetValue = ring.progress.coerceIn(0f, 1f),
-                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-                    label = "home_ring_${ring.label}"
+            metrics.forEachIndexed { index, ring ->
+                AnimatedHomeDailyRingItem(
+                    ring = ring,
+                    staggerDelayMs = index * 65L,
+                    onClick = {
+                        haptics.select()
+                        onNavigate(ring.module)
+                    },
+                    modifier = Modifier.weight(1f)
                 )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .testTag("home_ring_${ring.label.lowercase()}")
-                        .clickable {
-                            haptics.select()
-                            onNavigate(ring.module)
-                        }
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.size(56.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.size(54.dp)) {
-                            val strokeW = 5.5.dp.toPx()
-                            val inset = strokeW / 2f
-                            val arcSize = Size(size.width - strokeW, size.height - strokeW)
-                            drawArc(
-                                color = ring.color.copy(alpha = 0.16f),
-                                startAngle = -90f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                topLeft = Offset(inset, inset),
-                                size = arcSize,
-                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                            )
-                            if (animatedSweep > 0.01f) {
-                                drawArc(
-                                    color = ring.color,
-                                    startAngle = -90f,
-                                    sweepAngle = (animatedSweep * 360f).coerceAtLeast(10f),
-                                    useCenter = false,
-                                    topLeft = Offset(inset, inset),
-                                    size = arcSize,
-                                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = ring.icon,
-                            contentDescription = ring.label,
-                            tint = if (ring.progress > 0f) ring.color else vc.muted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = ring.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = vc.foreground,
-                        maxLines = 1
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimatedHomeDailyRingItem(
+    ring: HomeRingMetric,
+    staggerDelayMs: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val vc = VeeryaTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val clampedProgress = ring.progress.coerceIn(0f, 1f)
+    val isComplete = clampedProgress >= 0.999f
+
+    var hasEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (staggerDelayMs > 0L) delay(staggerDelayMs)
+        hasEntered = true
+    }
+
+    // Spring-driven arc sweep with smooth gentle settle on progress fill
+    val animatedSweep by animateFloatAsState(
+        targetValue = if (hasEntered) clampedProgress else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = 240f
+        ),
+        label = "home_ring_sweep_${ring.label}"
+    )
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "home_ring_press_${ring.label}"
+    )
+
+    // Completion / increase recoil + spring pop + expanding halo burst
+    var previousProgress by remember { mutableFloatStateOf(clampedProgress) }
+    val ringPopScale = remember { Animatable(1f) }
+    val iconPopScale = remember { Animatable(1f) }
+    val haloScale = remember { Animatable(1f) }
+    val haloAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(clampedProgress) {
+        val delta = clampedProgress - previousProgress
+        val justCompleted = previousProgress < 0.999f && clampedProgress >= 0.999f
+        previousProgress = clampedProgress
+
+        if (delta > 0.005f) {
+            launch {
+                ringPopScale.snapTo(if (justCompleted) 0.90f else 0.94f)
+                ringPopScale.animateTo(
+                    targetValue = if (justCompleted) 1.13f else 1.07f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
                     )
-                    Text(
-                        text = ring.valueLabel,
-                        fontSize = 10.sp,
-                        color = vc.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                )
+                ringPopScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.68f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+            launch {
+                iconPopScale.snapTo(0.82f)
+                iconPopScale.animateTo(
+                    targetValue = if (justCompleted) 1.24f else 1.14f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+                iconPopScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+            launch {
+                haloScale.snapTo(0.96f)
+                haloAlpha.snapTo(if (justCompleted) 0.72f else 0.50f)
+                launch {
+                    haloScale.animateTo(
+                        targetValue = if (justCompleted) 1.36f else 1.24f,
+                        animationSpec = tween(
+                            durationMillis = if (justCompleted) 540 else 420,
+                            easing = FastOutSlowInEasing
+                        )
+                    )
+                }
+                haloAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(
+                        durationMillis = if (justCompleted) 540 else 420,
+                        easing = FastOutSlowInEasing
+                    )
+                )
+            }
+        } else if (delta < -0.005f) {
+            // Subtle settle when progress decreases (e.g. unchecking a habit)
+            launch {
+                ringPopScale.animateTo(0.96f, animationSpec = tween(durationMillis = 90))
+                ringPopScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.75f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+        }
+    }
+
+    val iconTint by animateColorAsState(
+        targetValue = if (clampedProgress > 0f) ring.color else vc.muted,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "home_ring_icon_tint_${ring.label}"
+    )
+    val completionAuraAlpha by animateFloatAsState(
+        targetValue = if (hasEntered && isComplete) 0.14f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "home_ring_complete_aura_${ring.label}"
+    )
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .testTag("home_ring_${ring.label.lowercase()}")
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .graphicsLayer {
+                    scaleX = ringPopScale.value
+                    scaleY = ringPopScale.value
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            // Expanding pulse halo burst on progress increase or ring closure
+            if (haloAlpha.value > 0.01f) {
+                Canvas(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .graphicsLayer {
+                            scaleX = haloScale.value
+                            scaleY = haloScale.value
+                            alpha = haloAlpha.value
+                        }
+                ) {
+                    val haloStroke = 2.5.dp.toPx()
+                    drawCircle(
+                        color = ring.color,
+                        radius = (size.minDimension - haloStroke) / 2f,
+                        style = Stroke(width = haloStroke)
                     )
                 }
             }
+
+            Canvas(modifier = Modifier.size(54.dp)) {
+                val strokeW = 5.5.dp.toPx()
+                val inset = strokeW / 2f
+                val arcSize = Size(size.width - strokeW, size.height - strokeW)
+                val sweepDeg = (animatedSweep.coerceIn(0f, 1f) * 360f)
+
+                // Soft interior aura bloom when a pillar hits 100%
+                if (completionAuraAlpha > 0.005f) {
+                    drawCircle(
+                        color = ring.color.copy(alpha = completionAuraAlpha),
+                        radius = (size.minDimension - strokeW * 1.4f) / 2f
+                    )
+                }
+
+                // Track
+                drawArc(
+                    color = ring.color.copy(alpha = 0.16f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+
+                if (sweepDeg > 1f) {
+                    // Subtle soft luminous halo stroke beneath active arc
+                    drawArc(
+                        color = ring.color.copy(alpha = if (isComplete) 0.30f else 0.16f),
+                        startAngle = -90f,
+                        sweepAngle = sweepDeg.coerceAtLeast(10f),
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokeW + 3.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    // Crisp foreground progress arc
+                    drawArc(
+                        color = ring.color,
+                        startAngle = -90f,
+                        sweepAngle = sweepDeg.coerceAtLeast(10f),
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                }
+            }
+            Icon(
+                imageVector = ring.icon,
+                contentDescription = ring.label,
+                tint = iconTint,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer {
+                        scaleX = iconPopScale.value
+                        scaleY = iconPopScale.value
+                    }
+            )
         }
+        Text(
+            text = ring.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = vc.foreground,
+            maxLines = 1
+        )
+        Text(
+            text = ring.valueLabel,
+            fontSize = 10.sp,
+            color = vc.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -793,6 +1039,8 @@ fun HomeHydrationReadinessStrip(
     sleepHours: Double?,
     onLogWaterPour: (Double) -> Unit,
     onOpenWellness: () -> Unit,
+    readinessBandLabel: String? = null,
+    readinessSignalSummary: String? = null,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -894,11 +1142,13 @@ fun HomeHydrationReadinessStrip(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "READY",
+                    text = readinessBandLabel?.uppercase(Locale.US) ?: "READY",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.6.sp,
-                    color = vc.muted
+                    color = vc.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(
@@ -916,6 +1166,15 @@ fun HomeHydrationReadinessStrip(
                     style = MaterialTheme.typography.labelSmall,
                     color = vc.muted,
                     modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
+            if (!readinessSignalSummary.isNullOrBlank()) {
+                Text(
+                    text = readinessSignalSummary,
+                    fontSize = 9.sp,
+                    color = vc.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

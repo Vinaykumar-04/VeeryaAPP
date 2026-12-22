@@ -50,6 +50,7 @@ fun ProBadgeChip(
     text: String = "PRO",
     modifier: Modifier = Modifier
 ) {
+    val vc = VeeryaTheme.colors
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
@@ -57,7 +58,7 @@ fun ProBadgeChip(
                 Brush.horizontalGradient(
                     listOf(
                         CrimsonAccent.copy(alpha = 0.24f),
-                        Color(0xFFF59E0B).copy(alpha = 0.20f)
+                        vc.amber.copy(alpha = 0.20f)
                     )
                 )
             )
@@ -192,8 +193,8 @@ fun ProLockedFeatureCard(
     val haptics = LocalVeeryaHaptics.current
     val gradient = Brush.linearGradient(
         colors = listOf(
-            if (vc.isDark) Color(0xFF0A0A0D) else CrimsonAccent.copy(alpha = 0.08f),
-            if (vc.isDark) Color.Black else vc.surfaceElevated
+            if (vc.isDark) vc.surfaceElevated else CrimsonAccent.copy(alpha = 0.08f),
+            if (vc.isDark) vc.background else vc.surfaceElevated
         )
     )
 

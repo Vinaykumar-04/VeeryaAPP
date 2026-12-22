@@ -299,6 +299,51 @@ object ScheduleWittyQuotes {
         )
     }
 
+    /**
+     * Context-aware Easter-egg quote line for active streaks, early-morning vs late-night sessions,
+     * and post-workout recovery — strictly honoring the user's quotesEnabled toggle, tone, and quiet hours.
+     */
+    fun contextualMomentumQuote(
+        hourOfDay: Int,
+        streakDays: Int,
+        postWorkoutRecovery: Boolean,
+        quotesEnabled: Boolean,
+        quietHoursActive: Boolean,
+        quoteTone: String
+    ): String? {
+        if (!quotesEnabled || quietHoursActive) return null
+        val isRoast = quoteTone == AppCustomization.QUOTE_TONE_ROAST
+        val isPolite = quoteTone == AppCustomization.QUOTE_TONE_POLITE
+        return when {
+            postWorkoutRecovery -> when {
+                isRoast -> "Session done. Now eat real protein instead of scrolling."
+                isPolite -> "Well trained. Let recovery and nourishment lock in the work."
+                else -> "Work banked. Hydrate, fuel up, and recover with intent."
+            }
+            streakDays >= 14 -> when {
+                isRoast -> "$streakDays days straight. Don't blow it getting soft now."
+                isPolite -> "$streakDays days of quiet consistency. Remarkable composure."
+                else -> "$streakDays days strong. Momentum is now on your side."
+            }
+            streakDays >= 3 -> when {
+                isRoast -> "$streakDays days in. Keep showing up before excuses wake up."
+                isPolite -> "$streakDays consecutive days completed. Steady progress."
+                else -> "$streakDays days running. Protect the chain today."
+            }
+            hourOfDay in 4..7 -> when {
+                isRoast -> "Up before the noise. Good—now earn the morning."
+                isPolite -> "An early start sets a calm, disciplined tone for the day."
+                else -> "Dawn belongs to the focused. First win starts now."
+            }
+            hourOfDay >= 21 || hourOfDay < 4 -> when {
+                isRoast -> "Late grind? Make sure tomorrow doesn't pay for poor sleep."
+                isPolite -> "Late session noted. Wind down gently right after you finish."
+                else -> "Quiet hours, sharp reps. Lock in and get straight to rest."
+            }
+            else -> null
+        }
+    }
+
     fun heroMottoFor(
         hourOfDay: Int,
         minuteOfDay: Int = 0,

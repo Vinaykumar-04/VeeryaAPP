@@ -131,13 +131,13 @@ fun GrowScreen(
                         Icon(
                             imageVector = Icons.Filled.Add,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = vc.onAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "New",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = vc.onAccent,
                             fontWeight = FontWeight.SemiBold
                         )
                     }

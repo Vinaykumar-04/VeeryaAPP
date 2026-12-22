@@ -82,8 +82,8 @@ private val BUILTIN_THEME_PRESETS = listOf(
         title = "Obsidian Void",
         subtitle = "Pure OLED · Platinum",
         darkTheme = true,
-        previewSurface = Color(0xFF0A0A0E),
-        previewAccent = Color(0xFFE4E4EC),
+        previewSurface = com.example.ui.theme.SwatchObsidianSurface,
+        previewAccent = com.example.ui.theme.SwatchPlatinum,
         accentKey = AppCustomization.ACCENT_PLATINUM,
         customHex = "#E4E4EC",
         glassStyle = AppCustomization.GLASS_MINIMAL,
@@ -99,7 +99,7 @@ private val BUILTIN_THEME_PRESETS = listOf(
         title = "Crimson Warrior",
         subtitle = "Signature · Liquid Glass",
         darkTheme = true,
-        previewSurface = Color(0xFF140A0C),
+        previewSurface = com.example.ui.theme.SwatchCrimsonSurface,
         previewAccent = CrimsonAccent,
         accentKey = AppCustomization.ACCENT_CRIMSON,
         customHex = "#E81C25",
@@ -117,7 +117,7 @@ private val BUILTIN_THEME_PRESETS = listOf(
         subtitle = "Warm Light · Ink",
         darkTheme = false,
         previewSurface = PaperLightBackground,
-        previewAccent = Color(0xFF18181F),
+        previewAccent = com.example.ui.theme.SwatchInkDark,
         accentKey = AppCustomization.ACCENT_PLATINUM,
         customHex = "#18181F",
         glassStyle = AppCustomization.GLASS_MINIMAL,
@@ -133,8 +133,8 @@ private val BUILTIN_THEME_PRESETS = listOf(
         title = "Cyber Emerald",
         subtitle = "Crystal · Sharp",
         darkTheme = true,
-        previewSurface = Color(0xFF071410),
-        previewAccent = Color(0xFF10B981),
+        previewSurface = com.example.ui.theme.SwatchEmeraldSurface,
+        previewAccent = com.example.ui.theme.SwatchEmerald,
         accentKey = AppCustomization.ACCENT_EMERALD,
         customHex = "#10B981",
         glassStyle = AppCustomization.GLASS_CRYSTAL,
@@ -392,7 +392,7 @@ private fun CustomThemeSlotRow(
                 .clip(CircleShape)
                 .background(if (slot.isSaved) swatchColor else Color.Transparent)
                 .border(
-                    BorderStroke(1.5.dp, if (slot.isSaved) Color.White.copy(alpha = 0.35f) else vc.border),
+                    BorderStroke(1.5.dp, if (slot.isSaved) vc.onMedia.copy(alpha = 0.35f) else vc.border),
                     CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -561,7 +561,7 @@ fun ZenModeAndWorkspaceCard(
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = vc.onAccent,
                         checkedTrackColor = vc.accent,
-                        uncheckedThumbColor = Color.White,
+                        uncheckedThumbColor = vc.onMedia,
                         uncheckedTrackColor = vc.surfaceField,
                         uncheckedBorderColor = Color.Transparent
                     )
@@ -853,7 +853,7 @@ fun HomeBentoReorderCard(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = vc.onAccent,
                             checkedTrackColor = vc.accent,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = vc.onMedia,
                             uncheckedTrackColor = vc.surfaceField,
                             uncheckedBorderColor = Color.Transparent
                         )

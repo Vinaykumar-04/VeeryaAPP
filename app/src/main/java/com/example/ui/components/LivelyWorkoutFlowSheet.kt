@@ -597,7 +597,7 @@ fun LivelyGuidedWorkoutSheet(
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = "Set ${setIdx + 1} complete",
-                                        tint = Color.White,
+                                        tint = vc.onMedia,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 } else {

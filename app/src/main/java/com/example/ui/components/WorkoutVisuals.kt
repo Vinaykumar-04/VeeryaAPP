@@ -90,8 +90,8 @@ fun ExerciseMotionCanvas(
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                if (vc.isDark) Color(0xFF101016) else Color(0xFFF3F3F7),
-                if (vc.isDark) Color(0xFF06060A) else Color(0xFFE7E7EE)
+                if (vc.isDark) com.example.ui.theme.StudioPalette.StageSurfaceSoft else com.example.ui.theme.StudioPalette.StageLightTop,
+                if (vc.isDark) com.example.ui.theme.StudioPalette.StageDarkBg else com.example.ui.theme.StudioPalette.StageLightBottom
             )
         )
     }
@@ -106,7 +106,7 @@ fun ExerciseMotionCanvas(
             val w = size.width
             val h = size.height
             val floorY = h * 0.84f
-            val bodyColor = if (vc.isDark) Color(0xFFEAEAF0) else Color(0xFF18181F)
+            val bodyColor = if (vc.isDark) com.example.ui.theme.StudioPalette.TextBone else com.example.ui.theme.SwatchInkDark
             val equipmentColor = if (zenMode) vc.muted.copy(alpha = 0.65f) else vc.muted.copy(alpha = 0.78f)
             val accent = vc.accent
             val limbStroke = (w * 0.040f).coerceIn(4.2f, 8.0f)
@@ -115,7 +115,7 @@ fun ExerciseMotionCanvas(
 
             // Subtle architectural grid (minimal in Zen Mode)
             if (!zenMode) {
-                val gridColor = (if (vc.isDark) Color.White else Color.Black).copy(alpha = 0.055f)
+                val gridColor = (if (vc.isDark) vc.onMedia else vc.mediaScrim).copy(alpha = 0.055f)
                 val step = w / 6f
                 for (i in 1..5) drawLine(gridColor, Offset(step * i, 0f), Offset(step * i, h), 1f)
                 for (j in 1..4) {
@@ -1232,8 +1232,8 @@ fun MuscleSilhouetteDiagram(
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                if (vc.isDark) Color(0xFF101016) else Color(0xFFF3F3F7),
-                if (vc.isDark) Color(0xFF06060A) else Color(0xFFE7E7EE)
+                if (vc.isDark) com.example.ui.theme.StudioPalette.StageSurfaceSoft else com.example.ui.theme.StudioPalette.StageLightTop,
+                if (vc.isDark) com.example.ui.theme.StudioPalette.StageDarkBg else com.example.ui.theme.StudioPalette.StageLightBottom
             )
         )
     }
@@ -1250,8 +1250,8 @@ fun MuscleSilhouetteDiagram(
                 .fillMaxSize()
                 .padding(top = 6.dp, bottom = if (showViewLabel) 18.dp else 6.dp, start = 6.dp, end = 6.dp)
         ) {
-            val baseSilhouette = if (vc.isDark) Color(0xFF282833) else Color(0xFFD2D2DC)
-            val outlineColor = if (vc.isDark) Color(0xFF424254) else Color(0xFFA8A8B8)
+            val baseSilhouette = if (vc.isDark) com.example.ui.theme.StudioPalette.SilhouetteDark else com.example.ui.theme.StudioPalette.SilhouetteLight
+            val outlineColor = if (vc.isDark) com.example.ui.theme.StudioPalette.SilhouetteDarkOutline else com.example.ui.theme.StudioPalette.SilhouetteLightOutline
             val primaryColor = vc.accent
             val secondaryColor = vc.amber.copy(alpha = 0.72f)
 

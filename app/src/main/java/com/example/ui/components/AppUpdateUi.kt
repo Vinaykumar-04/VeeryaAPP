@@ -145,7 +145,7 @@ fun ForceUpdateBlockingDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(if (vc.isDark) Color(0xFF101116) else vc.surfaceElevated)
+                .background(vc.surfaceElevated)
                 .border(
                     BorderStroke(1.25.dp, vc.accent.copy(alpha = 0.65f)),
                     RoundedCornerShape(28.dp)

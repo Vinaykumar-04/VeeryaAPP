@@ -376,7 +376,7 @@ private fun TodoTaskRow(
             uncheckedContainerColor = Color.Transparent,
             checkedBorderColor = vc.green,
             uncheckedBorderColor = vc.muted.copy(alpha = 0.55f),
-            checkedIconTint = Color.White,
+            checkedIconTint = vc.onMedia,
             badgeSize = 28.dp,
             haloContainerSize = 38.dp,
             iconSize = 16.dp,

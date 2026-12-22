@@ -362,7 +362,7 @@ fun HydrationWaveTank(
             // Subtle rising bubbles during pour surge
             if (surgeAnim.value > 0.05f) {
                 val p = 1f - surgeAnim.value
-                val bubbleColor = Color.White.copy(alpha = (surgeAnim.value * 0.65f).coerceIn(0f, 0.65f))
+                val bubbleColor = vc.onMedia.copy(alpha = (surgeAnim.value * 0.65f).coerceIn(0f, 0.65f))
                 drawCircle(
                     color = bubbleColor,
                     radius = 4.dp.toPx(),
@@ -489,7 +489,7 @@ fun AnimatedWaterPourButton(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val radius = size.maxDimension * 0.65f * ripple.value
                 drawCircle(
-                    color = Color.White.copy(alpha = (1f - ripple.value) * 0.42f),
+                    color = vc.onMedia.copy(alpha = (1f - ripple.value) * 0.42f),
                     radius = radius,
                     center = center
                 )
@@ -504,7 +504,7 @@ fun AnimatedWaterPourButton(
             Icon(
                 imageVector = Icons.Filled.WaterDrop,
                 contentDescription = null,
-                tint = Color(0xFF041318),
+                tint = vc.onBrightSemantic,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -512,7 +512,7 @@ fun AnimatedWaterPourButton(
                 text = "Log $pourLabel",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF041318)
+                color = vc.onBrightSemantic
             )
         }
     }
