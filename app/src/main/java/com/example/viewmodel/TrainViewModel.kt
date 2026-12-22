@@ -67,7 +67,8 @@ data class SessionCompleteReport(
     val aiCalorieLoading: Boolean = false,
     val aiCalorieError: String? = null,
     val milestoneWeightsKg: List<Int> = emptyList(),
-    val congratulatoryLine: String = ""
+    val congratulatoryLine: String = "",
+    val savedRoutineExercises: List<CustomSplitExercise> = emptyList()
 )
 
 data class SessionSyncPayload(
@@ -1024,7 +1025,19 @@ class TrainViewModel(
             syncedToUnifiedHeatmap = true,
             aiCalorieLoading = true,
             milestoneWeightsKg = sortedMilestones,
-            congratulatoryLine = earnedCongratulatoryLine
+            congratulatoryLine = earnedCongratulatoryLine,
+            savedRoutineExercises = draft.exercises.map { ex ->
+                val workingCount = ex.sets.count { !it.isWarmUp }.coerceIn(2, 8)
+                CustomSplitExercise(
+                    exerciseId = ex.baseExerciseId,
+                    name = ex.displayName,
+                    primaryMuscleKey = ex.primaryMuscleKey,
+                    sets = workingCount,
+                    minReps = ex.minReps.coerceIn(1, 50),
+                    maxReps = ex.maxReps.coerceIn(ex.minReps.coerceAtLeast(1), 60),
+                    restSeconds = ex.restSeconds.coerceIn(30, 300)
+                )
+            }
         )
 
         val payload = SessionSyncPayload(newWorkoutLogs = newLogs, report = report)

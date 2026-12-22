@@ -258,6 +258,21 @@ fun ExerciseDetailScreen(
                     )
                 }
             }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(vc.surfaceField)
+                    .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                    .testTag("detail_equipment_chip")
+            ) {
+                Text(
+                    text = "Equipment · ${spec.equipmentType.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = vc.foreground
+                )
+            }
         }
 
         // 4. MET BURN RATE & EQUIPMENT TELEMETRY CARD
@@ -345,7 +360,7 @@ fun ExerciseDetailScreen(
                 color = com.example.ui.theme.StudioPalette.TextMutedSoft
             )
 
-            guidance.cues.take(3).forEach { cue ->
+            guidance.cues.take(3).forEachIndexed { idx, cue ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
@@ -353,11 +368,20 @@ fun ExerciseDetailScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .padding(top = 6.dp)
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(AnatomicalCrimson)
-                    )
+                            .padding(top = 1.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(AnatomicalCrimson.copy(alpha = 0.16f))
+                            .border(BorderStroke(0.75.dp, AnatomicalCrimson.copy(alpha = 0.45f)), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "%02d", idx + 1),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = com.example.ui.theme.StudioPalette.MannequinCrimsonSoft
+                        )
+                    }
                     Text(
                         text = cue,
                         style = MaterialTheme.typography.bodyMedium,

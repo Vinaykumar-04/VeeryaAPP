@@ -113,8 +113,8 @@ private val inAppTutorialSteps = listOf(
         icon = Icons.Filled.FitnessCenter,
         highlights = listOf(
             "On-demand workout plans matched to your gear & goals",
-            "One-tap exercise logging with automatic volume tracking",
-            "Full history of sets, reps, and weight progression"
+            "Built-in barbell plate calculator with symmetric sleeve graphic",
+            "Rest countdown ring & full set, rep, and volume history"
         )
     ),
     InAppTutorialStep(
@@ -123,46 +123,46 @@ private val inAppTutorialSteps = listOf(
         eyebrow = "IN-APP GUIDE · 03 / 05",
         title = "Natural Meal Macros",
         description = "Describe what you ate in plain language to calculate calories, protein, carbs, and fats against your target plan.",
-        proTip = "Switch between Cut, Bulk, Fat Loss, or Maintenance targets anytime inside the Fuel tab.",
+        proTip = "Use Copy Yesterday or tap the bookmark icon on any meal row to pin it into your one-tap favorites strip.",
         targetModule = ModuleName.Nutrition,
         jumpLabel = "Open Meal Fuel",
         icon = Icons.Filled.Restaurant,
         highlights = listOf(
-            "Natural-language calorie & macro estimation",
-            "Visual daily rings & macro bars synced to Home",
-            "Edit any estimate or log custom meals manually"
+            "Instant offline & natural-language calorie estimation",
+            "One-tap Copy Yesterday & pinned meal favorites strip",
+            "Daily macro rings synced directly to your Home screen"
         )
     ),
     InAppTutorialStep(
         code = "04",
         shortTab = "Steps",
         eyebrow = "IN-APP GUIDE · 04 / 05",
-        title = "Live Step Sensor",
-        description = "Read real-time movement directly from your Android hardware pedometer alongside sleep, water, and mood recovery.",
-        proTip = "Enable Activity Recognition in the Steps screen so your count syncs automatically in the background.",
+        title = "Steps & Body Weight",
+        description = "Track live movement from your Android pedometer alongside sleep, hydration, and your target-weight trend curve.",
+        proTip = "Tap Weigh In on Home to log daily weight on the tactile vertical measuring tape and watch your progress curve update.",
         targetModule = ModuleName.Steps,
         jumpLabel = "Open Live Steps",
         icon = Icons.AutoMirrored.Filled.DirectionsWalk,
         highlights = listOf(
             "Direct Android hardware step counter integration",
-            "Cloud-synced daily step history under your Google account",
-            "Manual calibration fallback plus wellness check-ins"
+            "Quick Weigh-In tape with live target trend chart on Home",
+            "Sleep, water, and recovery check-ins in one view"
         )
     ),
     InAppTutorialStep(
         code = "05",
         shortTab = "Style",
         eyebrow = "IN-APP GUIDE · 05 / 05",
-        title = "Customize Liquid Glass",
-        description = "Personalize your accent palette, Liquid Glass depth, corner geometry, layout density, profile goals, and weight units.",
-        proTip = "Open Settings anytime to switch accents, tune glass optics, edit your step target, or export a JSON backup.",
+        title = "Customize & Share",
+        description = "Personalize your obsidian accent theme, layout density, goals, and drag-zoom photo Share Cards with matched colors.",
+        proTip = "Drop any gallery photo into the Share Card studio—pan, pinch-zoom, and watch the card adapt to your photo's palette.",
         targetModule = ModuleName.Settings,
         jumpLabel = "Open Customization",
         icon = Icons.Filled.Tune,
         highlights = listOf(
             "5 signature accent palettes & Dark/Light appearance",
-            "Minimal, Liquid, or Crystal glass intensity controls",
-            "Brutalist, Balanced, or Fluid corners + portable backups"
+            "Share Cards with draggable photo crop & auto-matched hues",
+            "Profile metrics, units, reminders & portable JSON backups"
         )
     )
 )
@@ -279,6 +279,7 @@ fun TutorialScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) vc.accent else Color.Transparent)
                                 .testTag("tutorial_step_tab_$idx")

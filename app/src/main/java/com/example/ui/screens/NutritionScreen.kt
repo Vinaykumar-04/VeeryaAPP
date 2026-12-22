@@ -2,9 +2,12 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,15 +71,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.example.data.AppConstants
 import com.example.data.DateUtils
 import com.example.data.DefaultSupplements
@@ -196,7 +202,33 @@ fun NutritionScreen(
     var proteinText by remember { mutableStateOf("") }
     var carbsText by remember { mutableStateOf("") }
     var fatsText by remember { mutableStateOf("") }
+    var servingGrams by remember { mutableIntStateOf(100) }
+    var baseServingGrams by remember { mutableIntStateOf(100) }
+    var baseCalories by remember { mutableStateOf<Int?>(null) }
+    var baseProtein by remember { mutableStateOf<Int?>(null) }
+    var baseCarbs by remember { mutableStateOf<Int?>(null) }
+    var baseFats by remember { mutableStateOf<Int?>(null) }
     var offlineMealResult by remember { mutableStateOf<com.example.domain.LocalMealParseResult?>(null) }
+
+    val applyServingGrams: (Int) -> Unit = { targetGrams ->
+        val clamped = targetGrams.coerceIn(10, 500)
+        if (baseCalories == null && caloriesText.isNotBlank()) {
+            baseServingGrams = servingGrams.coerceAtLeast(10)
+            baseCalories = caloriesText.toIntOrNull()
+            baseProtein = proteinText.toIntOrNull()
+            baseCarbs = carbsText.toIntOrNull()
+            baseFats = fatsText.toIntOrNull()
+        }
+        val bCal = baseCalories
+        if (bCal != null && baseServingGrams > 0) {
+            val ratio = clamped.toDouble() / baseServingGrams.toDouble()
+            caloriesText = (bCal * ratio).roundToInt().coerceIn(0, 5000).toString()
+            baseProtein?.let { proteinText = (it * ratio).roundToInt().coerceIn(0, 300).toString() }
+            baseCarbs?.let { carbsText = (it * ratio).roundToInt().coerceIn(0, 600).toString() }
+            baseFats?.let { fatsText = (it * ratio).roundToInt().coerceIn(0, 250).toString() }
+        }
+        servingGrams = clamped
+    }
     var showPlanSheet by remember { mutableStateOf(false) }
     var showBodyMetricsSheet by remember { mutableStateOf(false) }
     var showRecipesSheet by remember { mutableStateOf(false) }
@@ -226,6 +258,12 @@ fun NutritionScreen(
             proteinText = est.protein.toString()
             carbsText = est.carbs.toString()
             fatsText = est.fats.toString()
+            servingGrams = 100
+            baseServingGrams = 100
+            baseCalories = est.calories
+            baseProtein = est.protein
+            baseCarbs = est.carbs
+            baseFats = est.fats
         }
     }
 
@@ -918,6 +956,12 @@ fun NutritionScreen(
                                     proteinText = parsed.totalProteinG.toInt().toString()
                                     carbsText = parsed.totalCarbsG.toInt().toString()
                                     fatsText = parsed.totalFatG.toInt().toString()
+                                    servingGrams = 100
+                                    baseServingGrams = 100
+                                    baseCalories = parsed.totalCalories
+                                    baseProtein = parsed.totalProteinG.toInt()
+                                    baseCarbs = parsed.totalCarbsG.toInt()
+                                    baseFats = parsed.totalFatG.toInt()
                                     haptics.success()
                                     // Silently invoke AI only if nothing was matched locally
                                     return@IosSecondaryButton
@@ -1129,13 +1173,105 @@ fun NutritionScreen(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+
+                // Horizontal Gram-Ruler Scrubber + Preset/Fill Chips
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(vc.surfaceField.copy(alpha = if (vc.isDark) 0.72f else 0.90f))
+                        .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("nutrition_gram_ruler_card"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "SERVING WEIGHT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vc.muted,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "${servingGrams}g${if (baseCalories != null) " · scaled" else ""}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = vc.accent,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.testTag("nutrition_serving_grams_label")
+                        )
+                    }
+
+                    GramRulerScrubber(
+                        valueGrams = servingGrams,
+                        minGrams = 10,
+                        maxGrams = 500,
+                        onValueChange = { next ->
+                            if (next != servingGrams) {
+                                if (next / 10 != servingGrams / 10) {
+                                    haptics.select()
+                                }
+                                applyServingGrams(next)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("nutrition_gram_ruler_scrubber")
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(50, 100, 150, 200, 250, 350).forEach { preset ->
+                            val selected = servingGrams == preset
+                            Surface(
+                                onClick = {
+                                    haptics.select()
+                                    applyServingGrams(preset)
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) vc.accentSoft else vc.surfaceElevated,
+                                border = BorderStroke(1.dp, if (selected) vc.accent else vc.border),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("nutrition_gram_preset_$preset")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${preset}g",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) vc.accent else vc.foreground,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StyledTextField(
                         value = caloriesText,
-                        onValueChange = { caloriesText = sanitizeIntInput(it, maxDigits = 5) },
+                        onValueChange = {
+                            val clean = sanitizeIntInput(it, maxDigits = 5)
+                            caloriesText = clean
+                            baseCalories = null
+                        },
                         label = "Calories",
                         placeholder = "250",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1145,7 +1281,11 @@ fun NutritionScreen(
                     )
                     StyledTextField(
                         value = proteinText,
-                        onValueChange = { proteinText = sanitizeIntInput(it, maxDigits = 4) },
+                        onValueChange = {
+                            val clean = sanitizeIntInput(it, maxDigits = 4)
+                            proteinText = clean
+                            baseCalories = null
+                        },
                         label = "Protein (g)",
                         placeholder = "30",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1159,7 +1299,11 @@ fun NutritionScreen(
                 ) {
                     StyledTextField(
                         value = carbsText,
-                        onValueChange = { carbsText = sanitizeIntInput(it, maxDigits = 4) },
+                        onValueChange = {
+                            val clean = sanitizeIntInput(it, maxDigits = 4)
+                            carbsText = clean
+                            baseCalories = null
+                        },
                         label = "Carbs (g)",
                         placeholder = "25",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1167,7 +1311,11 @@ fun NutritionScreen(
                     )
                     StyledTextField(
                         value = fatsText,
-                        onValueChange = { fatsText = sanitizeIntInput(it, maxDigits = 4) },
+                        onValueChange = {
+                            val clean = sanitizeIntInput(it, maxDigits = 4)
+                            fatsText = clean
+                            baseCalories = null
+                        },
                         label = "Fats (g)",
                         placeholder = "10",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1228,6 +1376,12 @@ fun NutritionScreen(
                         proteinText = ""
                         carbsText = ""
                         fatsText = ""
+                        servingGrams = 100
+                        baseServingGrams = 100
+                        baseCalories = null
+                        baseProtein = null
+                        baseCarbs = null
+                        baseFats = null
                         offlineMealResult = null
                         onClearAiFoodState()
                     },
@@ -2020,3 +2174,97 @@ private fun PreviewMetric(value: String, label: String) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = vc.muted)
     }
 }
+
+@Composable
+private fun GramRulerScrubber(
+    valueGrams: Int,
+    minGrams: Int,
+    maxGrams: Int,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val vc = VeeryaTheme.colors
+    val safeSpan = (maxGrams - minGrams).coerceAtLeast(1)
+    val fraction = ((valueGrams - minGrams).toFloat() / safeSpan.toFloat()).coerceIn(0f, 1f)
+    val tickStep = 10
+    val tickCount = ((maxGrams - minGrams) / tickStep) + 1
+
+    fun xToGrams(x: Float, widthPx: Float): Int {
+        if (widthPx <= 0f) return valueGrams
+        val raw = (x / widthPx).coerceIn(0f, 1f)
+        val unrounded = minGrams + raw * safeSpan
+        val snapped = ((unrounded / 5f).roundToInt() * 5).coerceIn(minGrams, maxGrams)
+        return snapped
+    }
+
+    Box(
+        modifier = modifier
+            .pointerInput(minGrams, maxGrams) {
+                detectTapGestures { offset ->
+                    onValueChange(xToGrams(offset.x, size.width.toFloat()))
+                }
+            }
+            .pointerInput(minGrams, maxGrams) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    onValueChange(xToGrams(change.position.x, size.width.toFloat()))
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val trackY = h / 2f
+            val indicatorX = w * fraction
+
+            // Soft baseline rail
+            drawRoundRect(
+                color = vc.border.copy(alpha = 0.55f),
+                topLeft = Offset(0f, trackY - 1.dp.toPx()),
+                size = Size(w, 2.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
+            )
+
+            // Active filled rail
+            drawRoundRect(
+                color = vc.accent.copy(alpha = 0.45f),
+                topLeft = Offset(0f, trackY - 1.5.dp.toPx()),
+                size = Size(indicatorX.coerceAtLeast(2f), 3.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+            )
+
+            // Ruler ticks
+            for (i in 0 until tickCount) {
+                val gramsAtTick = minGrams + i * tickStep
+                val t = ((gramsAtTick - minGrams).toFloat() / safeSpan.toFloat()).coerceIn(0f, 1f)
+                val x = w * t
+                val isMajor = gramsAtTick % 50 == 0
+                val tickH = if (isMajor) 22.dp.toPx() else 12.dp.toPx()
+                val tickW = if (isMajor) 2.2.dp.toPx() else 1.4.dp.toPx()
+                val isPassed = gramsAtTick <= valueGrams
+                drawRoundRect(
+                    color = if (isPassed) vc.accent else vc.muted.copy(alpha = 0.45f),
+                    topLeft = Offset(x - tickW / 2f, trackY - tickH / 2f),
+                    size = Size(tickW, tickH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(tickW / 2f, tickW / 2f)
+                )
+            }
+
+            // Active thumb needle
+            val needleW = 4.dp.toPx()
+            val needleH = 30.dp.toPx()
+            drawRoundRect(
+                color = vc.accent,
+                topLeft = Offset((indicatorX - needleW / 2f).coerceIn(0f, w - needleW), trackY - needleH / 2f),
+                size = Size(needleW, needleH),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(needleW / 2f, needleW / 2f)
+            )
+            drawCircle(
+                color = vc.onAccent,
+                radius = 2.dp.toPx(),
+                center = Offset(indicatorX.coerceIn(needleW / 2f, w - needleW / 2f), trackY)
+            )
+        }
+    }
+}
+

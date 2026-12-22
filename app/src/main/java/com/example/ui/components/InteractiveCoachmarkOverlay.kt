@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.OfflineBolt
@@ -75,7 +77,9 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -197,9 +201,11 @@ fun InteractiveCoachmarkOverlay(
     val animFuel by animateFloatAsState(ringFuel, tween(420, easing = FastOutSlowInEasing), label = "tut_fuel")
     val animHabit by animateFloatAsState(ringHabit, tween(420, easing = FastOutSlowInEasing), label = "tut_habit")
 
-    // Mission 4 state: draggable HUD + adaptive real Veerya V emblem
+    // Mission 4 state: draggable HUD + adaptive real Veerya V emblem (measured bounds)
     var hudOffsetX by remember { mutableFloatStateOf(0f) }
     var hudOffsetY by remember { mutableFloatStateOf(0f) }
+    var shareBoxSize by remember { mutableStateOf(IntSize.Zero) }
+    var hudPillSize by remember { mutableStateOf(IntSize.Zero) }
     var vMarkMode by remember { mutableStateOf(VMarkMode.AUTO) }
 
     val padPx = with(density) { 8.dp.toPx() }
@@ -294,14 +300,46 @@ fun InteractiveCoachmarkOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 CoachmarkStep.entries.forEach { s ->
+                    val isStepDone = when (s) {
+                        CoachmarkStep.TRAIN -> trainDone
+                        CoachmarkStep.FUEL -> fuelDone
+                        CoachmarkStep.CHARYA -> charyaDone
+                        CoachmarkStep.SHARE -> shareDone
+                    }
+                    val dotColor = when {
+                        isStepDone -> vc.green
+                        s.index <= stepIndex -> vc.accent
+                        else -> vc.border
+                    }
                     Box(
                         modifier = Modifier
-                            .size(width = if (s.index == stepIndex) 24.dp else 8.dp, height = 6.dp)
+                            .minimumInteractiveComponentSize()
                             .clip(CircleShape)
-                            .background(if (s.index <= stepIndex) vc.accent else vc.border)
-                    )
+                            .clickable(
+                                role = Role.Tab,
+                                onClickLabel = "Go to step ${s.index + 1}"
+                            ) {
+                                haptics.select()
+                                stepIndex = s.index
+                            }
+                            .padding(horizontal = 3.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(
+                                    width = if (s.index == stepIndex) 26.dp else 10.dp,
+                                    height = 7.dp
+                                )
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                    }
                 }
             }
             TextButton(
@@ -375,7 +413,8 @@ fun InteractiveCoachmarkOverlay(
                     text = acharyaMissionPrompt(step, quoteTone),
                     style = MaterialTheme.typography.bodyMedium,
                     color = vc.muted,
-                    maxLines = 1
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -441,12 +480,45 @@ fun InteractiveCoachmarkOverlay(
                             previewRecovery >= 40 -> vc.amber
                             else -> vc.red
                         }
-                        Text(
-                            text = "$previewMuscle · $previewRecovery% ready",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = bandColor,
-                            fontWeight = FontWeight.Bold
+                        val animRecovery by animateFloatAsState(
+                            targetValue = previewRecovery / 100f,
+                            animationSpec = tween(360, easing = FastOutSlowInEasing),
+                            label = "tut_recovery_bar"
                         )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$previewMuscle · $previewRecovery% ready",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = bandColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (previewRecovery >= 80) "Peak" else if (previewRecovery >= 40) "Moderate" else "Recover",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = vc.muted
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(vc.surfaceElevated)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(animRecovery)
+                                        .height(5.dp)
+                                        .clip(CircleShape)
+                                        .background(bandColor)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -506,12 +578,19 @@ fun InteractiveCoachmarkOverlay(
                                         tint = if (isAcharyaSample) vc.accent else vc.green,
                                         modifier = Modifier.size(16.dp)
                                     )
-                                    Text(
-                                        text = if (isAcharyaSample) "Acharya Estimate · ~540 kcal" else "Offline Estimate · ~310 kcal",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = vc.foreground,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isAcharyaSample) "Acharya Estimate · ~540 kcal" else "Offline Estimate · ~310 kcal",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = vc.foreground,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (isAcharyaSample) "P 34g · C 58g · F 18g" else "P 21g · C 26g · F 14g",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = vc.muted
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -574,43 +653,70 @@ fun InteractiveCoachmarkOverlay(
                         label = "v_mark_color"
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val padPxBox = with(density) { 10.dp.toPx() }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(86.dp)
+                                .height(94.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(vc.background)
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            vc.accent.copy(alpha = 0.28f),
+                                            vc.surfaceField,
+                                            vc.foreground.copy(alpha = 0.22f)
+                                        )
+                                    )
+                                )
                                 .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(16.dp))
+                                .onSizeChanged { shareBoxSize = it }
                                 .padding(10.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.veerya_brand_app_icon_transparent),
-                                contentDescription = "Veerya V Emblem preview",
-                                contentScale = ContentScale.Fit,
+                            // Subtle frosted backing behind V mark so Dark tint stays visible
+                            Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(34.dp)
                                     .align(Alignment.TopEnd)
-                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                    .drawWithCache {
-                                        val tint = Brush.linearGradient(listOf(vColor, vColor.copy(alpha = 0.8f)))
-                                        onDrawWithContent {
-                                            drawContent()
-                                            drawRect(brush = tint, blendMode = BlendMode.SrcIn)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (vMarkMode == VMarkMode.DARK) vc.foreground.copy(alpha = 0.72f)
+                                        else vc.background.copy(alpha = 0.35f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.veerya_brand_app_icon_transparent),
+                                    contentDescription = "Veerya V Emblem preview",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                        .drawWithCache {
+                                            val tint = Brush.linearGradient(listOf(vColor, vColor.copy(alpha = 0.85f)))
+                                            onDrawWithContent {
+                                                drawContent()
+                                                drawRect(brush = tint, blendMode = BlendMode.SrcIn)
+                                            }
                                         }
-                                    }
-                            )
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = vc.surfaceElevated.copy(alpha = 0.92f),
-                                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.5f)),
+                                color = vc.surfaceElevated.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, vc.accent.copy(alpha = 0.55f)),
                                 modifier = Modifier
+                                    .onSizeChanged { hudPillSize = it }
                                     .offset { IntOffset(hudOffsetX.roundToInt(), hudOffsetY.roundToInt()) }
                                     .align(Alignment.CenterStart)
-                                    .pointerInput(Unit) {
+                                    .pointerInput(shareBoxSize, hudPillSize) {
+                                        val innerW = (shareBoxSize.width - padPxBox * 2f).coerceAtLeast(1f)
+                                        val innerH = (shareBoxSize.height - padPxBox * 2f).coerceAtLeast(1f)
+                                        val maxX = (innerW - hudPillSize.width).coerceAtLeast(0f)
+                                        val maxY = ((innerH - hudPillSize.height) / 2f).coerceAtLeast(0f)
                                         detectDragGestures { change, dragAmount ->
                                             change.consume()
-                                            hudOffsetX = (hudOffsetX + dragAmount.x).coerceIn(0f, 300f)
-                                            hudOffsetY = (hudOffsetY + dragAmount.y).coerceIn(-32f, 32f)
+                                            hudOffsetX = (hudOffsetX + dragAmount.x).coerceIn(0f, maxX)
+                                            hudOffsetY = (hudOffsetY + dragAmount.y).coerceIn(-maxY, maxY)
                                             if (!shareDone) {
                                                 shareDone = true
                                                 haptics.success()
@@ -619,7 +725,7 @@ fun InteractiveCoachmarkOverlay(
                                     }
                             ) {
                                 Text(
-                                    text = "READINESS $readinessScore · Drag",
+                                    text = "READINESS $readinessScore · Drag me",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = vc.foreground,
                                     fontWeight = FontWeight.Bold,
@@ -654,8 +760,32 @@ fun InteractiveCoachmarkOverlay(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                if (stepIndex > 0) {
+                    Surface(
+                        onClick = {
+                            haptics.tap()
+                            stepIndex -= 1
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = vc.background,
+                        border = BorderStroke(1.dp, vc.border),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("coachmark_back_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Previous mission",
+                                tint = vc.foreground,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         haptics.tap()
@@ -668,7 +798,7 @@ fun InteractiveCoachmarkOverlay(
                         .heightIn(min = 48.dp)
                         .testTag("coachmark_try_it_button")
                 ) {
-                    Text(step.tryItLabel, color = vc.accent, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(step.tryItLabel, color = vc.accent, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = {
@@ -691,8 +821,9 @@ fun InteractiveCoachmarkOverlay(
                         .testTag("coachmark_next_button")
                 ) {
                     Text(
-                        text = if (stepIndex < CoachmarkStep.entries.lastIndex) "Next" else "Done",
-                        fontWeight = FontWeight.Bold
+                        text = if (stepIndex < CoachmarkStep.entries.lastIndex) "Next" else "Finish Tour",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }

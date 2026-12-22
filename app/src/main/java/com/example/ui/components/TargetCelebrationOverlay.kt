@@ -108,6 +108,8 @@ fun TargetCelebrationOverlay(
     event: TargetCelebrationEvent?,
     onDismiss: () -> Unit,
     onShareStory: (() -> Unit)? = null,
+    suppressPresentation: Boolean = false,
+    queuedCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val vc = VeeryaTheme.colors
@@ -133,8 +135,10 @@ fun TargetCelebrationOverlay(
         }
     }
 
-    LaunchedEffect(event?.id) {
-        if (event != null) {
+    val shouldShow = event != null && !suppressPresentation
+
+    LaunchedEffect(event?.id, suppressPresentation) {
+        if (event != null && !suppressPresentation) {
             haptics.milestone()
             ringSweep.snapTo(0f)
             checkProgress.snapTo(0f)
@@ -175,7 +179,7 @@ fun TargetCelebrationOverlay(
     }
 
     AnimatedVisibility(
-        visible = event != null,
+        visible = shouldShow,
         enter = fadeIn(tween(200)) + scaleIn(
             initialScale = 0.92f,
             animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
@@ -411,6 +415,24 @@ fun TargetCelebrationOverlay(
                             color = vc.muted,
                             textAlign = TextAlign.Center
                         )
+                    }
+
+                    if (queuedCount > 0) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = vc.surfaceField,
+                            border = BorderStroke(1.dp, vc.border),
+                            modifier = Modifier.testTag("celebration_queued_badge")
+                        ) {
+                            Text(
+                                text = "+$queuedCount more queued · tap to continue",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = vc.muted,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     if (current.showShareStoryCta && onShareStory != null) {

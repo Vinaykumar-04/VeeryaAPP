@@ -239,6 +239,7 @@ fun HomeScreen(
     var checklistExpanded by remember { mutableStateOf(false) }
     var pulseBentoExpanded by remember { mutableStateOf(false) }
     var showWeighInSheet by remember { mutableStateOf(false) }
+    var dismissStarterChecklist by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -757,7 +758,7 @@ fun HomeScreen(
                                                         if (calendarExpanded) vc.accent.copy(alpha = 0.55f) else vc.border
                                                     ),
                                                     modifier = Modifier
-                                                        .heightIn(min = 34.dp)
+                                                        .heightIn(min = 48.dp)
                                                         .testTag("home_calendar_toggle_button")
                                                 ) {
                                                     Row(
@@ -932,6 +933,30 @@ fun HomeScreen(
                     )
                 }
 
+                // 2b. COMPACT EMPTY-STATE STARTER CHECKLIST (shown only for fresh accounts until done or dismissed)
+                val hasWorkoutDone = todayWorkoutSets > 0 || workouts.isNotEmpty()
+                val hasMealDone = todaysCalories > 0 || foodLogs.isNotEmpty()
+                val hasHabitDone = habitsDoneToday > 0
+                val hasWeighInDone = customization.weightHistory.size >= 2
+                val showStarterChecklist = !dismissStarterChecklist &&
+                    (workouts.size + foodLogs.size <= 2) &&
+                    !(hasWorkoutDone && hasMealDone && hasHabitDone && hasWeighInDone)
+                if (showStarterChecklist) {
+                    item(key = "home_starter_checklist") {
+                        HomeFirstWinChecklistCard(
+                            workoutDone = hasWorkoutDone,
+                            mealDone = hasMealDone,
+                            habitDone = hasHabitDone,
+                            weighInDone = hasWeighInDone,
+                            onStartTrain = { onNavigate(ModuleName.Train) },
+                            onStartFuel = { onNavigate(ModuleName.Nutrition) },
+                            onStartCharya = { onNavigate(ModuleName.Charya) },
+                            onStartWeighIn = { showWeighInSheet = true },
+                            onDismiss = { dismissStarterChecklist = true }
+                        )
+                    }
+                }
+
                 // 3. TODAY'S WORKOUT SPOTLIGHT (stays cleanly on "Your workout is complete" once finished)
                 item(key = "home_workout_spotlight") {
                     HomeWorkoutSpotlightCard(
@@ -953,8 +978,7 @@ fun HomeScreen(
                         onLogWaterPour = onLogWaterPour,
                         onOpenWellness = { onNavigate(ModuleName.Wellness) },
                         readinessBandLabel = if (isHealthConnectBacked) "$statusLabel · HC" else statusLabel,
-                        readinessSignalSummary = unifiedReadiness.activeWeightSummary,
-                        modifier = Modifier.coachmarkTarget(com.example.ui.components.CoachmarkStep.SHARE)
+                        readinessSignalSummary = unifiedReadiness.activeWeightSummary
                     )
                 }
 
@@ -965,7 +989,8 @@ fun HomeScreen(
                         targetWeightKg = customization.targetWeightKg,
                         weightHistory = customization.weightHistory,
                         weightUnit = customization.weightUnit,
-                        onOpenWeighIn = { showWeighInSheet = true }
+                        onOpenWeighIn = { showWeighInSheet = true },
+                        modifier = Modifier.coachmarkTarget(com.example.ui.components.CoachmarkStep.SHARE)
                     )
                 }
 
@@ -1807,3 +1832,175 @@ private fun HeroActionPill(
         }
     }
 }
+
+@Composable
+private fun HomeFirstWinChecklistCard(
+    workoutDone: Boolean,
+    mealDone: Boolean,
+    habitDone: Boolean,
+    weighInDone: Boolean,
+    onStartTrain: () -> Unit,
+    onStartFuel: () -> Unit,
+    onStartCharya: () -> Unit,
+    onStartWeighIn: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val vc = VeeryaTheme.colors
+    val haptics = LocalVeeryaHaptics.current
+    val doneCount = listOf(workoutDone, mealDone, habitDone, weighInDone).count { it }
+
+    LumaBentoCard(
+        cornerRadius = 20.dp,
+        accentHighlight = doneCount > 0,
+        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier.testTag("home_starter_checklist_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "FIRST-DAY CHECKLIST · $doneCount/4",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = vc.accent,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Fill each ring once to unlock your rhythm.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = vc.muted
+                    )
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        haptics.tap()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("home_starter_checklist_dismiss")
+                ) {
+                    Text(
+                        text = "Dismiss",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = vc.muted
+                    )
+                }
+            }
+
+            StarterChecklistRow(
+                title = "Log your first set or cardio",
+                subtitle = "Fills Train ring & muscle heatmap",
+                done = workoutDone,
+                testTag = "home_starter_train",
+                onClick = {
+                    haptics.tap()
+                    onStartTrain()
+                }
+            )
+            StarterChecklistRow(
+                title = "Record one meal",
+                subtitle = "Fills Fuel ring & protein floor",
+                done = mealDone,
+                testTag = "home_starter_fuel",
+                onClick = {
+                    haptics.tap()
+                    onStartFuel()
+                }
+            )
+            StarterChecklistRow(
+                title = "Check off one Charya habit",
+                subtitle = "Starts your consistency streak",
+                done = habitDone,
+                testTag = "home_starter_charya",
+                onClick = {
+                    haptics.tap()
+                    onStartCharya()
+                }
+            )
+            StarterChecklistRow(
+                title = "Save a weigh-in",
+                subtitle = "Plots your weight trend curve",
+                done = weighInDone,
+                testTag = "home_starter_weighin",
+                onClick = {
+                    haptics.tap()
+                    onStartWeighIn()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StarterChecklistRow(
+    title: String,
+    subtitle: String,
+    done: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val vc = VeeryaTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (done) vc.accentSoft else vc.surfaceField,
+        border = BorderStroke(1.dp, if (done) vc.accent.copy(alpha = 0.4f) else vc.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (done) vc.accent else Color.Transparent)
+                    .border(1.5.dp, if (done) vc.accent else vc.muted.copy(alpha = 0.6f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (done) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = "Completed",
+                        tint = vc.onAccent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (done) vc.muted else vc.foreground,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = vc.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = vc.muted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+

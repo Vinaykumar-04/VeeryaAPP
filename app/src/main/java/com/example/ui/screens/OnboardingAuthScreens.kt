@@ -49,6 +49,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -168,6 +169,9 @@ private fun buildE164Phone(countryDial: String, rawLocal: String): String {
 
 @Composable
 fun OnboardingAuthFlow(
+    initialPendingSetup: PendingAccountSetup? = null,
+    skipGoalQuestions: Boolean = false,
+    comingFromAwakening: Boolean = false,
     onPendingSetupPrepared: (PendingAccountSetup?) -> Unit,
     onAuthSuccess: () -> Unit,
     onLocalGuestFallback: (String) -> Unit = {}
@@ -201,6 +205,7 @@ fun OnboardingAuthFlow(
             AuthScreenRoute.Login -> LoginScreen(
                 credentialManager = credentialManager,
                 isCheckingSession = isAutoSigningIn,
+                comingFromAwakening = comingFromAwakening,
                 onSwitchToCreateAccount = { currentRoute = AuthScreenRoute.CreateAccount },
                 onAuthSuccess = {
                     onPendingSetupPrepared(null)
@@ -214,6 +219,8 @@ fun OnboardingAuthFlow(
 
             AuthScreenRoute.CreateAccount -> CreateAccountScreen(
                 credentialManager = credentialManager,
+                initialPendingSetup = initialPendingSetup,
+                skipGoalQuestions = skipGoalQuestions,
                 onBack = { currentRoute = AuthScreenRoute.Login },
                 onSwitchToLogin = { currentRoute = AuthScreenRoute.Login },
                 onCreateAccountSuccess = { setup ->
@@ -231,6 +238,7 @@ private val MinimalEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 private fun LoginScreen(
     credentialManager: CredentialManager,
     isCheckingSession: Boolean,
+    comingFromAwakening: Boolean = false,
     onSwitchToCreateAccount: () -> Unit,
     onAuthSuccess: () -> Unit,
     onLocalGuestFallback: (String) -> Unit
@@ -422,8 +430,7 @@ private fun LoginScreen(
                         color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.06f),
                         border = BorderStroke(0.75.dp, com.example.ui.theme.ObsidianForeground.copy(alpha = 0.12f)),
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(42.dp)
+                            .size(48.dp)
                             .testTag("ios_nav_back_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -552,76 +559,107 @@ private fun LoginScreen(
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    // Existing User vs New User selector (Onboarding questions appear ONLY for New Users)
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
+                                    if (comingFromAwakening) {
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = com.example.ui.theme.StudioPalette.StageSurface,
-                                            border = BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderDark),
+                                            color = CrimsonAccent.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, CrimsonAccent.copy(alpha = 0.35f)),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .testTag("login_user_type_selector")
+                                                .testTag("login_awakening_saved_badge")
                                         ) {
                                             Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = CrimsonAccentBright,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = "Day 1 plan ready · Sign in to back it up",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = com.example.ui.theme.ObsidianForeground.copy(alpha = 0.92f)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        // Existing User vs New User selector (Onboarding questions appear ONLY for New Users)
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = com.example.ui.theme.StudioPalette.StageSurface,
+                                                border = BorderStroke(1.dp, com.example.ui.theme.StudioPalette.BorderDark),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(4.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    .testTag("login_user_type_selector")
                                             ) {
-                                                listOf(
-                                                    LoginUserMode.EXISTING to "Existing User",
-                                                    LoginUserMode.NEW to "New User"
-                                                ).forEach { (mode, label) ->
-                                                    val active = selectedUserMode == mode
-                                                    Surface(
-                                                        onClick = {
-                                                            haptics.select()
-                                                            selectedUserMode = mode
-                                                            isEmailCreateMode = mode == LoginUserMode.NEW
-                                                            errorMessage = null
-                                                            infoMessage = null
-                                                        },
-                                                        shape = RoundedCornerShape(999.dp),
-                                                        color = if (active) CrimsonAccent else Color.Transparent,
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .heightIn(min = 44.dp)
-                                                            .testTag(
-                                                                if (mode == LoginUserMode.EXISTING) "login_mode_existing_user"
-                                                                else "login_mode_new_user"
-                                                            )
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Text(
-                                                                text = label,
-                                                                style = MaterialTheme.typography.labelLarge,
-                                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                                color = if (active) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedIos
-                                                            )
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(4.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    listOf(
+                                                        LoginUserMode.EXISTING to "Existing User",
+                                                        LoginUserMode.NEW to "New User"
+                                                    ).forEach { (mode, label) ->
+                                                        val active = selectedUserMode == mode
+                                                        Surface(
+                                                            onClick = {
+                                                                haptics.select()
+                                                                selectedUserMode = mode
+                                                                isEmailCreateMode = mode == LoginUserMode.NEW
+                                                                errorMessage = null
+                                                                infoMessage = null
+                                                            },
+                                                            shape = RoundedCornerShape(999.dp),
+                                                            color = if (active) CrimsonAccent else Color.Transparent,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .heightIn(min = 48.dp)
+                                                                .testTag(
+                                                                    if (mode == LoginUserMode.EXISTING) "login_mode_existing_user"
+                                                                    else "login_mode_new_user"
+                                                                )
+                                                        ) {
+                                                            Box(contentAlignment = Alignment.Center) {
+                                                                Text(
+                                                                    text = label,
+                                                                    style = MaterialTheme.typography.labelLarge,
+                                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                                    color = if (active) com.example.ui.theme.ObsidianForeground else com.example.ui.theme.StudioPalette.TextMutedIos
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
 
-                                        Text(
-                                            text = if (selectedUserMode == LoginUserMode.NEW) {
-                                                "Quick profile & goal setup right after sign-in"
-                                            } else {
-                                                "Welcome back · Jump straight to your dashboard"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (selectedUserMode == LoginUserMode.NEW) {
-                                                CrimsonAccentBright.copy(alpha = 0.90f)
-                                            } else {
-                                                com.example.ui.theme.StudioPalette.TextMutedIos
-                                            },
-                                            textAlign = TextAlign.Center
-                                        )
+                                            Text(
+                                                text = if (selectedUserMode == LoginUserMode.NEW) {
+                                                    "Quick profile & goal setup right after sign-in"
+                                                } else {
+                                                    "Welcome back · Jump straight to your dashboard"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (selectedUserMode == LoginUserMode.NEW) {
+                                                    CrimsonAccentBright.copy(alpha = 0.90f)
+                                                } else {
+                                                    com.example.ui.theme.StudioPalette.TextMutedIos
+                                                },
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     }
 
                                     // Primary Google Sign-In Action
@@ -631,7 +669,10 @@ private fun LoginScreen(
                                         errorMessage = null
                                         infoMessage = null
                                         isLoading = true
-                                        PendingOnboardingStore.setPendingMode(context, selectedUserMode)
+                                        PendingOnboardingStore.setPendingMode(
+                                            context,
+                                            if (comingFromAwakening) LoginUserMode.EXISTING else selectedUserMode
+                                        )
                                         onGoogleSignInClicked(
                                             context = context,
                                             credentialManager = credentialManager,
@@ -746,7 +787,10 @@ private fun LoginScreen(
                                             errorMessage = null
                                             infoMessage = null
                                             isGuestLoading = true
-                                            PendingOnboardingStore.setPendingMode(context, selectedUserMode)
+                                            PendingOnboardingStore.setPendingMode(
+                                                context,
+                                                if (comingFromAwakening) LoginUserMode.EXISTING else selectedUserMode
+                                            )
                                             signInAsGuest(
                                                 context = context,
                                                 onAuthSuccess = {
@@ -826,7 +870,10 @@ private fun LoginScreen(
                                                 errorMessage = null
                                                 infoMessage = null
                                                 isLoading = true
-                                                PendingOnboardingStore.setPendingMode(context, selectedUserMode)
+                                                PendingOnboardingStore.setPendingMode(
+                                                    context,
+                                                    if (comingFromAwakening) LoginUserMode.EXISTING else selectedUserMode
+                                                )
                                                 sendPhoneVerificationCode(
                                                     context = context,
                                                     phoneNumberRaw = formatted,
@@ -985,7 +1032,9 @@ private fun LoginScreen(
                                                     isLoading = true
                                                     PendingOnboardingStore.setPendingMode(
                                                         context,
-                                                        if (isEmailCreateMode) LoginUserMode.NEW else selectedUserMode
+                                                        if (comingFromAwakening) LoginUserMode.EXISTING
+                                                        else if (isEmailCreateMode) LoginUserMode.NEW
+                                                        else selectedUserMode
                                                     )
                                                     if (isEmailCreateMode) {
                                                         createAccountWithEmailPassword(
@@ -1326,6 +1375,8 @@ private fun LoginScreen(
 @Composable
 private fun CreateAccountScreen(
     credentialManager: CredentialManager,
+    initialPendingSetup: PendingAccountSetup? = null,
+    skipGoalQuestions: Boolean = false,
     onBack: () -> Unit,
     onSwitchToLogin: () -> Unit,
     onCreateAccountSuccess: (PendingAccountSetup) -> Unit
@@ -1336,9 +1387,23 @@ private fun CreateAccountScreen(
     val scope = rememberCoroutineScope()
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
-    var displayName by remember { mutableStateOf("") }
-    var selectedGoal by remember { mutableStateOf("Discipline") }
-    var selectedStepTarget by remember { mutableIntStateOf(10000) }
+    var displayName by remember(initialPendingSetup) {
+        mutableStateOf(
+            initialPendingSetup?.displayName
+                ?.takeIf { !it.equals("Warrior", ignoreCase = true) }
+                .orEmpty()
+        )
+    }
+    var selectedGoal by remember(initialPendingSetup) {
+        mutableStateOf(
+            initialPendingSetup?.primaryGoal
+                ?.takeIf { it in ProfileConstraints.ALLOWED_GOALS }
+                ?: "Discipline"
+        )
+    }
+    var selectedStepTarget by remember(initialPendingSetup) {
+        mutableIntStateOf((initialPendingSetup?.dailyStepTarget ?: 10000).coerceIn(6000, 12000))
+    }
     var authMethod by remember { mutableStateOf("Google") }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -1426,6 +1491,15 @@ private fun CreateAccountScreen(
                     }
                 )
 
+                if (skipGoalQuestions) {
+                    Text(
+                        text = "Your training level, metrics, and goal are already saved.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = vc.muted,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+
                 LumaBentoCard(
                     accentHighlight = true,
                     contentPadding = PaddingValues(18.dp)
@@ -1444,51 +1518,53 @@ private fun CreateAccountScreen(
                             .testTag("create_account_name_input")
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    if (!skipGoalQuestions) {
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                    Text(
-                        text = "FOCUS",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = vc.muted,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                    )
+                        Text(
+                            text = "FOCUS",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = vc.muted,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                        )
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ProfileConstraints.ALLOWED_GOALS.forEach { goal ->
-                            SelectableChip(
-                                label = goal,
-                                selected = selectedGoal == goal,
-                                onClick = {
-                                    haptics.select()
-                                    selectedGoal = goal
-                                },
-                                modifier = Modifier.testTag("create_account_goal_${goal.lowercase().replace(" ", "_")}")
-                            )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ProfileConstraints.ALLOWED_GOALS.forEach { goal ->
+                                SelectableChip(
+                                    label = goal,
+                                    selected = selectedGoal == goal,
+                                    onClick = {
+                                        haptics.select()
+                                        selectedGoal = goal
+                                    },
+                                    modifier = Modifier.testTag("create_account_goal_${goal.lowercase().replace(" ", "_")}")
+                                )
+                            }
                         }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = "STEP GOAL",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = vc.muted,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                        )
+
+                        IosSegmentedControl(
+                            options = stepTargetPresets.map { numberFmt.format(it) },
+                            selectedOption = numberFmt.format(selectedStepTarget),
+                            onSelect = { formatted ->
+                                haptics.select()
+                                val idx = stepTargetPresets.indexOfFirst { numberFmt.format(it) == formatted }
+                                if (idx >= 0) selectedStepTarget = stepTargetPresets[idx]
+                            },
+                            testTagPrefix = "create_account_steps"
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "STEP GOAL",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = vc.muted,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                    )
-
-                    IosSegmentedControl(
-                        options = stepTargetPresets.map { numberFmt.format(it) },
-                        selectedOption = numberFmt.format(selectedStepTarget),
-                        onSelect = { formatted ->
-                            haptics.select()
-                            val idx = stepTargetPresets.indexOfFirst { numberFmt.format(it) == formatted }
-                            if (idx >= 0) selectedStepTarget = stepTargetPresets[idx]
-                        },
-                        testTagPrefix = "create_account_steps"
-                    )
 
                     Spacer(modifier = Modifier.height(16.dp))
 

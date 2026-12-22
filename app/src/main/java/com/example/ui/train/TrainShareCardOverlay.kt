@@ -306,7 +306,9 @@ fun TrainShareCardOverlay(
     onStatusMessage: (String) -> Unit = {},
     isEstimatingAiCalories: Boolean = false,
     onRequestAiCalories: (() -> Unit)? = null,
-    onManualCaloriesOverride: ((Int) -> Unit)? = null
+    onManualCaloriesOverride: ((Int) -> Unit)? = null,
+    initialVisualOption: ShareCardVisualOption = ShareCardVisualOption.HEATMAP,
+    initialPhotoUri: android.net.Uri? = null
 ) {
     BackHandler { onDismiss() }
     val vc = VeeryaTheme.colors
@@ -327,6 +329,20 @@ fun TrainShareCardOverlay(
     var inlineStatus by remember { mutableStateOf<String?>(null) }
     var showCustomizeDrawer by remember { mutableStateOf(false) }
     var showManualKcalDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialPhotoUri) {
+        if (initialPhotoUri != null) {
+            val decoded = withContext(Dispatchers.IO) {
+                SocialStorySharer.decodePickedPhotoBitmap(context, initialPhotoUri)
+            }
+            if (decoded != null) {
+                photoScale = 1f
+                photoOffsetX = 0f
+                photoOffsetY = 0f
+                customPhotoBitmap = decoded
+            }
+        }
+    }
 
     // Auto-extract cohesive dark-scrim palette whenever a gallery photo is selected
     LaunchedEffect(customPhotoBitmap, vc.accent, vc.mediaScrim, vc.onMedia) {
@@ -398,7 +414,7 @@ fun TrainShareCardOverlay(
     var showSteps by remember { mutableStateOf(data.todaySteps > 0) }
     var showFuelPill by remember { mutableStateOf(data.proteinGrams > 0 || data.foodCaloriesToday > 0) }
     var showStreak by remember { mutableStateOf(true) }
-    var visualOption by remember { mutableStateOf(ShareCardVisualOption.HEATMAP) }
+    var visualOption by remember(initialVisualOption) { mutableStateOf(initialVisualOption) }
     var localManualCalories by remember(data.caloriesBurned) { mutableStateOf<Int?>(null) }
 
     val effectiveCalories = localManualCalories ?: data.caloriesBurned
@@ -1204,9 +1220,9 @@ private fun EditorialStoryCardCanvas(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            activeAccent.copy(alpha = 0.92f),
-                            activeAccent.copy(alpha = 0.48f),
-                            activeAccent.copy(alpha = 0.14f),
+                            activeAccent.copy(alpha = 0.54f),
+                            activeAccent.copy(alpha = 0.28f),
+                            activeAccent.copy(alpha = 0.10f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.12f, size.height * 0.08f),
@@ -1218,8 +1234,8 @@ private fun EditorialStoryCardCanvas(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            activeAccent.copy(alpha = 0.42f),
-                            activeAccent.copy(alpha = 0.12f),
+                            activeAccent.copy(alpha = 0.24f),
+                            activeAccent.copy(alpha = 0.08f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.08f, size.height * 0.40f),
@@ -1231,8 +1247,8 @@ private fun EditorialStoryCardCanvas(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            activeAccent.copy(alpha = 0.34f),
-                            activeAccent.copy(alpha = 0.08f),
+                            activeAccent.copy(alpha = 0.18f),
+                            activeAccent.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.96f, size.height * 0.48f),
@@ -1298,10 +1314,10 @@ private fun EditorialStoryCardCanvas(
                     add(Triple("${numberFmt.format(data.caloriesBurned)}", "KCAL", calLabel))
                 }
                 if (showTime) {
-                    add(Triple("${data.durationMinutes}", "MIN", "TIME"))
+                    add(Triple("${data.durationMinutes}", if (data.durationMinutes == 1) "MIN" else "MINS", "TIME"))
                 }
                 if (showSteps && size < 2) {
-                    add(Triple(numberFmt.format(data.todaySteps), "STEPS", "DAILY STEPS"))
+                    add(Triple(numberFmt.format(data.todaySteps), if (data.todaySteps == 1) "STEP" else "STEPS", "DAILY STEPS"))
                 }
             }
 
@@ -1373,7 +1389,7 @@ private fun EditorialStoryCardCanvas(
                         add("${data.proteinGrams}G PROTEIN · ${numberFmt.format(data.foodCaloriesToday)} KCAL")
                     }
                     if (showStepsInPill) {
-                        add("${numberFmt.format(data.todaySteps)} STEPS")
+                        add("${numberFmt.format(data.todaySteps)} ${if (data.todaySteps == 1) "STEP" else "STEPS"}")
                     }
                 }.joinToString("  •  ")
 
@@ -1459,7 +1475,7 @@ private fun EditorialStoryCardCanvas(
                 ShareCardVisualOption.NONE -> {
                     if (showStreak && data.streakDays > 0) {
                         Text(
-                            text = "${data.streakDays} DAY STREAK",
+                            text = if (data.streakDays == 1) "1 DAY STREAK" else "${data.streakDays}-DAY STREAK",
                             color = activeAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -1608,8 +1624,9 @@ private fun StoryHeatmapCapsule(
             }
 
             if (showStreak) {
+                val safeStreak = streakDays.coerceAtLeast(1)
                 Text(
-                    text = "${streakDays.coerceAtLeast(1)} DAY STREAK",
+                    text = if (safeStreak == 1) "1 DAY STREAK" else "$safeStreak-DAY STREAK",
                     color = VeeryaTheme.colors.onMedia.copy(alpha = 0.62f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
@@ -1815,7 +1832,7 @@ private fun StoryMuscleHeatmapCapsule(
                 )
                 if (showStreak && streakDays > 0) {
                     Text(
-                        text = "$streakDays DAY STREAK",
+                        text = if (streakDays == 1) "1 DAY STREAK" else "$streakDays-DAY STREAK",
                         color = accent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,

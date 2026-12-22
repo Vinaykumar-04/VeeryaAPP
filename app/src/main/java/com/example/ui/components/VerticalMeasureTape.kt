@@ -39,6 +39,7 @@ import com.example.ui.haptics.LocalVeeryaHaptics
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.VeeryaTheme
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -59,7 +60,7 @@ fun VerticalMeasureTape(
     tickSpacingDp: Dp = 14.dp,
     accentColor: Color = VeeryaTheme.colors.accent,
     labelFormatter: (Float) -> String = { v ->
-        if (abs(v - v.roundToInt()) < 0.01f) v.roundToInt().toString() else String.format("%.1f", v)
+        if (abs(v - v.roundToInt()) < 0.01f) v.roundToInt().toString() else String.format(Locale.US, "%.1f", v)
     },
     accessibilityLabel: String = "Vertical measuring tape"
 ) {

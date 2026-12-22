@@ -72,6 +72,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -183,6 +185,7 @@ fun FirstLoginWelcomeScreen(
     val vc = VeeryaTheme.colors
     val haptics = LocalVeeryaHaptics.current
     val scope = rememberCoroutineScope()
+    val heroSwipeThresholdPx = with(LocalDensity.current) { -72.dp.toPx() }
 
     var currentStep by remember { mutableStateOf(WelcomeStep.HERO) }
 
@@ -225,11 +228,20 @@ fun FirstLoginWelcomeScreen(
     var selectedGoal by remember(initialPrimaryGoal) {
         mutableStateOf(if (initialPrimaryGoal in ProfileConstraints.ALLOWED_GOALS) initialPrimaryGoal else "Discipline")
     }
+    var hasManuallyPickedGoal by remember { mutableStateOf(false) }
     var selectedStepTarget by remember(initialStepTarget) {
         mutableIntStateOf(initialStepTarget.coerceIn(6_000, 14_000))
     }
     var selectedWaterTarget by remember(initialWaterTargetLiters) {
         mutableDoubleStateOf(initialWaterTargetLiters.coerceIn(2.0, 4.5))
+    }
+    val suggestedGoalKey = remember(weightKg, targetWeightKg) {
+        val diff = targetWeightKg - weightKg
+        when {
+            diff <= -1.5 -> "Cut"
+            diff >= 1.5 -> "Bulk"
+            else -> "Maintenance"
+        }
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -254,6 +266,13 @@ fun FirstLoginWelcomeScreen(
     val goNext: () -> Unit = {
         haptics.select()
         val next = stepList.getOrNull(stepIndex + 1)
+        if (next == WelcomeStep.GOAL && !hasManuallyPickedGoal) {
+            selectedGoal = suggestedGoalKey
+            welcomeGoalOptions.firstOrNull { it.key == suggestedGoalKey }?.let { opt ->
+                selectedStepTarget = opt.defaultSteps
+                selectedWaterTarget = opt.defaultWaterL
+            }
+        }
         if (next != null) currentStep = next
     }
     val goBack: () -> Unit = {
@@ -391,7 +410,7 @@ fun FirstLoginWelcomeScreen(
                     },
                     onDragRelease = {
                         scope.launch {
-                            if (heroDragOffset.value < -110f) {
+                            if (heroDragOffset.value < heroSwipeThresholdPx) {
                                 heroDragOffset.snapTo(0f)
                                 goNext()
                             } else {
@@ -463,6 +482,13 @@ fun FirstLoginWelcomeScreen(
                                 )
                             }
                         }
+
+                        Text(
+                            text = "$stepIndex/${stepList.size - 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = vc.muted,
+                            fontWeight = FontWeight.SemiBold
+                        )
 
                         Surface(
                             onClick = finishOnboarding,
@@ -573,11 +599,19 @@ fun FirstLoginWelcomeScreen(
                                     },
                                     onMinus = {
                                         haptics.sliderStep(0.3f)
-                                        heightCm = (heightCm - if (isInches) 2.54 else 1.0).coerceAtLeast(120.0)
+                                        heightCm = if (isInches) {
+                                            (((heightCm / 2.54).roundToInt() - 1).coerceAtLeast(48) * 2.54).roundToInt().toDouble()
+                                        } else {
+                                            (heightCm - 1.0).coerceAtLeast(120.0)
+                                        }
                                     },
                                     onPlus = {
                                         haptics.sliderStep(0.7f)
-                                        heightCm = (heightCm + if (isInches) 2.54 else 1.0).coerceAtMost(225.0)
+                                        heightCm = if (isInches) {
+                                            (((heightCm / 2.54).roundToInt() + 1).coerceAtMost(88) * 2.54).roundToInt().toDouble()
+                                        } else {
+                                            (heightCm + 1.0).coerceAtMost(225.0)
+                                        }
                                     },
                                     accessibilityLabel = "Height measuring tape"
                                 )
@@ -633,15 +667,16 @@ fun FirstLoginWelcomeScreen(
                                 val isLbs = weightUnit == "lbs"
                                 val shownVal = if (isLbs) (targetWeightKg * 2.20462).roundToInt().toFloat() else targetWeightKg.toFloat()
                                 val diffKg = targetWeightKg - weightKg
+                                val currentDisplay = if (isLbs) "${(weightKg * 2.20462).roundToInt()} lbs" else "${formatWeightCompact(weightKg)} kg"
                                 val deltaText = when {
-                                    abs(diffKg) < 0.3 -> "Maintain current weight"
+                                    abs(diffKg) < 0.3 -> "Maintain · Current $currentDisplay"
                                     diffKg < 0 -> {
                                         val d = if (isLbs) "${(-diffKg * 2.20462).roundToInt()} lbs" else "${formatWeightCompact(-diffKg)} kg"
-                                        "-$d to goal"
+                                        "-$d to goal · Current $currentDisplay"
                                     }
                                     else -> {
                                         val d = if (isLbs) "${(diffKg * 2.20462).roundToInt()} lbs" else "${formatWeightCompact(diffKg)} kg"
-                                        "+$d build target"
+                                        "+$d target · Current $currentDisplay"
                                     }
                                 }
                                 MeasureTapeQuestionStage(
@@ -683,8 +718,10 @@ fun FirstLoginWelcomeScreen(
 
                             WelcomeStep.GOAL -> GoalLaunchStage(
                                 selectedGoal = selectedGoal,
+                                suggestedGoalKey = suggestedGoalKey,
                                 onSelectGoal = { option ->
                                     haptics.select()
+                                    hasManuallyPickedGoal = true
                                     selectedGoal = option.key
                                     selectedStepTarget = option.defaultSteps
                                     selectedWaterTarget = option.defaultWaterL
@@ -923,6 +960,11 @@ private fun IdentityQuestionStage(
                 lineHeight = 40.sp,
                 color = vc.foreground
             )
+            Text(
+                text = "Personalizes your greeting, calibration, and share cards.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = vc.muted
+            )
         }
 
         // Optional Photo Picker Avatar
@@ -1022,7 +1064,7 @@ private fun MeasureTapeQuestionStage(
     unitSelected: String? = null,
     onUnitSelect: ((String) -> Unit)? = null,
     labelFormatter: (Float) -> String = { v ->
-        if (abs(v - v.roundToInt()) < 0.01f) v.roundToInt().toString() else String.format("%.1f", v)
+        if (abs(v - v.roundToInt()) < 0.01f) v.roundToInt().toString() else String.format(Locale.US, "%.1f", v)
     }
 ) {
     val vc = VeeryaTheme.colors
@@ -1033,20 +1075,22 @@ private fun MeasureTapeQuestionStage(
             .padding(end = 24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left-side Vertical Measuring Tape
-        VerticalMeasureTape(
-            value = tapeValue,
-            minValue = minValue,
-            maxValue = maxValue,
-            step = step,
-            majorStepInterval = majorStepInterval,
-            onValueChange = onTapeChange,
-            labelFormatter = labelFormatter,
-            accessibilityLabel = accessibilityLabel,
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(vertical = 12.dp)
-        )
+        // Left-side Vertical Measuring Tape (isolated per step so Weight/Target start fresh)
+        key(eyebrow) {
+            VerticalMeasureTape(
+                value = tapeValue,
+                minValue = minValue,
+                maxValue = maxValue,
+                step = step,
+                majorStepInterval = majorStepInterval,
+                onValueChange = onTapeChange,
+                labelFormatter = labelFormatter,
+                accessibilityLabel = accessibilityLabel,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(vertical = 12.dp)
+            )
+        }
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -1188,6 +1232,7 @@ private fun MeasureTapeQuestionStage(
 @Composable
 private fun GoalLaunchStage(
     selectedGoal: String,
+    suggestedGoalKey: String,
     onSelectGoal: (WelcomeGoalOption) -> Unit,
     estimatedCalories: Int,
     estimatedProteinG: Int,
@@ -1238,6 +1283,7 @@ private fun GoalLaunchStage(
 
         welcomeGoalOptions.forEach { option ->
             val selected = selectedGoal == option.key
+            val isSuggested = option.key == suggestedGoalKey
             Surface(
                 onClick = { onSelectGoal(option) },
                 shape = RoundedCornerShape(18.dp),
@@ -1266,13 +1312,33 @@ private fun GoalLaunchStage(
                             modifier = Modifier.size(22.dp)
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = option.key,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = vc.foreground
-                        )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = option.key,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = vc.foreground
+                            )
+                            if (isSuggested) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = vc.accentSoft,
+                                    border = BorderStroke(0.5.dp, vc.accent.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "Suggested",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = vc.accent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = option.subtitle,
                             style = MaterialTheme.typography.bodySmall,

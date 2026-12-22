@@ -222,6 +222,7 @@ data class VeeryaUiState(
     val smartLimitSheetVisible: Boolean = false,
     val smartLimitSourceLabel: String? = null,
     val activeCelebration: TargetCelebrationEvent? = null,
+    val celebrationQueue: List<TargetCelebrationEvent> = emptyList(),
     val appUpdateInfo: AppUpdateInfo? = null,
     val updateBannerDismissed: Boolean = false,
     val aacharyaWaitlist: Boolean = false,
@@ -880,6 +881,62 @@ class VeeryaViewModel(
                 )
             }
         }
+    }
+
+    fun applyAwakeningSetup(
+        startingLevel: String,
+        weightKg: Double,
+        heightCm: Double,
+        primaryGoal: String,
+        quoteTone: String,
+        targetCalories: Int,
+        targetProteinG: Int
+    ) {
+        val safeWeight = weightKg.takeIf { it.isFinite() }
+            ?.coerceIn(WorkoutConstraints.MIN_BODY_WEIGHT_KG, WorkoutConstraints.MAX_BODY_WEIGHT_KG)
+            ?.let { kotlin.math.round(it * 10.0) / 10.0 }
+            ?: _uiState.value.customization.bodyWeightKg
+        val safeHeight = heightCm.takeIf { it.isFinite() }
+            ?.coerceIn(100.0, 250.0)
+            ?.let { kotlin.math.round(it * 10.0) / 10.0 }
+            ?: 0.0
+        val safeGoal = ProfileConstraints.sanitizeGoal(primaryGoal)
+        val safeSteps = if (startingLevel == "consistent") 10_000 else 8_000
+        val todayWeightKey = DateUtils.localDateKey()
+
+        _uiState.update { state ->
+            val updatedWeightHistory = (state.customization.weightHistory.filterNot { it.dateKey == todayWeightKey } +
+                BodyWeightEntry(dateKey = todayWeightKey, weightKg = safeWeight))
+                .sortedBy { it.dateKey }
+                .takeLast(120)
+            val updatedCustomization = state.customization.copy(
+                bodyWeightKg = safeWeight,
+                heightCm = safeHeight,
+                weightHistory = updatedWeightHistory,
+                quoteTone = quoteTone,
+                quoteRoastEnabled = quoteTone == AppCustomization.QUOTE_TONE_ROAST,
+                firstLoginWelcomeCompleted = true
+            ).sanitized()
+            val baseProfile = state.userProfile ?: UserProfile(id = activeUserId, uid = activeUserId)
+            state.copy(
+                userProfile = baseProfile.copy(
+                    primaryGoal = safeGoal,
+                    dailyStepTarget = safeSteps.toLong()
+                ),
+                customization = updatedCustomization,
+                stepLog = state.stepLog.copy(target = safeSteps),
+                nutritionGoal = NutritionGoal(
+                    plan = safeGoal,
+                    targetCalories = targetCalories,
+                    targetProtein = targetProteinG,
+                    targetCarbs = ((targetCalories * 0.42) / 4.0).toInt().coerceAtLeast(100),
+                    targetFats = ((targetCalories * 0.25) / 9.0).toInt().coerceAtLeast(35)
+                ),
+                showFirstLoginWelcome = false
+            )
+        }
+        persistCurrent()
+        syncWidgetsAndAlerts()
     }
 
     private fun computeCalibratedNutritionGoal(
@@ -4906,7 +4963,18 @@ class VeeryaViewModel(
     }
 
     fun dismissCelebration() {
-        _uiState.update { it.copy(activeCelebration = null) }
+        _uiState.update { state ->
+            val next = state.celebrationQueue.firstOrNull()
+            val remaining = if (state.celebrationQueue.isNotEmpty()) {
+                state.celebrationQueue.drop(1)
+            } else {
+                emptyList()
+            }
+            state.copy(
+                activeCelebration = next,
+                celebrationQueue = remaining
+            )
+        }
     }
 
     private fun triggerCelebration(
@@ -4916,17 +4984,28 @@ class VeeryaViewModel(
         badge: CelebrationBadge,
         showShareStoryCta: Boolean = false
     ) {
-        _uiState.update {
-            it.copy(
-                activeCelebration = TargetCelebrationEvent(
-                    id = System.nanoTime(),
-                    title = title,
-                    subtitle = subtitle,
-                    section = section,
-                    badge = badge,
-                    showShareStoryCta = showShareStoryCta
-                )
-            )
+        val event = TargetCelebrationEvent(
+            id = System.nanoTime(),
+            title = title,
+            subtitle = subtitle,
+            section = section,
+            badge = badge,
+            showShareStoryCta = showShareStoryCta
+        )
+        _uiState.update { state ->
+            val alreadyActive = state.activeCelebration?.let {
+                it.title == event.title && it.section == event.section
+            } == true
+            val alreadyQueued = state.celebrationQueue.any {
+                it.title == event.title && it.section == event.section
+            }
+            if (alreadyActive || alreadyQueued) {
+                state
+            } else if (state.activeCelebration == null) {
+                state.copy(activeCelebration = event)
+            } else {
+                state.copy(celebrationQueue = (state.celebrationQueue + event).takeLast(10))
+            }
         }
     }
 

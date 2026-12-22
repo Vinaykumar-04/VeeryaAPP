@@ -218,7 +218,63 @@ fun HowToDoExerciseSheet(
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            activePrimary.forEach { muscle ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(vc.accentSoft)
+                        .border(BorderStroke(1.dp, vc.accent.copy(alpha = 0.45f)), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Primary · ${muscle.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = vc.accent
+                    )
+                }
+            }
+            activeSecondary.forEach { muscle ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(vc.surfaceField)
+                        .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Secondary · ${muscle.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = vc.muted
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(vc.surfaceField)
+                    .border(BorderStroke(1.dp, vc.border), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Equipment · ${spec.equipmentType.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = vc.foreground
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = "EXECUTION CUES",
@@ -240,15 +296,16 @@ fun HowToDoExerciseSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(vc.accentSoft),
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(vc.accentSoft)
+                            .border(BorderStroke(0.75.dp, vc.accent.copy(alpha = 0.35f)), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "${idx + 1}",
+                            text = String.format(java.util.Locale.US, "%02d", idx + 1),
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             color = vc.accent
                         )
                     }

@@ -21,9 +21,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -132,6 +135,7 @@ private fun navigationOrder(key: String): Int = when (key) {
     else -> 6
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VeeryaApp(
     viewModel: VeeryaViewModel,
@@ -149,6 +153,7 @@ fun VeeryaApp(
     val coroutineScope = rememberCoroutineScope()
     val activeDateKey = rememberActiveDateKey()
     val isWideLayout = widthSizeClass != WindowWidthSizeClass.Compact
+    val isImeOpenForCelebrations = WindowInsets.isImeVisible
     var showProfileHub by remember { mutableStateOf(false) }
     var showExploreSheet by remember { mutableStateOf(false) }
     var showAacharyaSheet by remember { mutableStateOf(false) }
@@ -1049,9 +1054,14 @@ fun VeeryaApp(
             )
         }
 
+        val suppressCelebrationOverlay =
+            trainUiState.destination == TrainDestination.ACTIVE_SESSION || isImeOpenForCelebrations
+
         TargetCelebrationOverlay(
             event = uiState.activeCelebration,
             onDismiss = viewModel::dismissCelebration,
+            suppressPresentation = suppressCelebrationOverlay,
+            queuedCount = uiState.celebrationQueue.size,
             onShareStory = {
                 openStoryShare("Daily Charya Complete", null, null)
             }
@@ -1171,7 +1181,8 @@ fun VeeryaApp(
                                     onUpdateSyncedCalories = viewModel::updateTodayWorkoutCaloriesBurned
                                 )
                             },
-                            onMinimizeSession = trainViewModel::minimizeActiveSession
+                            onMinimizeSession = trainViewModel::minimizeActiveSession,
+                            onDiscardSession = trainViewModel::discardActiveSession
                         )
                     }
                 }
@@ -1203,6 +1214,31 @@ fun VeeryaApp(
                                 )
                             },
                             onStatusMessage = { msg -> viewModel.showStatus(msg) },
+                            initialSleepHours = uiState.wellnessLogs.firstOrNull { it.date == activeDateKey }?.sleepHours?.takeIf { it > 0.0 },
+                            onSaveCheckIn = { sleepHrs, energyLabel ->
+                                val existingToday = uiState.wellnessLogs.firstOrNull { it.date == activeDateKey }
+                                val waterLiters = existingToday?.effectiveWaterLiters ?: 0.0
+                                val waterTarget = existingToday?.effectiveWaterTargetLiters ?: uiState.customization.dailyWaterTargetLiters
+                                val prevNotes = existingToday?.notes.orEmpty().trim()
+                                val mergedNotes = if (prevNotes.contains("Energy:", ignoreCase = true)) {
+                                    prevNotes
+                                } else {
+                                    listOfNotNull(
+                                        prevNotes.takeIf { it.isNotBlank() },
+                                        "Energy: $energyLabel"
+                                    ).joinToString(" · ")
+                                }
+                                viewModel.saveWellnessLog(
+                                    sleepHours = sleepHrs,
+                                    waterLiters = waterLiters,
+                                    waterTargetLiters = waterTarget,
+                                    mood = energyLabel,
+                                    notes = mergedNotes
+                                )
+                            },
+                            onSaveAsRoutine = { split ->
+                                viewModel.saveCustomWorkoutSplit(split)
+                            },
                             onShareStory = {
                                 trainViewModel.dismissSessionComplete()
                                 showTrainShareStudio = true

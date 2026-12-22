@@ -220,6 +220,10 @@ private fun VeeryaRootNavigation(
                         GuestSessionStore.setStartingLevel(context, result.startingLevel)
                         GuestSessionStore.setLocalGuest(context, true)
                         GuestSessionStore.setLastActiveUid(context, GuestSessionStore.LOCAL_GUEST_UID)
+                        com.example.firebase.PendingOnboardingStore.setPendingMode(
+                            context,
+                            com.example.firebase.LoginUserMode.EXISTING
+                        )
                         VeeryaAnalytics.logAwakeningCompleted(
                             startingLevel = result.startingLevel,
                             goal = result.primaryGoal,
@@ -237,6 +241,10 @@ private fun VeeryaRootNavigation(
                     onOpenBackupAuth = { result ->
                         GuestSessionStore.setAwakeningDone(context, true)
                         GuestSessionStore.setStartingLevel(context, result.startingLevel)
+                        com.example.firebase.PendingOnboardingStore.setPendingMode(
+                            context,
+                            com.example.firebase.LoginUserMode.EXISTING
+                        )
                         pendingAwakeningResult = result
                         pendingAccountSetup = PendingAccountSetup(
                             displayName = "Warrior",
@@ -244,11 +252,27 @@ private fun VeeryaRootNavigation(
                             dailyStepTarget = if (result.startingLevel == "consistent") 10000 else 8000
                         )
                         showBackupAuthScreen = true
+                    },
+                    onOpenExistingSignIn = {
+                        com.example.firebase.PendingOnboardingStore.setPendingMode(
+                            context,
+                            com.example.firebase.LoginUserMode.EXISTING
+                        )
+                        showBackupAuthScreen = true
                     }
                 )
             } else {
                 OnboardingAuthFlow(
-                    onPendingSetupPrepared = { setup -> pendingAccountSetup = setup },
+                    initialPendingSetup = pendingAccountSetup,
+                    skipGoalQuestions = pendingAwakeningResult != null,
+                    comingFromAwakening = pendingAwakeningResult != null,
+                    onPendingSetupPrepared = { setup ->
+                        if (pendingAwakeningResult == null) {
+                            pendingAccountSetup = setup
+                        } else if (setup != null && setup.displayName.isNotBlank()) {
+                            pendingAccountSetup = pendingAccountSetup?.copy(displayName = setup.displayName) ?: setup
+                        }
+                    },
                     onAuthSuccess = {
                         GuestSessionStore.setLocalGuest(context, false)
                         isLocalGuest = false
@@ -312,23 +336,14 @@ private fun VeeryaRootNavigation(
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             LaunchedEffect(uid, pendingAwakeningResult) {
                 val aw = pendingAwakeningResult ?: return@LaunchedEffect
-                viewModel.updateCustomization { current ->
-                    current.copy(
-                        bodyWeightKg = aw.weightKg,
-                        heightCm = aw.heightCm,
-                        quoteTone = aw.quoteTone,
-                        quoteRoastEnabled = aw.quoteTone == com.example.data.AppCustomization.QUOTE_TONE_ROAST,
-                        firstLoginWelcomeCompleted = true
-                    )
-                }
-                viewModel.updateNutritionGoal(
-                    com.example.data.NutritionGoal(
-                        plan = aw.primaryGoal,
-                        targetCalories = aw.targetCalories,
-                        targetProtein = aw.targetProteinG,
-                        targetCarbs = ((aw.targetCalories * 0.42) / 4.0).toInt().coerceAtLeast(100),
-                        targetFats = ((aw.targetCalories * 0.25) / 9.0).toInt().coerceAtLeast(35)
-                    )
+                viewModel.applyAwakeningSetup(
+                    startingLevel = aw.startingLevel,
+                    weightKg = aw.weightKg,
+                    heightCm = aw.heightCm,
+                    primaryGoal = aw.primaryGoal,
+                    quoteTone = aw.quoteTone,
+                    targetCalories = aw.targetCalories,
+                    targetProteinG = aw.targetProteinG
                 )
                 pendingAwakeningResult = null
             }
